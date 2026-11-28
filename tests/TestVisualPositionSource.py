@@ -2605,6 +2605,7 @@ class TestAutomaticMapCompetition(unittest.TestCase):
         self.assertEqual(locator._search_generation, generation)
         locator.set_search_layers(None)
         self.assertEqual(locator.map_ids, ("map01", "map02"))
+        self.assertEqual(locator.search_map_ids, locator.map_ids)
         self.assertEqual(len(floor.entries), 3)
         self.assertIs(locator._cache["map02"], floor)
 
@@ -2668,6 +2669,7 @@ class TestAutomaticMapCompetition(unittest.TestCase):
         frame = np.zeros((4, 4, 3), np.uint8)
         locator = self.completed_slow_competition(frame)
         locator.map_ids = ("map01", "map02")
+        locator.search_map_ids = locator.map_ids
         locator.set_frame_time(106)
         self.assertEqual(locator.locate_global(frame, None).margin, 0.2)
         for mid, score in (("map01", 0.99), ("map02", 0.98)):
@@ -2698,6 +2700,7 @@ class TestAutomaticMapCompetition(unittest.TestCase):
         locator = self.completed_slow_competition(old)
         locator.set_frame_time(106)
         locator.map_ids = ("map01", "map02")
+        locator.search_map_ids = locator.map_ids
         for mid, score in (("map01", 0.99), ("map02", 0.98)):
             locator._cache[mid] = SimpleNamespace(locate_global=Mock(return_value=self.result(score)))
         self.assertIsNone(locator.locate_global(current, None))

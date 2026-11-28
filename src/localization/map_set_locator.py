@@ -64,7 +64,7 @@ class MapSetLocator:
     def __init__(self, store, map_ids, *, workers=None, require_all_maps=False, async_search=False):
         self.color = True
         self.store, self.map_ids = store, tuple(map_ids)
-        self.search_map_ids = None
+        self.search_map_ids = self.map_ids
         self.search_layers = None
         self.calibration = MapCalibration(
             np.array([[0.25, 0, 0], [0, -0.25, 0]]), np.array([[4.0, 0, 0], [0, -4.0, 0]])
@@ -112,7 +112,7 @@ class MapSetLocator:
             return False
         self.reset_tracking()
         self.search_layers = selected
-        self.search_map_ids = None if selected is None else tuple(selected)
+        self.search_map_ids = self.map_ids if selected is None else tuple(selected)
         return True
 
     def _search_entries(self, map_id):
@@ -225,13 +225,13 @@ class MapSetLocator:
         return map_id == getattr(scope, "anchor_map_id", None)
 
     def _maps_in_scope(self, scope=None):
-        return [map_id for map_id in (self.search_map_ids or self.map_ids) if self._map_in_scope(map_id, scope)]
+        return [map_id for map_id in self.search_map_ids if self._map_in_scope(map_id, scope)]
 
     def _main_maps_in_scope(self, scope=None):
         scope = self._navigation_scope if scope is None else scope
         if scope is None:
-            return list(self.search_map_ids or self.map_ids)
-        return [map_id for map_id in (self.search_map_ids or self.map_ids) if scope.allows_tier(map_id, "__main__")]
+            return list(self.search_map_ids)
+        return [map_id for map_id in self.search_map_ids if scope.allows_tier(map_id, "__main__")]
 
     @staticmethod
     def _is_waiting_reason(reason):
@@ -245,8 +245,8 @@ class MapSetLocator:
     def _required_map_ids(self, scope=None):
         allows_map = getattr(scope, "allows_map", None)
         if not callable(allows_map):
-            return list(self.search_map_ids or self.map_ids)
-        return [map_id for map_id in (self.search_map_ids or self.map_ids) if allows_map(map_id)]
+            return list(self.search_map_ids)
+        return [map_id for map_id in self.search_map_ids if allows_map(map_id)]
 
     def prewarm(self, scope=None):
         if self._workers is not None and not self._workers.closed:
@@ -456,7 +456,7 @@ class MapSetLocator:
             snapshot = frame if frame.flags.owndata and not frame.flags.writeable else frame.copy()
             snapshot.setflags(write=False)
             bases = {}
-            for mid in self.map_ids:
+            for mid in self.search_map_ids:
                 if mid not in self._cache or mid == skip_map_id or mid not in scoped_map_ids:
                     continue
                 locator = self._load(mid)
@@ -490,7 +490,7 @@ class MapSetLocator:
                 raise failure
             return results
         results = []
-        for mid in self.map_ids:
+        for mid in self.search_map_ids:
             if mid not in self._cache or mid == skip_map_id or mid not in scoped_map_ids:
                 continue
             locator = self._load(mid)
@@ -879,10 +879,10 @@ class MapSetLocator:
                 for entry in self._search_entries(mid)
                 if scope is None or scope.allows_tier(mid, entry["id"])
             ]
-            for mid in self.map_ids
+            for mid in self.search_map_ids
             if mid in self._cache and getattr(self._cache[mid], "entries", ())
         }
-        layered_maps = [mid for mid in self.map_ids if mid in allowed_entries]
+        layered_maps = [mid for mid in self.search_map_ids if mid in allowed_entries]
         pending = []
         pending_competition = False
         searchable_maps = [mid for mid in layered_maps if allowed_entries[mid]]
@@ -926,7 +926,7 @@ class MapSetLocator:
         for mid in layered_maps:
             results[mid] = self._cache[mid].combine_global_results(base_by_map.get(mid), layer_results[mid])
         combined = self._combine(
-            [(mid, results[mid]) for mid in self.map_ids if mid in results],
+            [(mid, results[mid]) for mid in self.search_map_ids if mid in results],
             started,
             None,
             commit_hint=not pending_competition,
