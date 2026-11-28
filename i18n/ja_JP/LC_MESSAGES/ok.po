@@ -3636,9 +3636,3 @@ msgstr "廃ダム"
 
 msgid "祀"
 msgstr "スー"
-
-msgid "待搜索分层(可选)"
-msgstr "検索候補の階層（任意）"
-
-msgid "留空搜索全部；填写 JSON，例如 {\"map02\":[\"__main__\",\"tier_id\"]}，支持多个候选层"
-msgstr "空欄は全検索。複数の候補階層を JSON で指定。例：{\"map02\":[\"__main__\",\"tier_id\"]}"

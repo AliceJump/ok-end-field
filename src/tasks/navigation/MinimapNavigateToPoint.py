@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import math
-import json
 
 from qfluentwidgets import FluentIcon
 
@@ -37,13 +36,11 @@ class MinimapNavigateToPoint(ZipLineMixin, GridNavigationMixin, BaseEfTask):
             "目标X": 0.0,
             "目标Z": 0.0,
             "目标楼层(可选)": "",
-            "待搜索分层(可选)": "",
         }
         self.config_description = {
             "目标X": "目标世界坐标 X（米；导航网格列方向）",
             "目标Z": "目标世界坐标 Z（米；导航网格行方向）",
             "目标楼层(可选)": "留空按目标坐标自动判层；填写楼层 ID，或 __main__ 指定大地图",
-            "待搜索分层(可选)": '留空搜索全部；填写 JSON，例如 {"map02":["__main__","tier_id"]}，支持多个候选层',
         }
         self.default_config_group.update(
             {
@@ -51,29 +48,11 @@ class MinimapNavigateToPoint(ZipLineMixin, GridNavigationMixin, BaseEfTask):
                     "目标X",
                     "目标Z",
                     "目标楼层(可选)",
-                    "待搜索分层(可选)",
                 ],
             }
         )
 
     def run(self):
-        raw = str(self.config.get("待搜索分层(可选)", "") or "").strip()
-        if not raw:
-            return MinimapNavigateToPoint._run_navigation(self)
-        layers = json.loads(raw)
-        if not isinstance(layers, dict) or not layers or any(
-            not isinstance(mid, str) or not mid or not isinstance(tiers, list) or not tiers
-            or any(not isinstance(tier, str) or not tier.strip() for tier in tiers)
-            for mid, tiers in layers.items()
-        ):
-            raise ValueError("待搜索分层必须是地图 ID 到非空楼层 ID 列表的 JSON 对象")
-        service = self.ensure_runtime_position_service(force_start=True)
-        if service is None:
-            return False
-        with service.search_layers(layers):
-            return MinimapNavigateToPoint._run_navigation(self)
-
-    def _run_navigation(self):
         if not self.in_world():
             self.log_warning("当前不在大世界画面，无法读取小地图位置与朝向", notify=True)
             return False

@@ -171,8 +171,8 @@ class TestNavConfigShape(unittest.TestCase):
                         if isinstance(key, ast.Constant) and isinstance(key.value, str)
                     }
 
-        self.assertEqual(assigned.get("default_config"), {"目标X", "目标Z", "目标楼层(可选)", "待搜索分层(可选)"})
-        self.assertEqual(assigned.get("config_description"), {"目标X", "目标Z", "目标楼层(可选)", "待搜索分层(可选)"})
+        self.assertEqual(assigned.get("default_config"), {"目标X", "目标Z", "目标楼层(可选)"})
+        self.assertEqual(assigned.get("config_description"), {"目标X", "目标Z", "目标楼层(可选)"})
 
     def test_every_key_has_description(self):
         for key in DEFAULT_NAV_CONFIG:
