@@ -461,28 +461,7 @@ class EnvironmentMonitoringPhotoTask(ZipLineMixin, GridNavigationMixin, MapMixin
         navigation_class = self.observation_route(name)  # 获取当前点位注册的导航类
         if not callable(navigation_class):  # 路线缺失时不得继续相机阶段
             raise RuntimeError(f"未支持观察点导航：{name}")  # 未注册或无效的路线直接停止
-        layers = self.navigation.search_layers
-        service = self.ensure_runtime_position_service(force_start=True) if layers is not None else None
-        source = service.minimap_fusion if service is not None else None
-        if layers is not None and source is None:
-            raise RuntimeError("环境监测定位服务不可用")
-        locator = source.locator if source is not None else None
-        previous = locator.search_layers if locator is not None else None
-
-        def select_candidates(candidates):
-            with service._visual_sample_lock:
-                if locator.set_search_layers(candidates):
-                    source.reset()
-                    service._sampled_visual_state = None
-
-        try:
-            if locator is not None:
-                select_candidates(layers)
-                self.log_info(f"环境监测候选分层：{layers}")
-            self.navigation.run()
-        finally:
-            if locator is not None:
-                select_candidates(previous)
+        self.navigation.execute()  # 路线统一管理搜索候选及导航执行
 
     def photograph_observation(self):  # 共用取景与拍照流程
         if not self.prepare_photo()["photo_ready"]:  # 未满足条件时不拍照

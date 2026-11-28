@@ -8,6 +8,30 @@ class EnvironmentMonitoringRoute:  # 共用传送后移动与状态检查
     def __init__(self, task):  # 复用所属任务的输入与生命周期
         self.task = task  # 不创建独立执行器
 
+    def execute(self):
+        if self.search_layers is None:
+            self.run()
+            return
+        service = self.task.ensure_runtime_position_service(force_start=True)
+        source = service.minimap_fusion if service is not None else None
+        if source is None:
+            raise RuntimeError("环境监测定位服务不可用")
+        locator = source.locator
+        previous = locator.search_layers
+
+        def select_candidates(candidates):
+            with service._visual_sample_lock:
+                if locator.set_search_layers(candidates):
+                    source.reset()
+                    service._sampled_visual_state = None
+
+        try:
+            select_candidates(self.search_layers)
+            self.task.log_info(f"环境监测候选分层：{self.search_layers}")
+            self.run()
+        finally:
+            select_candidates(previous)
+
     def transfer(self):  # 默认使用委托的快捷传送
         self.task.open_observation_map()  # 共用任务追踪与地图检查
         if not self.task.to_near_transfer_point(need_track=False):  # 使用快捷传送

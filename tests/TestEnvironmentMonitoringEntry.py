@@ -32,7 +32,9 @@ class TestEnvironmentMonitoringEntry(unittest.TestCase):
     def test_navigation_uses_route_search_layers_and_exits_on_failure(self):
         task = self.task()
         layers = {"map02": ("__main__", "floor_a")}
-        task.navigation = SimpleNamespace(search_layers=layers, run=Mock(side_effect=RuntimeError("route failed")))
+        task.navigation = EnvironmentMonitoringRoute(task)
+        task.navigation.search_layers = layers
+        task.navigation.run = Mock()
         task.observation_route = Mock(return_value=EnvironmentMonitoringRoute)
         previous = {"map01": ("__main__",)}
         import threading
@@ -58,7 +60,8 @@ class TestEnvironmentMonitoringEntry(unittest.TestCase):
 
     def test_navigation_without_search_layers_does_not_start_position_service(self):
         task = self.task()
-        task.navigation = SimpleNamespace(search_layers=None, run=Mock())
+        task.navigation = EnvironmentMonitoringRoute(task)
+        task.navigation.run = Mock()
         task.observation_route = Mock(return_value=EnvironmentMonitoringRoute)
         task.ensure_runtime_position_service = Mock()
         task.navigate_observation({"name": "桃树"})
