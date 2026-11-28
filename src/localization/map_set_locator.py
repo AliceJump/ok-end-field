@@ -65,8 +65,8 @@ class MapSetLocator:
         self.color = True
         self.store, self.map_ids = store, tuple(map_ids)
         self._all_map_ids = self.map_ids
+        self._all_layer_entries = {}
         self.search_layers = None
-        self._active_search_layers = None
         self._search_layers_pending = False
         self.calibration = MapCalibration(
             np.array([[0.25, 0, 0], [0, -0.25, 0]]), np.array([[4.0, 0, 0], [0, -4.0, 0]])
@@ -116,6 +116,7 @@ class MapSetLocator:
                     raise ValueError("invalid search map or tiers")
                 if any(not isinstance(tier, str) or not tier.strip() for tier in tiers):
                     raise ValueError("invalid search tier")
+                assert "__main__" in tiers, "search_layers must include __main__ for each map"
                 selected.append((mid, tuple(sorted(set(tiers)))))
             selected = dict(sorted(selected))
         if selected == self.search_layers:
@@ -133,16 +134,14 @@ class MapSetLocator:
         if self._search_future is not None and not self._search_future.done():
             return
         selected = self.search_layers
-        self._active_search_layers = selected
         if self._search_layers_pending:
             self.map_ids = tuple(mid for mid in self._all_map_ids if selected is None or mid in selected)
             self._search_layers_pending = False
         for mid, locator in self._cache.items():
-            if hasattr(locator, "_searches_tier"):
-                if not hasattr(locator, "_all_entries"):
-                    locator._all_entries = locator.entries
-                locator._search_tiers = None if selected is None else selected.get(mid, ())
-                locator.entries = [entry for entry in locator._all_entries if locator._searches_tier(entry["id"])]
+            if hasattr(locator, "entries"):
+                entries = self._all_layer_entries.setdefault(mid, locator.entries)
+                tiers = None if selected is None else selected.get(mid, ())
+                locator.entries = [entry for entry in entries if tiers is None or entry["id"] in tiers]
 
     def set_search_ready_callback(self, callback):
         """Wake the owner for a fresh observation; never publish job results."""
@@ -254,12 +253,9 @@ class MapSetLocator:
 
     def _main_maps_in_scope(self, scope=None):
         scope = self._navigation_scope if scope is None else scope
-        selected = self._active_search_layers
-        return [
-            mid for mid in self.map_ids
-            if (selected is None or "__main__" in selected[mid])
-            and (scope is None or scope.allows_tier(mid, "__main__"))
-        ]
+        if scope is None:
+            return list(self.map_ids)
+        return [map_id for map_id in self.map_ids if scope.allows_tier(map_id, "__main__")]
 
     @staticmethod
     def _is_waiting_reason(reason):

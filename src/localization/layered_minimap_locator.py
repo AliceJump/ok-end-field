@@ -66,7 +66,6 @@ class LayeredMinimapLocator:
         self.root = Path(layer_root).resolve()
         self._bundle = bundle
         self._prepared = prepared
-        self._search_tiers = None
         entries = prepared.floor_entries(map_id) if prepared is not None else catalog.get("layers", [])
         if not all(isinstance(e, dict) for e in entries):
             raise ValueError("invalid_visual_layer_entry")
@@ -124,10 +123,6 @@ class LayeredMinimapLocator:
             if prepared is not None
             else not any(str(k).startswith(f"scene_{map_id}_") for k in catalog.get("missing_logic_ids", []))
         )
-
-    def _searches_tier(self, tier):
-        tiers = getattr(self, "_search_tiers", None)
-        return tiers is None or tier in tiers
 
     def _scale(self, width):
         return self.base._scale(width)
@@ -332,8 +327,7 @@ class LayeredMinimapLocator:
         # Base matching already includes independently normalized dim terrain.
         # Preserve only its best coordinate as a place to rank floor hypotheses.
         scope = self._navigation_scope
-        if (base_result is not None and self._searches_tier("__main__")
-                and (scope is None or scope.allows_tier(self.map_id, "__main__"))):
+        if base_result is not None and (scope is None or scope.allows_tier(self.map_id, "__main__")):
             self._background_hint = (base_result.best.world_x, base_result.best.world_z)
         else:
             self._background_hint = None
@@ -437,7 +431,7 @@ class LayeredMinimapLocator:
         scope = self._navigation_scope
 
         def allows_tier(tier):
-            return self._searches_tier(tier) and (scope is None or scope.allows_tier(self.map_id, tier))
+            return scope is None or scope.allows_tier(self.map_id, tier)
 
         search_prior = prior
         if base is not None and prior is None and allows_tier("__main__") and strong_candidate(base.best, base.margin):
@@ -592,8 +586,7 @@ class LayeredMinimapLocator:
         sources = [("__main__", base_result), *layer_results]
         candidates, owners = [], []
         for tier, result in sources:
-            if (result is None or not self._searches_tier(tier)
-                    or (scope is not None and not scope.allows_tier(self.map_id, tier))):
+            if result is None or (scope is not None and not scope.allows_tier(self.map_id, tier)):
                 continue
             for candidate in result.competition_candidates or result.candidates:
                 candidates.append(replace(candidate, tier_id=tier))
@@ -756,9 +749,7 @@ class LayeredMinimapLocator:
                 return None
         else:
             self.seed_proposals(base_result)
-        main_allowed = self._searches_tier("__main__") and (
-            self._navigation_scope is None or self._navigation_scope.allows_tier(self.map_id, "__main__")
-        )
+        main_allowed = self._navigation_scope is None or self._navigation_scope.allows_tier(self.map_id, "__main__")
         if use_index and (
             base_result is None or not strong_candidate(base_result.best, base_result.margin) or not main_allowed
         ):
