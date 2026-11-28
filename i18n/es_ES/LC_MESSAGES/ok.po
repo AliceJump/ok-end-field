@@ -4131,3 +4131,9 @@ msgstr "Presa Antigua"
 
 msgid "祀"
 msgstr "Si"
+
+msgid "待搜索分层(可选)"
+msgstr "Capas candidatas (opcional)"
+
+msgid "留空搜索全部；填写 JSON，例如 {\"map02\":[\"__main__\",\"tier_id\"]}，支持多个候选层"
+msgstr "Vacío busca todo; introduce JSON como {\"map02\":[\"__main__\",\"tier_id\"]} para elegir varias capas"

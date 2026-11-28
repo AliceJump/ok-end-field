@@ -5,7 +5,7 @@ import re
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock, call, patch
+from unittest.mock import MagicMock, Mock, call, patch
 
 import numpy as np
 from ok import Box
@@ -28,6 +28,30 @@ from src.tasks.onetime.EnvironmentMonitoringRoute import (
 
 class TestEnvironmentMonitoringEntry(unittest.TestCase):
     SCREEN_SIZES = ((1280, 720), (1920, 1080), (2560, 1440))
+
+    def test_navigation_uses_route_search_layers_and_exits_on_failure(self):
+        task = self.task()
+        layers = {"map02": ("__main__", "floor_a")}
+        task.navigation = SimpleNamespace(search_layers=layers, run=Mock(side_effect=RuntimeError("route failed")))
+        task.observation_route = Mock(return_value=EnvironmentMonitoringRoute)
+        service = Mock()
+        context = MagicMock()
+        service.search_layers.return_value = context
+        task.ensure_runtime_position_service = Mock(return_value=service)
+        with self.assertRaisesRegex(RuntimeError, "route failed"):
+            task.navigate_observation({"name": "古树"})
+        service.search_layers.assert_called_once_with(layers)
+        context.__enter__.assert_called_once()
+        context.__exit__.assert_called_once()
+
+    def test_navigation_without_search_layers_does_not_start_position_service(self):
+        task = self.task()
+        task.navigation = SimpleNamespace(search_layers=None, run=Mock())
+        task.observation_route = Mock(return_value=EnvironmentMonitoringRoute)
+        task.ensure_runtime_position_service = Mock()
+        task.navigate_observation({"name": "桃树"})
+        task.navigation.run.assert_called_once()
+        task.ensure_runtime_position_service.assert_not_called()
 
     @staticmethod
     def card_area():
@@ -507,6 +531,7 @@ class TestEnvironmentMonitoringEntry(unittest.TestCase):
             task.enter_observation({"name": "小池荷", "action_box": area})
         task.click.assert_not_called()
         task._observation_action.assert_not_called()
+
 
     def test_already_tracked_task_explicitly_locates_map_before_transfer(self):
         task = self.task()

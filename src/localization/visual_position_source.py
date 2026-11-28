@@ -106,6 +106,7 @@ class VisualPositionSource:
         self._closed = False
         self._navigation_topology = None
         self._topology_anchor = None
+        self.search_layers = None
 
     def set_navigation_topology(self, topology):
         with self._state_lock:
@@ -119,6 +120,10 @@ class VisualPositionSource:
                 self._remember_topology_anchor(state)
 
     def _set_navigation_scope(self, scope):
+        if self.search_layers is not None:
+            from src.localization.map_set_locator import SearchLayers
+
+            scope = SearchLayers(self.search_layers, scope)
         setter = getattr(self.locator, "set_navigation_scope", None)
         if callable(setter):
             setter(scope)

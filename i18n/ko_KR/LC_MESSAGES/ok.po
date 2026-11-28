@@ -3674,3 +3674,9 @@ msgstr "옛 댐"
 
 msgid "祀"
 msgstr "사"
+
+msgid "待搜索分层(可选)"
+msgstr "검색 후보 층(선택)"
+
+msgid "留空搜索全部；填写 JSON，例如 {\"map02\":[\"__main__\",\"tier_id\"]}，支持多个候选层"
+msgstr "비워 두면 전체 검색. 여러 후보 층을 JSON으로 입력. 예: {\"map02\":[\"__main__\",\"tier_id\"]}"

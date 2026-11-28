@@ -3,6 +3,7 @@ from src.data.FeatureList import FeatureList as fL  # 复用地图传送点模�
 
 class EnvironmentMonitoringRoute:  # 共用传送后移动与状态检查
     photo_direction = "right"  # 默认向右取景
+    search_layers = None
 
     def __init__(self, task):  # 复用所属任务的输入与生命周期
         self.task = task  # 不创建独立执行器
@@ -83,6 +84,7 @@ class CisternOriginiumSlugsRoute(EnvironmentMonitoringRoute):  # 普通蓄水源
 
 
 class VigorousCisternSlugRoute(EnvironmentMonitoringRoute):  # 活力蓄水源石虫路线
+    search_layers = {"map02": ("__main__",)}
     photo_direction = "left"  # 向左取景
 
     def run(self):  # 导航到记录的拍摄位置
@@ -91,6 +93,7 @@ class VigorousCisternSlugRoute(EnvironmentMonitoringRoute):  # 活力蓄水源�
 
 
 class AncientTreeRoute(EnvironmentMonitoringRoute):  # 古树世界坐标路线
+    search_layers = {"map02": ("__main__",)}
     photo_direction = "up"  # 向上取景
 
     def run(self):  # 导航至记录的拍摄位置
@@ -107,12 +110,14 @@ class AnnularWaterfallRoute(EnvironmentMonitoringRoute):  # 环形瀑布传送�
 
 
 class XiraniteNexusRoute(EnvironmentMonitoringRoute):  # 枢壤仪世界坐标路线
+    search_layers = {"map02": ("__main__",)}
     def run(self):  # 导航至记录的拍摄位置
         if not self.task.navigate_grid_to((-1433.03, -503.42), map_id="map02"):  # 使用武陵导航网格
             raise RuntimeError("枢壤仪导航失败")  # 不在错误位置打开相机
 
 
 class MiniShellbeastRoute(EnvironmentMonitoringRoute):  # 小壳兽世界坐标路线
+    search_layers = {"map02": ("__main__",)}
     photo_direction = "left"  # 向左取景
 
     def run(self):  # 导航至记录的拍摄位置
@@ -121,6 +126,7 @@ class MiniShellbeastRoute(EnvironmentMonitoringRoute):  # 小壳兽世界坐标�
 
 
 class TianshiPillarRoute(EnvironmentMonitoringRoute):  # 天师桩世界坐标路线
+    search_layers = {"map02": ("__main__",)}
     photo_direction = "right"  # 向右取景
 
     def run(self):  # 导航至记录的拍摄位置
@@ -129,6 +135,7 @@ class TianshiPillarRoute(EnvironmentMonitoringRoute):  # 天师桩世界坐标�
 
 
 class EternalSunsetRoute(EnvironmentMonitoringRoute):  # 栖霞驻影世界坐标路线
+    search_layers = {"map02": ("__main__",)}
     photo_direction = "up"  # 向上取景
 
     def transfer(self):  # 栖霞驻影使用左上方传送点
@@ -145,6 +152,7 @@ class StationaryObservationRoute(EnvironmentMonitoringRoute):  # 传送落点即
 
 
 class AutumnGoldRoute(EnvironmentMonitoringRoute):
+    search_layers = {"map02": ("__main__",)}
     photo_direction = "right"
 
     def run(self):
@@ -153,6 +161,7 @@ class AutumnGoldRoute(EnvironmentMonitoringRoute):
 
 
 class WaterTemperatureControllerRoute(EnvironmentMonitoringRoute):
+    search_layers = {"map02": ("__main__",)}
     photo_direction = "left"
 
     def run(self):
@@ -161,6 +170,7 @@ class WaterTemperatureControllerRoute(EnvironmentMonitoringRoute):
 
 
 class HangingVinesRoute(EnvironmentMonitoringRoute):  # 垂藤的地图传送入口
+    search_layers = {"map02": ("__main__",)}
     def transfer(self):  # 垂藤从地图右下半区寻找传送点
         self.transfer_from_map_region((0.5, 0.5, 1.0, 1.0), "右下方")  # 复用清标记、缩图和传送确认
 
@@ -172,6 +182,7 @@ class HangingVinesRoute(EnvironmentMonitoringRoute):  # 垂藤的地图传送入
 
 
 class SerenityGardenTianshiPillarRoute(EnvironmentMonitoringRoute):
+    search_layers = {"map02": ("__main__",)}
     photo_direction = "up"
 
     def run(self):
@@ -180,6 +191,7 @@ class SerenityGardenTianshiPillarRoute(EnvironmentMonitoringRoute):
 
 
 class IndoorCropsRoute(EnvironmentMonitoringRoute):
+    search_layers = {"map02": ("__main__",)}
     photo_direction = "right"
 
     def run(self):

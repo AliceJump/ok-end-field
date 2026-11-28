@@ -2585,6 +2585,36 @@ class TestAutomaticMapCompetition(unittest.TestCase):
         self.assertEqual((result.status, result.best.map_id, result.observed_at), ("accepted", "map01", 106))
         self.assertIsNone(locator._search_future)
 
+    def test_search_layers_accepts_multiple_tiers_and_intersects_navigation(self):
+        from src.localization.map_set_locator import SearchLayers
+
+        layers = (("map02", "__main__"), ("map02", "floor_a"), ("map02", "floor_b"))
+        scope = SearchLayers(layers)
+        self.assertTrue(scope.allows_tier("map02", "floor_a"))
+        self.assertTrue(scope.allows_tier("map02", "floor_b"))
+        self.assertFalse(scope.allows_tier("map02", "other"))
+        self.assertFalse(scope.allows_map("map01"))
+        navigation = SimpleNamespace(allows_candidate=lambda *args: False)
+        self.assertFalse(SearchLayers(layers, navigation).allows_candidate("map02", "floor_a", 0, 0))
+        self.assertNotEqual(scope.search_identity(), SearchLayers(layers[:1]).search_identity())
+
+    def test_search_layers_context_restores_selection_after_failure(self):
+        import threading
+        from src.localization.position_service import WorldPoseService
+
+        source = SimpleNamespace(search_layers=None, reset=Mock(), _set_navigation_scope=Mock())
+        service = SimpleNamespace(
+            start_minimap_position=Mock(), _visual_sample_lock=threading.RLock(),
+            _visual_source=source, _sampled_visual_state={"position_trusted": True},
+        )
+        with self.assertRaisesRegex(RuntimeError, "navigation failed"):
+            with WorldPoseService.search_layers(service, {"map02": ["__main__", "floor_a"]}):
+                self.assertEqual(source.search_layers, (("map02", "__main__"), ("map02", "floor_a")))
+                self.assertIsNone(service._sampled_visual_state)
+                raise RuntimeError("navigation failed")
+        self.assertIsNone(source.search_layers)
+        self.assertEqual(source.reset.call_count, 2)
+
     def test_stationary_start_confirms_changed_frame_with_current_scores(self):
         frame = np.zeros((32, 32, 3), np.uint8)
         locator = self.completed_slow_competition(frame)

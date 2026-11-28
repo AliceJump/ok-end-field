@@ -3604,3 +3604,9 @@ msgstr "舊水壩"
 
 msgid "祀"
 msgstr "祀"
+
+msgid "待搜索分层(可选)"
+msgstr "待搜尋分層(可選)"
+
+msgid "留空搜索全部；填写 JSON，例如 {\"map02\":[\"__main__\",\"tier_id\"]}，支持多个候选层"
+msgstr "留空搜尋全部；填寫 JSON，例如 {\"map02\":[\"__main__\",\"tier_id\"]}，支援多個候選層"

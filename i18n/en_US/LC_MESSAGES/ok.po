@@ -3993,3 +3993,9 @@ msgstr "Old Dam"
 
 msgid "祀"
 msgstr "Si"
+
+msgid "待搜索分层(可选)"
+msgstr "Candidate search layers (optional)"
+
+msgid "留空搜索全部；填写 JSON，例如 {\"map02\":[\"__main__\",\"tier_id\"]}，支持多个候选层"
+msgstr "Leave empty to search all; enter JSON such as {\"map02\":[\"__main__\",\"tier_id\"]} to select multiple candidate tiers"

@@ -40,6 +40,37 @@ _COLD_SEARCH_MAX_AGE_S = 30.0
 
 
 @dataclass(frozen=True)
+class SearchLayers:
+    """Explicit map/tier candidates, intersected with navigation reachability."""
+
+    layers: tuple
+    navigation: object = None
+
+    def search_identity(self):
+        identity = getattr(self.navigation, "search_identity", None)
+        return self.layers, identity() if callable(identity) else self.navigation
+
+    def expands_from(self, previous):
+        return (
+            isinstance(previous, SearchLayers)
+            and self.layers == previous.layers
+            and getattr(self.navigation, "expands_from", lambda _: False)(previous.navigation)
+        )
+
+    def allows_map(self, map_id):
+        allows = getattr(self.navigation, "allows_map", lambda _: True)
+        return any(mid == map_id for mid, _ in self.layers) and allows(map_id)
+
+    def allows_tier(self, map_id, tier):
+        allows = getattr(self.navigation, "allows_tier", lambda *_: True)
+        return (map_id, tier) in self.layers and allows(map_id, tier)
+
+    def allows_candidate(self, map_id, tier, x, z):
+        allows = getattr(self.navigation, "allows_candidate", lambda *_: True)
+        return self.allows_tier(map_id, tier) and allows(map_id, tier, x, z)
+
+
+@dataclass(frozen=True)
 class _SearchOutcome:
     result: LocateResult | None
     failure_reason: str

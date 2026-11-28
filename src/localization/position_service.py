@@ -176,6 +176,31 @@ class WorldPoseService(MinimapHeadingMixin, RuntimeStateMixin, CapturePoseMixin,
             self._stop_visual_source()
 
     @contextmanager
+    def search_layers(self, layers):
+        """Temporarily restrict visual competition to explicit map/tier pairs."""
+        selected = tuple(sorted({(mid, tier) for mid, tiers in layers.items() for tier in tiers}))
+        if not selected:
+            raise ValueError("search_layers must contain at least one map/tier")
+        self.start_minimap_position()
+        with self._visual_sample_lock:
+            source = self._visual_source
+            if source is None:
+                raise RuntimeError("visual position source unavailable")
+            previous = source.search_layers
+            source.search_layers = selected
+            source.reset()
+            source._set_navigation_scope(None)
+            self._sampled_visual_state = None
+        try:
+            yield
+        finally:
+            with self._visual_sample_lock:
+                source.search_layers = previous
+                source.reset()
+                source._set_navigation_scope(None)
+                self._sampled_visual_state = None
+
+    @contextmanager
     def stationary_navigation_start(self):
         """Allow local confirmation until navigation receives its first trusted pose."""
         with self._visual_sample_lock:
