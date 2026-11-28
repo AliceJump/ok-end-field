@@ -2595,8 +2595,9 @@ class TestAutomaticMapCompetition(unittest.TestCase):
         locator._cache["map02"] = floor
         generation = locator._search_generation
         locator.set_search_layers({"map02": ("__main__", "floor_a", "floor_b")})
-        self.assertEqual(locator.map_ids, ("map02",))
-        self.assertEqual([entry["id"] for entry in floor.entries], ["floor_a", "floor_b"])
+        self.assertEqual(locator.search_map_ids, ("map02",))
+        self.assertEqual([entry["id"] for entry in locator._search_entries("map02")], ["floor_a", "floor_b"])
+        self.assertEqual(len(floor.entries), 3)
         self.assertIs(locator._cache["map02"], floor)
         self.assertGreater(locator._search_generation, generation)
         generation = locator._search_generation
@@ -2607,16 +2608,17 @@ class TestAutomaticMapCompetition(unittest.TestCase):
         self.assertEqual(len(floor.entries), 3)
         self.assertIs(locator._cache["map02"], floor)
 
-    def test_candidate_change_waits_for_old_job_and_discards_its_result(self):
+    def test_candidate_change_discards_old_job_without_mutating_resources(self):
         locator = self.locator()
         future = Future()
         locator._search_future = future
         locator._search_started_generation = locator._search_generation
         locator.set_search_layers({"map02": ("__main__",)})
         self.assertEqual(locator.map_ids, ("map01", "map02"))
+        self.assertEqual(locator.search_map_ids, ("map02",))
         future.set_result(self.result())
         locator._discard_stale_completed_search()
-        self.assertEqual(locator.map_ids, ("map02",))
+        self.assertEqual(locator.search_map_ids, ("map02",))
         self.assertIsNone(locator._search_future)
         self.assertIsNone(locator._active)
 
@@ -2640,7 +2642,7 @@ class TestAutomaticMapCompetition(unittest.TestCase):
         locator = self.locator()
         locator.set_search_layers({"map02": ("__main__",)})
         for invalid in ({}, {"unknown": ("__main__",)}, {"map02": ()}, {"map02": "__main__"}):
-            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+            with self.subTest(invalid=invalid), self.assertRaises(AssertionError):
                 locator.set_search_layers(invalid)
         with self.assertRaisesRegex(AssertionError, "include __main__"):
             locator.set_search_layers({"map02": ("floor_a",)})
