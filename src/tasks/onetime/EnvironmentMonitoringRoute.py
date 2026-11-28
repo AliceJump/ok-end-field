@@ -8,10 +8,7 @@ class EnvironmentMonitoringRoute:  # 共用传送后移动与状态检查
     def __init__(self, task):  # 复用所属任务的输入与生命周期
         self.task = task  # 不创建独立执行器
 
-    def execute(self):
-        if self.search_layers is None:
-            self.run()
-            return
+    def run(self):
         service = self.task.ensure_runtime_position_service(force_start=True)
         source = service.minimap_fusion if service is not None else None
         if source is None:
@@ -28,7 +25,7 @@ class EnvironmentMonitoringRoute:  # 共用传送后移动与状态检查
         try:
             select_candidates(self.search_layers)
             self.task.log_info(f"环境监测候选分层：{self.search_layers}")
-            self.run()
+            self._run()
         finally:
             select_candidates(previous)
 
@@ -111,7 +108,7 @@ class VigorousCisternSlugRoute(EnvironmentMonitoringRoute):  # 活力蓄水源�
     search_layers = {"map02": ("__main__",)}
     photo_direction = "left"  # 向左取景
 
-    def run(self):  # 导航到记录的拍摄位置
+    def _run(self):  # 导航到记录的拍摄位置
         if not self.task.navigate_grid_to((-1068.79, -559.33), map_id="map02"):  # 使用武陵网格
             raise RuntimeError("充满活力的蓄水源石虫导航失败")  # 导航失败时停止拍照
 
@@ -120,7 +117,7 @@ class AncientTreeRoute(EnvironmentMonitoringRoute):  # 古树世界坐标路线
     search_layers = {"map02": ("__main__",)}
     photo_direction = "up"  # 向上取景
 
-    def run(self):  # 导航至记录的拍摄位置
+    def _run(self):  # 导航至记录的拍摄位置
         if not self.task.navigate_grid_to((-957.16, -1636.97), map_id="map02"):  # 使用武陵网格
             raise RuntimeError("古树导航失败")  # 导航失败时停止拍照
 
@@ -135,7 +132,7 @@ class AnnularWaterfallRoute(EnvironmentMonitoringRoute):  # 环形瀑布传送�
 
 class XiraniteNexusRoute(EnvironmentMonitoringRoute):  # 枢壤仪世界坐标路线
     search_layers = {"map02": ("__main__",)}
-    def run(self):  # 导航至记录的拍摄位置
+    def _run(self):  # 导航至记录的拍摄位置
         if not self.task.navigate_grid_to((-1433.03, -503.42), map_id="map02"):  # 使用武陵导航网格
             raise RuntimeError("枢壤仪导航失败")  # 不在错误位置打开相机
 
@@ -144,7 +141,7 @@ class MiniShellbeastRoute(EnvironmentMonitoringRoute):  # 小壳兽世界坐标�
     search_layers = {"map02": ("__main__",)}
     photo_direction = "left"  # 向左取景
 
-    def run(self):  # 导航至记录的拍摄位置
+    def _run(self):  # 导航至记录的拍摄位置
         if not self.task.navigate_grid_to((-1454.48, -545.85), map_id="map02"):  # 使用武陵导航网格
             raise RuntimeError("小壳兽导航失败")  # 不在错误位置打开相机
 
@@ -153,7 +150,7 @@ class TianshiPillarRoute(EnvironmentMonitoringRoute):  # 天师桩世界坐标�
     search_layers = {"map02": ("__main__",)}
     photo_direction = "right"  # 向右取景
 
-    def run(self):  # 导航至记录的拍摄位置
+    def _run(self):  # 导航至记录的拍摄位置
         if not self.task.navigate_grid_to((-1166.03, -1711.93), map_id="map02"):  # 使用武陵导航网格
             raise RuntimeError("天师桩导航失败")  # 不在错误位置打开相机
 
@@ -165,7 +162,7 @@ class EternalSunsetRoute(EnvironmentMonitoringRoute):  # 栖霞驻影世界坐�
     def transfer(self):  # 栖霞驻影使用左上方传送点
         self.transfer_from_map_region((0.05, 0.02, 0.5, 0.5), "左上方")  # 复用地图传送流程
 
-    def run(self):  # 导航至已实测的取景位置
+    def _run(self):  # 导航至已实测的取景位置
         if not self.task.navigate_grid_to((-908.95, -1179.31), map_id="map02"):  # 使用武陵导航网格
             raise RuntimeError("栖霞驻影导航失败")  # 不在错误位置打开相机
 
@@ -179,7 +176,7 @@ class AutumnGoldRoute(EnvironmentMonitoringRoute):
     search_layers = {"map02": ("__main__",)}
     photo_direction = "right"
 
-    def run(self):
+    def _run(self):
         if not self.task.navigate_grid_to((-1628.62, -1267.79), map_id="map02"):
             raise RuntimeError("金秋时导航失败")
 
@@ -188,7 +185,7 @@ class WaterTemperatureControllerRoute(EnvironmentMonitoringRoute):
     search_layers = {"map02": ("__main__",)}
     photo_direction = "left"
 
-    def run(self):
+    def _run(self):
         if not self.task.navigate_grid_to((-1595.80, -1081.94), map_id="map02"):
             raise RuntimeError("净水温控装置导航失败")
 
@@ -200,7 +197,7 @@ class HangingVinesRoute(EnvironmentMonitoringRoute):  # 垂藤的地图传送入
 
     photo_direction = "right"  # 向右搜索垂藤
 
-    def run(self):  # 导航至切片还原的拍摄终点
+    def _run(self):  # 导航至切片还原的拍摄终点
         if not self.task.navigate_grid_to((-1359.5, -1127.5), map_id="map02"):  # 使用武陵网格
             raise RuntimeError("垂藤导航失败")  # 导航失败时不进入相机
 
@@ -209,7 +206,7 @@ class SerenityGardenTianshiPillarRoute(EnvironmentMonitoringRoute):
     search_layers = {"map02": ("__main__",)}
     photo_direction = "up"
 
-    def run(self):
+    def _run(self):
         if not self.task.navigate_grid_to((-1670.55, -1299.16), map_id="map02"):
             raise RuntimeError("安思园的天师桩导航失败")
 
@@ -218,6 +215,6 @@ class IndoorCropsRoute(EnvironmentMonitoringRoute):
     search_layers = {"map02": ("__main__",)}
     photo_direction = "right"
 
-    def run(self):
+    def _run(self):
         if not self.task.navigate_grid_to((-1405.78, -571.45), map_id="map02"):
             raise RuntimeError("室内作物导航失败")

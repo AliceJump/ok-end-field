@@ -2,6 +2,7 @@
 
 import json
 import re
+import threading
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -34,10 +35,9 @@ class TestEnvironmentMonitoringEntry(unittest.TestCase):
         layers = {"map02": ("__main__", "floor_a")}
         task.navigation = EnvironmentMonitoringRoute(task)
         task.navigation.search_layers = layers
-        task.navigation.run = Mock()
+        task.navigation._run = Mock()
         task.observation_route = Mock(return_value=EnvironmentMonitoringRoute)
         previous = {"map01": ("__main__",)}
-        import threading
         locator = SimpleNamespace(search_layers=previous)
 
         def select(layers):
@@ -53,19 +53,19 @@ class TestEnvironmentMonitoringEntry(unittest.TestCase):
             self.assertEqual(locator.search_layers, layers)
             raise RuntimeError("route failed")
 
-        task.navigation.run.side_effect = fail
+        task.navigation._run.side_effect = fail
         with self.assertRaisesRegex(RuntimeError, "route failed"):
             task.navigate_observation({"name": "古树"})
         self.assertIs(locator.search_layers, previous)
 
     def test_navigation_without_search_layers_does_not_start_position_service(self):
         task = self.task()
-        task.navigation = EnvironmentMonitoringRoute(task)
-        task.navigation.run = Mock()
+        task.navigation = StationaryObservationRoute(task)
+        task.navigation.run_route = Mock()
         task.observation_route = Mock(return_value=EnvironmentMonitoringRoute)
         task.ensure_runtime_position_service = Mock()
         task.navigate_observation({"name": "桃树"})
-        task.navigation.run.assert_called_once()
+        task.navigation.run_route.assert_called_once_with("原地取景", ())
         task.ensure_runtime_position_service.assert_not_called()
 
     @staticmethod
@@ -127,6 +127,10 @@ class TestEnvironmentMonitoringEntry(unittest.TestCase):
         task.to_near_transfer_point = Mock(return_value=True)
         task._wait_for_transfer_arrival = Mock(return_value=True)
         task.log_info = Mock()
+        locator = SimpleNamespace(search_layers=None, set_search_layers=Mock(return_value=False))
+        source = SimpleNamespace(locator=locator, reset=Mock())
+        service = SimpleNamespace(minimap_fusion=source, _visual_sample_lock=threading.RLock())
+        task.ensure_runtime_position_service = Mock(return_value=service)
         task.selected_observation = {"name": "previous run"}
         task.completed_observations = set()
         return task
@@ -756,7 +760,8 @@ class TestEnvironmentMonitoringEntry(unittest.TestCase):
              "ja_JP": "室内の作物", "ko_KR": "실내 작물", "es_ES": "Cultivos de interior"},
             IndoorCropsRoute,
         )
-        task = Mock()
+        task = self.task()
+        task.navigate_grid_to = Mock(return_value=True)
         route = IndoorCropsRoute(task)
         self.assertEqual(route.photo_direction, "right")
         route.run()
@@ -792,8 +797,8 @@ class TestEnvironmentMonitoringEntry(unittest.TestCase):
         )
         for success in (True, False):
             with self.subTest(success=success):
-                task = Mock()
-                task.navigate_grid_to.return_value = success
+                task = self.task()
+                task.navigate_grid_to = Mock(return_value=success)
                 route = AutumnGoldRoute(task)
                 self.assertEqual(route.photo_direction, "right")
                 if success:
