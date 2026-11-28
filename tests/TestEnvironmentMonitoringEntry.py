@@ -30,35 +30,35 @@ from src.tasks.onetime.EnvironmentMonitoringRoute import (
 class TestEnvironmentMonitoringEntry(unittest.TestCase):
     SCREEN_SIZES = ((1280, 720), (1920, 1080), (2560, 1440))
 
-    def test_navigation_uses_route_search_layers_and_exits_on_failure(self):
+    def test_navigation_uses_route_search_entries_and_exits_on_failure(self):
         task = self.task()
         layers = {"map02": ("__main__", "floor_a")}
         task.navigation = EnvironmentMonitoringRoute(task)
-        task.navigation.search_layers = layers
+        task.navigation.search_entries = layers
         task.navigation.goal = (1.0, 2.0)
         task.observation_route = Mock(return_value=EnvironmentMonitoringRoute)
         previous = {"map01": ("__main__",)}
-        locator = SimpleNamespace(search_layers=previous)
+        locator = SimpleNamespace(search_entries=previous)
 
         def select(layers):
-            locator.search_layers = layers
+            locator.search_entries = layers
             return True
 
-        locator.set_search_layers = Mock(side_effect=select)
+        locator.set_search_entries = Mock(side_effect=select)
         source = SimpleNamespace(locator=locator, reset=Mock())
         service = SimpleNamespace(minimap_fusion=source, _visual_sample_lock=threading.RLock())
         task.ensure_runtime_position_service = Mock(return_value=service)
 
         def fail(*args, **kwargs):
-            self.assertEqual(locator.search_layers, layers)
+            self.assertEqual(locator.search_entries, layers)
             raise RuntimeError("route failed")
 
         task.navigate_grid_to = Mock(side_effect=fail)
         with self.assertRaisesRegex(RuntimeError, "route failed"):
             task.navigate_observation({"name": "古树"})
-        self.assertIs(locator.search_layers, previous)
+        self.assertIs(locator.search_entries, previous)
 
-    def test_navigation_without_search_layers_does_not_start_position_service(self):
+    def test_navigation_without_search_entries_does_not_start_position_service(self):
         task = self.task()
         task.navigation = StationaryObservationRoute(task)
         task.navigation.run_route = Mock()
@@ -127,7 +127,7 @@ class TestEnvironmentMonitoringEntry(unittest.TestCase):
         task.to_near_transfer_point = Mock(return_value=True)
         task._wait_for_transfer_arrival = Mock(return_value=True)
         task.log_info = Mock()
-        locator = SimpleNamespace(search_layers=None, set_search_layers=Mock(return_value=False))
+        locator = SimpleNamespace(search_entries=None, set_search_entries=Mock(return_value=False))
         source = SimpleNamespace(locator=locator, reset=Mock())
         service = SimpleNamespace(minimap_fusion=source, _visual_sample_lock=threading.RLock())
         task.ensure_runtime_position_service = Mock(return_value=service)

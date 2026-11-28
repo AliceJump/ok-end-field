@@ -2594,16 +2594,16 @@ class TestAutomaticMapCompetition(unittest.TestCase):
         floor.reset_proposals = Mock()
         locator._cache["map02"] = floor
         generation = locator._search_generation
-        locator.set_search_layers({"map02": ("__main__", "floor_a", "floor_b")})
+        locator.set_search_entries({"map02": ("__main__", "floor_a", "floor_b")})
         self.assertEqual(locator.search_map_ids, ("map02",))
         self.assertEqual([entry["id"] for entry in locator._search_entries("map02")], ["floor_a", "floor_b"])
         self.assertEqual(len(floor.entries), 3)
         self.assertIs(locator._cache["map02"], floor)
         self.assertGreater(locator._search_generation, generation)
         generation = locator._search_generation
-        locator.set_search_layers(locator.search_layers)
+        locator.set_search_entries(locator.search_entries)
         self.assertEqual(locator._search_generation, generation)
-        locator.set_search_layers(None)
+        locator.set_search_entries(None)
         self.assertEqual(locator.map_ids, ("map01", "map02"))
         self.assertEqual(locator.search_map_ids, locator.map_ids)
         self.assertEqual(len(floor.entries), 3)
@@ -2614,7 +2614,7 @@ class TestAutomaticMapCompetition(unittest.TestCase):
         future = Future()
         locator._search_future = future
         locator._search_started_generation = locator._search_generation
-        locator.set_search_layers({"map02": ("__main__",)})
+        locator.set_search_entries({"map02": ("__main__",)})
         self.assertEqual(locator.map_ids, ("map01", "map02"))
         self.assertEqual(locator.search_map_ids, ("map02",))
         future.set_result(self.result())
@@ -2633,7 +2633,7 @@ class TestAutomaticMapCompetition(unittest.TestCase):
                                       self.result(0.98 if tier == "floor_a" else 0.97)),
         )
         locator._cache["map02"] = floor
-        locator.set_search_layers({"map02": ("__main__", "floor_a", "floor_b")})
+        locator.set_search_entries({"map02": ("__main__", "floor_a", "floor_b")})
         result = locator._search_global_ready(np.zeros((3, 3, 3), np.uint8), None, 0)
         self.assertIsNone(result.best.tier_id)  # 同坐标可确认位置，但两个候选层无法消歧
         self.assertEqual([call.args[2] for call in floor.locate_proposed_layer.call_args_list], ["floor_a", "floor_b"])
@@ -2641,13 +2641,13 @@ class TestAutomaticMapCompetition(unittest.TestCase):
 
     def test_search_candidates_validate_before_changing_live_selection(self):
         locator = self.locator()
-        locator.set_search_layers({"map02": ("__main__",)})
+        locator.set_search_entries({"map02": ("__main__",)})
         for invalid in ({}, {"unknown": ("__main__",)}, {"map02": ()}, {"map02": "__main__"}):
             with self.subTest(invalid=invalid), self.assertRaises(AssertionError):
-                locator.set_search_layers(invalid)
+                locator.set_search_entries(invalid)
         with self.assertRaisesRegex(AssertionError, "include __main__"):
-            locator.set_search_layers({"map02": ("floor_a",)})
-        self.assertEqual(locator.search_layers, {"map02": ("__main__",)})
+            locator.set_search_entries({"map02": ("floor_a",)})
+        self.assertEqual(locator.search_entries, {"map02": ("__main__",)})
 
     def test_stationary_start_confirms_changed_frame_with_current_scores(self):
         frame = np.zeros((32, 32, 3), np.uint8)

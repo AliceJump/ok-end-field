@@ -3,7 +3,7 @@ from src.data.FeatureList import FeatureList as fL  # 复用地图传送点模�
 
 class EnvironmentMonitoringRoute:  # 共用传送后移动与状态检查
     photo_direction = "right"  # 默认向右取景
-    search_layers = None
+    search_entries = None
     map_id = "map02"
     name = "环境监测"
 
@@ -16,17 +16,17 @@ class EnvironmentMonitoringRoute:  # 共用传送后移动与状态检查
         if source is None:
             raise RuntimeError("环境监测定位服务不可用")
         locator = source.locator
-        previous = locator.search_layers
+        previous = locator.search_entries
 
         def select_candidates(candidates):
             with service._visual_sample_lock:
-                if locator.set_search_layers(candidates):
+                if locator.set_search_entries(candidates):
                     source.reset()
                     service._sampled_visual_state = None
 
         try:
-            select_candidates(self.search_layers)
-            self.task.log_info(f"环境监测候选分层：{self.search_layers}")
+            select_candidates(self.search_entries)
+            self.task.log_info(f"环境监测候选分层：{self.search_entries}")
             if not self.task.navigate_grid_to(self.goal, map_id=self.map_id):
                 raise RuntimeError(f"{self.name}导航失败")
         finally:
@@ -108,7 +108,7 @@ class CisternOriginiumSlugsRoute(EnvironmentMonitoringRoute):  # 普通蓄水源
 
 
 class VigorousCisternSlugRoute(EnvironmentMonitoringRoute):  # 活力蓄水源石虫路线
-    search_layers = {"map02": ("__main__",)}
+    search_entries = {"map02": ("__main__",)}
     photo_direction = "left"  # 向左取景
 
     goal = (-1068.79, -559.33)
@@ -116,7 +116,7 @@ class VigorousCisternSlugRoute(EnvironmentMonitoringRoute):  # 活力蓄水源�
 
 
 class AncientTreeRoute(EnvironmentMonitoringRoute):  # 古树世界坐标路线
-    search_layers = {"map02": ("__main__",)}
+    search_entries = {"map02": ("__main__",)}
     photo_direction = "up"  # 向上取景
 
     goal = (-957.16, -1636.97)
@@ -132,13 +132,13 @@ class AnnularWaterfallRoute(EnvironmentMonitoringRoute):  # 环形瀑布传送�
 
 
 class XiraniteNexusRoute(EnvironmentMonitoringRoute):  # 枢壤仪世界坐标路线
-    search_layers = {"map02": ("__main__",)}
+    search_entries = {"map02": ("__main__",)}
     goal = (-1433.03, -503.42)
     name = '枢壤仪'
 
 
 class MiniShellbeastRoute(EnvironmentMonitoringRoute):  # 小壳兽世界坐标路线
-    search_layers = {"map02": ("__main__",)}
+    search_entries = {"map02": ("__main__",)}
     photo_direction = "left"  # 向左取景
 
     goal = (-1454.48, -545.85)
@@ -146,7 +146,7 @@ class MiniShellbeastRoute(EnvironmentMonitoringRoute):  # 小壳兽世界坐标�
 
 
 class TianshiPillarRoute(EnvironmentMonitoringRoute):  # 天师桩世界坐标路线
-    search_layers = {"map02": ("__main__",)}
+    search_entries = {"map02": ("__main__",)}
     photo_direction = "right"  # 向右取景
 
     goal = (-1166.03, -1711.93)
@@ -154,7 +154,7 @@ class TianshiPillarRoute(EnvironmentMonitoringRoute):  # 天师桩世界坐标�
 
 
 class EternalSunsetRoute(EnvironmentMonitoringRoute):  # 栖霞驻影世界坐标路线
-    search_layers = {"map02": ("__main__",)}
+    search_entries = {"map02": ("__main__",)}
     photo_direction = "up"  # 向上取景
 
     def transfer(self):  # 栖霞驻影使用左上方传送点
@@ -170,7 +170,7 @@ class StationaryObservationRoute(EnvironmentMonitoringRoute):  # 传送落点即
 
 
 class AutumnGoldRoute(EnvironmentMonitoringRoute):
-    search_layers = {"map02": ("__main__",)}
+    search_entries = {"map02": ("__main__",)}
     photo_direction = "right"
 
     goal = (-1628.62, -1267.79)
@@ -178,7 +178,7 @@ class AutumnGoldRoute(EnvironmentMonitoringRoute):
 
 
 class WaterTemperatureControllerRoute(EnvironmentMonitoringRoute):
-    search_layers = {"map02": ("__main__",)}
+    search_entries = {"map02": ("__main__",)}
     photo_direction = "left"
 
     goal = (-1595.8, -1081.94)
@@ -186,7 +186,7 @@ class WaterTemperatureControllerRoute(EnvironmentMonitoringRoute):
 
 
 class HangingVinesRoute(EnvironmentMonitoringRoute):  # 垂藤的地图传送入口
-    search_layers = {"map02": ("__main__",)}
+    search_entries = {"map02": ("__main__",)}
     def transfer(self):  # 垂藤从地图右下半区寻找传送点
         self.transfer_from_map_region((0.5, 0.5, 1.0, 1.0), "右下方")  # 复用清标记、缩图和传送确认
 
@@ -197,7 +197,7 @@ class HangingVinesRoute(EnvironmentMonitoringRoute):  # 垂藤的地图传送入
 
 
 class SerenityGardenTianshiPillarRoute(EnvironmentMonitoringRoute):
-    search_layers = {"map02": ("__main__",)}
+    search_entries = {"map02": ("__main__",)}
     photo_direction = "up"
 
     goal = (-1670.55, -1299.16)
@@ -205,7 +205,7 @@ class SerenityGardenTianshiPillarRoute(EnvironmentMonitoringRoute):
 
 
 class IndoorCropsRoute(EnvironmentMonitoringRoute):
-    search_layers = {"map02": ("__main__",)}
+    search_entries = {"map02": ("__main__",)}
     photo_direction = "right"
 
     goal = (-1405.78, -571.45)

@@ -65,7 +65,7 @@ class MapSetLocator:
         self.color = True
         self.store, self.map_ids = store, tuple(map_ids)
         self.search_map_ids = self.map_ids
-        self.search_layers = None
+        self.search_entries = None
         self.calibration = MapCalibration(
             np.array([[0.25, 0, 0], [0, -0.25, 0]]), np.array([[4.0, 0, 0], [0, -4.0, 0]])
         )
@@ -101,25 +101,25 @@ class MapSetLocator:
         self._visual_normalization_required = False
         self._closed = False
 
-    def set_search_layers(self, layers):
+    def set_search_entries(self, entries):
         """Select main maps and optional floors without rebuilding resources."""
-        selected = None if layers is None else {mid: tuple(sorted(set(tiers))) for mid, tiers in layers.items()}
-        assert selected is None or selected, "search_layers must not be empty"
+        selected = None if entries is None else {mid: tuple(sorted(set(tiers))) for mid, tiers in entries.items()}
+        assert selected is None or selected, "search_entries must not be empty"
         assert selected is None or all(
             mid in self.map_ids and "__main__" in tiers for mid, tiers in selected.items()
-        ), "search_layers must use known maps and include __main__"
-        if selected == self.search_layers:
+        ), "search_entries must use known maps and include __main__"
+        if selected == self.search_entries:
             return False
         self.reset_tracking()
-        self.search_layers = selected
+        self.search_entries = selected
         self.search_map_ids = self.map_ids if selected is None else tuple(selected)
         return True
 
     def _search_entries(self, map_id):
         entries = getattr(self._cache[map_id], "entries", None)
-        if entries is None or self.search_layers is None:
+        if entries is None or self.search_entries is None:
             return None
-        return [entry for entry in entries if entry["id"] in self.search_layers.get(map_id, ())]
+        return [entry for entry in entries if entry["id"] in self.search_entries.get(map_id, ())]
 
     def set_search_ready_callback(self, callback):
         """Wake the owner for a fresh observation; never publish job results."""
@@ -876,7 +876,7 @@ class MapSetLocator:
             mid: [
                 entry
                 for entry in getattr(self._cache[mid], "entries", ())
-                if (self.search_layers is None or entry["id"] in self.search_layers.get(mid, ()))
+                if (self.search_entries is None or entry["id"] in self.search_entries.get(mid, ()))
                 and (scope is None or scope.allows_tier(mid, entry["id"]))
             ]
             for mid in self.search_map_ids
