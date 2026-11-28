@@ -35,17 +35,26 @@ class TestEnvironmentMonitoringEntry(unittest.TestCase):
         task.navigation = SimpleNamespace(search_layers=layers, run=Mock(side_effect=RuntimeError("route failed")))
         task.observation_route = Mock(return_value=EnvironmentMonitoringRoute)
         previous = {"map01": ("__main__",)}
-        service = SimpleNamespace(search_layers=previous)
+        import threading
+        locator = SimpleNamespace(search_layers=previous)
+
+        def select(layers):
+            locator.search_layers = layers
+            return True
+
+        locator.set_search_layers = Mock(side_effect=select)
+        source = SimpleNamespace(locator=locator, reset=Mock())
+        service = SimpleNamespace(minimap_fusion=source, _visual_sample_lock=threading.RLock())
         task.ensure_runtime_position_service = Mock(return_value=service)
 
         def fail():
-            self.assertEqual(service.search_layers, layers)
+            self.assertEqual(locator.search_layers, layers)
             raise RuntimeError("route failed")
 
         task.navigation.run.side_effect = fail
         with self.assertRaisesRegex(RuntimeError, "route failed"):
             task.navigate_observation({"name": "古树"})
-        self.assertIs(service.search_layers, previous)
+        self.assertIs(locator.search_layers, previous)
 
     def test_navigation_without_search_layers_does_not_start_position_service(self):
         task = self.task()

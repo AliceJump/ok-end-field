@@ -65,7 +65,7 @@ class MapSetLocator:
         self.color = True
         self.store, self.map_ids = store, tuple(map_ids)
         self._all_map_ids = self.map_ids
-        self._search_layers = None
+        self.search_layers = None
         self._active_search_layers = None
         self._search_layers_pending = False
         self.calibration = MapCalibration(
@@ -103,12 +103,8 @@ class MapSetLocator:
         self._visual_normalization_required = False
         self._closed = False
 
-    @property
-    def search_layers(self):
-        return None if self._search_layers is None else dict(self._search_layers)
-
-    @search_layers.setter
-    def search_layers(self, layers):
+    def set_search_layers(self, layers):
+        """Update candidates, returning whether old observations were invalidated."""
         if layers is None:
             selected = None
         else:
@@ -121,16 +117,17 @@ class MapSetLocator:
                 if any(not isinstance(tier, str) or not tier.strip() for tier in tiers):
                     raise ValueError("invalid search tier")
                 selected.append((mid, tuple(sorted(set(tiers)))))
-            selected = tuple(sorted(selected))
-        if selected == self._search_layers:
-            return
-        self._search_layers = selected
+            selected = dict(sorted(selected))
+        if selected == self.search_layers:
+            return False
+        self.search_layers = selected
         self._search_layers_pending = True
         self.reset_tracking()
         future = self._search_future
         if future is None or future.done():
             self._discard_stale_completed_search()
             self._apply_search_layers()
+        return True
 
     def _apply_search_layers(self):
         if self._search_future is not None and not self._search_future.done():
@@ -141,8 +138,11 @@ class MapSetLocator:
             self.map_ids = tuple(mid for mid in self._all_map_ids if selected is None or mid in selected)
             self._search_layers_pending = False
         for mid, locator in self._cache.items():
-            if hasattr(locator, "search_tiers"):
-                locator.search_tiers = None if selected is None else selected.get(mid, ())
+            if hasattr(locator, "_searches_tier"):
+                if not hasattr(locator, "_all_entries"):
+                    locator._all_entries = locator.entries
+                locator._search_tiers = None if selected is None else selected.get(mid, ())
+                locator.entries = [entry for entry in locator._all_entries if locator._searches_tier(entry["id"])]
 
     def set_search_ready_callback(self, callback):
         """Wake the owner for a fresh observation; never publish job results."""

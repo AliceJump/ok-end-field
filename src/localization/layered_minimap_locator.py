@@ -125,19 +125,9 @@ class LayeredMinimapLocator:
             else not any(str(k).startswith(f"scene_{map_id}_") for k in catalog.get("missing_logic_ids", []))
         )
 
-    @property
-    def search_tiers(self):
-        return getattr(self, "_search_tiers", None)
-
-    @search_tiers.setter
-    def search_tiers(self, tiers):
-        if not hasattr(self, "_all_entries"):
-            self._all_entries = self.entries
-        self._search_tiers = tiers
-        self.entries = [entry for entry in self._all_entries if self._searches_tier(entry["id"])]
-
     def _searches_tier(self, tier):
-        return self.search_tiers is None or tier in self.search_tiers
+        tiers = getattr(self, "_search_tiers", None)
+        return tiers is None or tier in tiers
 
     def _scale(self, width):
         return self.base._scale(width)

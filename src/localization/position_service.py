@@ -175,24 +175,6 @@ class WorldPoseService(MinimapHeadingMixin, RuntimeStateMixin, CapturePoseMixin,
         with self._visual_sample_lock:
             self._stop_visual_source()
 
-    @property
-    def search_layers(self):
-        locator = getattr(self._visual_source, "locator", None)
-        return locator.search_layers if locator is not None else None
-
-    @search_layers.setter
-    def search_layers(self, layers):
-        """Change candidates without rebuilding the locator or its resources."""
-        with self._visual_sample_lock:
-            source = self._visual_source
-            if source is None:
-                raise RuntimeError("visual position source unavailable")
-            previous = source.locator.search_layers
-            source.locator.search_layers = layers
-            if source.locator.search_layers != previous:
-                source.reset()
-                self._sampled_visual_state = None
-
     @contextmanager
     def stationary_navigation_start(self):
         """Allow local confirmation until navigation receives its first trusted pose."""
