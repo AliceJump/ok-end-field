@@ -990,10 +990,7 @@ class MapSetLocator:
         else:
             locator = self._load(self._active)
             entries = self._search_entries(self._active)
-            if entries is None:
-                result = locator.locate_near(frame, previous_world, geometry, search_radius_m=search_radius_m)
-            else:
-                result = locator.locate_near(frame, previous_world, geometry, search_radius_m=search_radius_m, entries=entries)
+            result = locator.locate_near(frame, previous_world, geometry, search_radius_m=search_radius_m, entries=entries)
             if result is None:
                 self.last_failure_reason = getattr(locator, "last_failure_reason", "") or "minimap_no_candidates"
                 if not self._is_waiting_reason(self.last_failure_reason):
@@ -1017,10 +1014,7 @@ class MapSetLocator:
         started = time.perf_counter()
         locator = self._cache[map_id]
         entries = self._search_entries(map_id)
-        if entries is None:
-            result = locator.locate_near(frame, previous_world, geometry, search_radius_m=search_radius_m)
-        else:
-            result = locator.locate_near(frame, previous_world, geometry, search_radius_m=search_radius_m, entries=entries)
+        result = locator.locate_near(frame, previous_world, geometry, search_radius_m=search_radius_m, entries=entries)
         if result is None:
             self.last_failure_reason = getattr(locator, "last_failure_reason", "") or "minimap_no_candidates"
         return self._combine([(map_id, result)], started, previous_world, commit_hint=False)

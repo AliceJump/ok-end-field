@@ -1290,9 +1290,10 @@ class MinimapMapLocator:
         geometry: MinimapGeometry,
         *,
         search_radius_m: float = 80.0,
+        entries=None,
     ) -> LocateResult | None:
         """Locate again inside a bounded region around the previous world pose."""
-
+        assert not entries, "a base-map locator has no floor entries"
         start = time.perf_counter()
         template = self._prepare_template(frame, geometry)
         if template is None:

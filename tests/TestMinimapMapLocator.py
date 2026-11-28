@@ -562,6 +562,7 @@ class TestMinimapMapLocatorSynthetic(unittest.TestCase):
             previous_world,
             self.geometry,
             search_radius_m=8.0,
+            entries=None,
         )
 
         self.assertIsNotNone(result)
