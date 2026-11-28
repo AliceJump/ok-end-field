@@ -2596,7 +2596,7 @@ class TestAutomaticMapCompetition(unittest.TestCase):
         generation = locator._search_generation
         locator.set_search_layers({"map02": ("__main__", "floor_a", "floor_b")})
         self.assertEqual(locator.search_map_ids, ("map02",))
-        self.assertEqual([layer["id"] for layer in locator._search_layers("map02")], ["floor_a", "floor_b"])
+        self.assertEqual([entry["id"] for entry in locator._search_entries("map02")], ["floor_a", "floor_b"])
         self.assertEqual(len(floor.entries), 3)
         self.assertIs(locator._cache["map02"], floor)
         self.assertGreater(locator._search_generation, generation)
