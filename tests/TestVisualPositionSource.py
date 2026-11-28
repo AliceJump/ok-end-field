@@ -3059,7 +3059,7 @@ class TestAutomaticMapCompetition(unittest.TestCase):
         with patch.object(locator, "locate_global", side_effect=AssertionError("cross-map scan")):
             result = tracker.update(None, None, now=10, recovery_world=(10, 10), recovery_map_id="map01")
         self.assertEqual(result.locate.best.map_id, "map01")
-        anchored.locate_near.assert_called_once_with(None, (10, 10), None, search_radius_m=80, entries=None)
+        anchored.locate_near.assert_called_once_with(None, (10, 10), None, search_radius_m=80)
         other.locate_near.assert_not_called()
         other.locate_global.assert_not_called()
         # Missing recovery resources cannot silently search another map.
