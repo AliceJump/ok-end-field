@@ -14,6 +14,7 @@ from types import MappingProxyType
 
 from src.nav.grid_io import CELL_FREE
 from src.nav.layered_map import LayeredMap, LayerKey, layer_key
+from src.nav.search_scope import SearchScope
 
 
 @dataclass(frozen=True)
@@ -49,7 +50,7 @@ def _walkable_endpoint_cells(floor, rect):
 
 
 @dataclass(frozen=True)
-class NavigationTopologyScope:
+class NavigationTopologyScope(SearchScope):
     """Immutable snapshot; unmodeled map coverage keeps its competitors."""
 
     _floors: Mapping[LayerKey, _Floor]
@@ -64,6 +65,7 @@ class NavigationTopologyScope:
     def search_identity(self):
         """Identify constraints whose change makes a completed search stale."""
         return (
+            self.layers,
             id(self._floors),
             self.anchor_map_id,
             self.anchor_tier_id,
@@ -76,6 +78,7 @@ class NavigationTopologyScope:
     def expands_from(self, previous):
         return (
             isinstance(previous, NavigationTopologyScope)
+            and self.layers == previous.layers
             and self._floors is previous._floors
             and (self.anchor_map_id, self.anchor_tier_id, self.anchor_x, self.anchor_z, self.tolerance_m)
             == (
@@ -91,7 +94,7 @@ class NavigationTopologyScope:
             and self.max_distance_m >= previous.max_distance_m
         )
 
-    def allows_tier(self, map_id, tier_id):
+    def _allows_tier(self, map_id, tier_id):
         if tier_id is None:
             return True
         key = layer_key(map_id, tier_id)
@@ -100,12 +103,12 @@ class NavigationTopologyScope:
             floor is None or key == layer_key(self.anchor_map_id, self.anchor_tier_id) or bool(self._distances.get(key))
         )
 
-    def allows_map(self, map_id):
+    def _allows_map(self, map_id):
         """Keep unmodeled maps, but exclude modeled maps with no reachable floor."""
         keys = [key for key in self._floors if key[0] == map_id]
         return not keys or map_id == self.anchor_map_id or any(self._distances.get(key) for key in keys)
 
-    def allows_candidate(self, map_id, tier_id, x, z):
+    def _allows_candidate(self, map_id, tier_id, x, z):
         if tier_id is None or not all(math.isfinite(v) for v in (x, z)):
             return True
         key = layer_key(map_id, tier_id)

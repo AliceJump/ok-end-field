@@ -1499,7 +1499,7 @@ class MinimapTracker:
         if scope is not None:
             key = tuple(
                 getattr(scope, field, None)
-                for field in ("anchor_map_id", "anchor_tier_id", "anchor_x", "anchor_z", "tolerance_m")
+                for field in ("layers", "anchor_map_id", "anchor_tier_id", "anchor_x", "anchor_z", "tolerance_m")
             )
         if key == self._navigation_scope_identity:
             return

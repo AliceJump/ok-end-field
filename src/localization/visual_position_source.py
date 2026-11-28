@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 
@@ -17,6 +17,7 @@ from src.localization.minimap_visual_anchor_chain import (
     MinimapVisualChainEvidence,
 )
 from src.localization.visual_frame import normalize_visual_frame
+from src.nav.search_scope import SearchScope
 
 
 class _NormalizedFrameTask:
@@ -121,9 +122,7 @@ class VisualPositionSource:
 
     def _set_navigation_scope(self, scope):
         if self.search_layers is not None:
-            from src.localization.map_set_locator import SearchLayers
-
-            scope = SearchLayers(self.search_layers, scope)
+            scope = replace(scope, layers=self.search_layers) if scope is not None else SearchScope(layers=self.search_layers)
         setter = getattr(self.locator, "set_navigation_scope", None)
         if callable(setter):
             setter(scope)

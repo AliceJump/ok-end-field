@@ -2586,17 +2586,18 @@ class TestAutomaticMapCompetition(unittest.TestCase):
         self.assertIsNone(locator._search_future)
 
     def test_search_layers_accepts_multiple_tiers_and_intersects_navigation(self):
-        from src.localization.map_set_locator import SearchLayers
+        from src.nav.search_scope import SearchScope
 
         layers = (("map02", "__main__"), ("map02", "floor_a"), ("map02", "floor_b"))
-        scope = SearchLayers(layers)
+        scope = SearchScope(layers=layers)
         self.assertTrue(scope.allows_tier("map02", "floor_a"))
         self.assertTrue(scope.allows_tier("map02", "floor_b"))
         self.assertFalse(scope.allows_tier("map02", "other"))
         self.assertFalse(scope.allows_map("map01"))
-        navigation = SimpleNamespace(allows_candidate=lambda *args: False)
-        self.assertFalse(SearchLayers(layers, navigation).allows_candidate("map02", "floor_a", 0, 0))
-        self.assertNotEqual(scope.search_identity(), SearchLayers(layers[:1]).search_identity())
+        self.assertTrue(scope.allows_tier("map02", ""))
+        self.assertFalse(scope.allows_tier("map02", None))
+        self.assertFalse(scope.allows_candidate("map02", "other", 0, 0))
+        self.assertNotEqual(scope.search_identity(), SearchScope(layers=layers[:1]).search_identity())
 
     def test_search_layers_context_restores_selection_after_failure(self):
         import threading
