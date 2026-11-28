@@ -35,7 +35,7 @@ class TestEnvironmentMonitoringEntry(unittest.TestCase):
         layers = {"map02": ("__main__", "floor_a")}
         task.navigation = EnvironmentMonitoringRoute(task)
         task.navigation.search_layers = layers
-        task.navigation._run = Mock()
+        task.navigation.goal = (1.0, 2.0)
         task.observation_route = Mock(return_value=EnvironmentMonitoringRoute)
         previous = {"map01": ("__main__",)}
         locator = SimpleNamespace(search_layers=previous)
@@ -49,11 +49,11 @@ class TestEnvironmentMonitoringEntry(unittest.TestCase):
         service = SimpleNamespace(minimap_fusion=source, _visual_sample_lock=threading.RLock())
         task.ensure_runtime_position_service = Mock(return_value=service)
 
-        def fail():
+        def fail(*args, **kwargs):
             self.assertEqual(locator.search_layers, layers)
             raise RuntimeError("route failed")
 
-        task.navigation._run.side_effect = fail
+        task.navigate_grid_to = Mock(side_effect=fail)
         with self.assertRaisesRegex(RuntimeError, "route failed"):
             task.navigate_observation({"name": "古树"})
         self.assertIs(locator.search_layers, previous)
