@@ -64,6 +64,10 @@ class MapSetLocator:
     def __init__(self, store, map_ids, *, workers=None, require_all_maps=False, async_search=False):
         self.color = True
         self.store, self.map_ids = store, tuple(map_ids)
+        self._all_map_ids = self.map_ids
+        self._search_layers = None
+        self._active_search_layers = None
+        self._search_layers_pending = False
         self.calibration = MapCalibration(
             np.array([[0.25, 0, 0], [0, -0.25, 0]]), np.array([[4.0, 0, 0], [0, -4.0, 0]])
         )
@@ -98,6 +102,47 @@ class MapSetLocator:
         self._expanded_scope = None
         self._visual_normalization_required = False
         self._closed = False
+
+    @property
+    def search_layers(self):
+        return None if self._search_layers is None else dict(self._search_layers)
+
+    @search_layers.setter
+    def search_layers(self, layers):
+        if layers is None:
+            selected = None
+        else:
+            if not isinstance(layers, dict) or not layers:
+                raise ValueError("search_layers must be a nonempty map/tier mapping")
+            selected = []
+            for mid, tiers in layers.items():
+                if mid not in self._all_map_ids or not isinstance(tiers, (list, tuple)) or not tiers:
+                    raise ValueError("invalid search map or tiers")
+                if any(not isinstance(tier, str) or not tier.strip() for tier in tiers):
+                    raise ValueError("invalid search tier")
+                selected.append((mid, tuple(sorted(set(tiers)))))
+            selected = tuple(sorted(selected))
+        if selected == self._search_layers:
+            return
+        self._search_layers = selected
+        self._search_layers_pending = True
+        self.reset_tracking()
+        future = self._search_future
+        if future is None or future.done():
+            self._discard_stale_completed_search()
+            self._apply_search_layers()
+
+    def _apply_search_layers(self):
+        if self._search_future is not None and not self._search_future.done():
+            return
+        selected = self.search_layers
+        self._active_search_layers = selected
+        if self._search_layers_pending:
+            self.map_ids = tuple(mid for mid in self._all_map_ids if selected is None or mid in selected)
+            self._search_layers_pending = False
+        for mid, locator in self._cache.items():
+            if hasattr(locator, "search_tiers"):
+                locator.search_tiers = None if selected is None else selected.get(mid, ())
 
     def set_search_ready_callback(self, callback):
         """Wake the owner for a fresh observation; never publish job results."""
@@ -158,6 +203,8 @@ class MapSetLocator:
 
     def _settle_search_scope(self):
         """Apply a scope change that arrived while a search was still running."""
+        if self._search_future is None:
+            self._apply_search_layers()
         if self._expanded_scope is not None and self._search_future is None:
             self._navigation_scope = self._expanded_scope
             self._navigation_scope_key = self._expanded_scope.search_identity()
@@ -207,9 +254,12 @@ class MapSetLocator:
 
     def _main_maps_in_scope(self, scope=None):
         scope = self._navigation_scope if scope is None else scope
-        if scope is None:
-            return list(self.map_ids)
-        return [map_id for map_id in self.map_ids if scope.allows_tier(map_id, "__main__")]
+        selected = self._active_search_layers
+        return [
+            mid for mid in self.map_ids
+            if (selected is None or "__main__" in selected[mid])
+            and (scope is None or scope.allows_tier(mid, "__main__"))
+        ]
 
     @staticmethod
     def _is_waiting_reason(reason):
@@ -287,6 +337,7 @@ class MapSetLocator:
             while len(self._cache) > max(2, len(self.map_ids)):
                 self._cache.popitem(last=False)
         self._cache.move_to_end(map_id)
+        self._apply_search_layers()
         setter = getattr(self._cache[map_id], "set_navigation_scope", None)
         if callable(setter):
             setter(self._navigation_scope)
@@ -398,6 +449,7 @@ class MapSetLocator:
                 if hasattr(locator, "set_navigation_scope"):
                     locator.set_navigation_scope(scope)
                 self._cache[mid] = locator
+                self._apply_search_layers()
                 self._resource_errors.pop(mid, None)
                 if len(self.map_ids) == 1:
                     # An explicitly selected map retains its affine odometry

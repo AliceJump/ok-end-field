@@ -2585,36 +2585,65 @@ class TestAutomaticMapCompetition(unittest.TestCase):
         self.assertEqual((result.status, result.best.map_id, result.observed_at), ("accepted", "map01", 106))
         self.assertIsNone(locator._search_future)
 
-    def test_search_layers_accepts_multiple_tiers_and_intersects_navigation(self):
-        from src.nav.search_scope import SearchScope
+    def test_search_candidates_reuse_resources_and_restore_all_maps(self):
+        from src.localization.layered_minimap_locator import LayeredMinimapLocator
 
-        layers = (("map02", "__main__"), ("map02", "floor_a"), ("map02", "floor_b"))
-        scope = SearchScope(layers=layers)
-        self.assertTrue(scope.allows_tier("map02", "floor_a"))
-        self.assertTrue(scope.allows_tier("map02", "floor_b"))
-        self.assertFalse(scope.allows_tier("map02", "other"))
-        self.assertFalse(scope.allows_map("map01"))
-        self.assertTrue(scope.allows_tier("map02", ""))
-        self.assertFalse(scope.allows_tier("map02", None))
-        self.assertFalse(scope.allows_candidate("map02", "other", 0, 0))
-        self.assertNotEqual(scope.search_identity(), SearchScope(layers=layers[:1]).search_identity())
+        locator = self.locator()
+        floor = object.__new__(LayeredMinimapLocator)
+        floor.entries = [{"id": "floor_a"}, {"id": "floor_b"}, {"id": "excluded"}]
+        floor.search_tiers = None
+        floor.reset_proposals = Mock()
+        locator._cache["map02"] = floor
+        generation = locator._search_generation
+        locator.search_layers = {"map02": ("__main__", "floor_a", "floor_b")}
+        self.assertEqual(locator.map_ids, ("map02",))
+        self.assertEqual([entry["id"] for entry in floor.entries], ["floor_a", "floor_b"])
+        self.assertIs(locator._cache["map02"], floor)
+        self.assertGreater(locator._search_generation, generation)
+        generation = locator._search_generation
+        locator.search_layers = locator.search_layers
+        self.assertEqual(locator._search_generation, generation)
+        locator.search_layers = None
+        self.assertEqual(locator.map_ids, ("map01", "map02"))
+        self.assertEqual(len(floor.entries), 3)
+        self.assertIs(locator._cache["map02"], floor)
 
-    def test_search_layers_context_restores_selection_after_failure(self):
-        import threading
-        from src.localization.position_service import WorldPoseService
+    def test_candidate_change_waits_for_old_job_and_discards_its_result(self):
+        locator = self.locator()
+        future = Future()
+        locator._search_future = future
+        locator._search_started_generation = locator._search_generation
+        locator.search_layers = {"map02": ("__main__",)}
+        self.assertEqual(locator.map_ids, ("map01", "map02"))
+        future.set_result(self.result())
+        locator._discard_stale_completed_search()
+        self.assertEqual(locator.map_ids, ("map02",))
+        self.assertIsNone(locator._search_future)
+        self.assertIsNone(locator._active)
 
-        source = SimpleNamespace(search_layers=None, reset=Mock(), _set_navigation_scope=Mock())
-        service = SimpleNamespace(
-            start_minimap_position=Mock(), _visual_sample_lock=threading.RLock(),
-            _visual_source=source, _sampled_visual_state={"position_trusted": True},
+    def test_only_selected_floors_compete_without_searching_the_base_map(self):
+        locator = self.locator()
+        floor = self.layers(
+            base=SimpleNamespace(locate_global=Mock(return_value=self.result(0.99))),
+            entries=[{"id": "floor_a"}, {"id": "floor_b"}, {"id": "excluded"}],
+            rank_layers=Mock(return_value=[(1.0, "excluded"), (0.9, "floor_a"), (0.8, "floor_b")]),
+            locate_proposed_layer=Mock(side_effect=lambda frame, geometry, tier, **kwargs:
+                                      self.result(0.98 if tier == "floor_a" else 0.97)),
         )
-        with self.assertRaisesRegex(RuntimeError, "navigation failed"):
-            with WorldPoseService.search_layers(service, {"map02": ["__main__", "floor_a"]}):
-                self.assertEqual(source.search_layers, (("map02", "__main__"), ("map02", "floor_a")))
-                self.assertIsNone(service._sampled_visual_state)
-                raise RuntimeError("navigation failed")
-        self.assertIsNone(source.search_layers)
-        self.assertEqual(source.reset.call_count, 2)
+        locator._cache["map02"] = floor
+        locator.search_layers = {"map02": ("floor_a", "floor_b")}
+        result = locator._search_global_ready(np.zeros((3, 3, 3), np.uint8), None, 0)
+        self.assertIsNone(result.best.tier_id)  # 同坐标可确认位置，但两个候选层无法消歧
+        self.assertEqual([call.args[2] for call in floor.locate_proposed_layer.call_args_list], ["floor_a", "floor_b"])
+        floor.base.locate_global.assert_not_called()
+
+    def test_search_candidates_validate_before_changing_live_selection(self):
+        locator = self.locator()
+        locator.search_layers = {"map02": ("__main__",)}
+        for invalid in ({}, {"unknown": ("__main__",)}, {"map02": ()}, {"map02": "__main__"}):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                locator.search_layers = invalid
+        self.assertEqual(locator.search_layers, {"map02": ("__main__",)})
 
     def test_stationary_start_confirms_changed_frame_with_current_scores(self):
         frame = np.zeros((32, 32, 3), np.uint8)

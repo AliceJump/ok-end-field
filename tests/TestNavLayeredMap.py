@@ -601,21 +601,6 @@ class TestNavigationTopology(unittest.TestCase):
         self.assertFalse(first.expands_from(expanded))
         self.assertFalse(moved.expands_from(first))
 
-    def test_explicit_layers_share_reachability_filter_and_invalidate_identity(self):
-        from dataclasses import replace
-
-        topology = NavigationTopology(LayeredMap({("map02", ""): _grid(["ooo#o"])}), tolerance_m=0)
-        original = topology.scope("map02", MAIN_TIER, (0.5, 0.5), 1)
-        selected = replace(original, layers=(("map02", MAIN_TIER), ("map02", "other")))
-        self.assertTrue(selected.allows_candidate("map02", MAIN_TIER, 0.5, 0.5))
-        self.assertFalse(selected.allows_candidate("map02", MAIN_TIER, 4.5, 0.5))
-        self.assertFalse(selected.allows_map("map01"))
-        self.assertFalse(selected.allows_tier("map02", "excluded"))
-        self.assertNotEqual(original.search_identity(), selected.search_identity())
-        self.assertFalse(selected.expands_from(original))
-        expanded = replace(topology.scope("map02", MAIN_TIER, (0.5, 0.5), 2), layers=selected.layers)
-        self.assertTrue(expanded.expands_from(selected))
-
     def test_scope_is_snapshot_and_tolerance_is_not_added_per_edge(self):
         grid = _grid(["oooooooooo"])
         topology = NavigationTopology(LayeredMap({("map02", ""): grid}))
