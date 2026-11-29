@@ -13,12 +13,12 @@ class EnvironmentMonitoringRoute:  # 共用传送后移动与状态检查
     def run(self):
         service = self.task.ensure_runtime_position_service(force_start=True)
         source = service.minimap_fusion if service is not None else None
-        if source is None:
-            raise RuntimeError("环境监测定位服务不可用")
-        locator = source.locator
-        previous = locator.search_entries
+        locator = source.locator if source is not None else None
+        previous = locator.search_entries if locator is not None else None
 
         def select_candidates(candidates):
+            if locator is None:
+                return
             with service._visual_sample_lock:
                 if locator.set_search_entries(candidates):
                     source.reset()
@@ -26,7 +26,8 @@ class EnvironmentMonitoringRoute:  # 共用传送后移动与状态检查
 
         try:
             select_candidates(self.search_entries)
-            self.task.log_info(f"环境监测候选分层：{self.search_entries}")
+            if locator is not None:
+                self.task.log_info(f"环境监测候选分层：{self.search_entries}")
             if not self.task.navigate_grid_to(self.goal, map_id=self.map_id):
                 raise RuntimeError(f"{self.name}导航失败")
         finally:

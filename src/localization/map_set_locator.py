@@ -1009,7 +1009,7 @@ class MapSetLocator:
             return None
         self._consume_search_hint(frame, geometry)
         self.last_failure_reason = ""
-        if map_id not in self._cache:
+        if map_id not in self.search_map_ids or map_id not in self._cache:
             self.last_failure_reason = "visual_recovery_map_unavailable"
             return None
         started = time.perf_counter()

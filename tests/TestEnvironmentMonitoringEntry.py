@@ -68,6 +68,23 @@ class TestEnvironmentMonitoringEntry(unittest.TestCase):
         task.navigation.run_route.assert_called_once_with("原地取景", ())
         task.ensure_runtime_position_service.assert_not_called()
 
+    def test_grid_route_without_visual_source_still_delegates_to_navigation(self):
+        for service in (None, SimpleNamespace(minimap_fusion=None)):
+            for success in (True, False):
+                with self.subTest(service=service, success=success):
+                    task = self.task()
+                    task.ensure_runtime_position_service.return_value = service
+                    task.navigate_grid_to = Mock(return_value=success)
+                    route = EnvironmentMonitoringRoute(task)
+                    route.goal = (1.0, 2.0)
+                    if success:
+                        route.run()
+                    else:
+                        with self.assertRaisesRegex(RuntimeError, "环境监测导航失败"):
+                            route.run()
+                    task.navigate_grid_to.assert_called_once_with((1.0, 2.0), map_id="map02")
+
+
     @staticmethod
     def card_area():
         return Box(678, 918, 562, 81)

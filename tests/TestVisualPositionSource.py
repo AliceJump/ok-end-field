@@ -3044,6 +3044,19 @@ class TestAutomaticMapCompetition(unittest.TestCase):
         self.assertLess(result.margin, 0.03)
         self.assertIsNone(locator._active)
 
+    def test_recovery_rejects_cached_map_outside_search_candidates(self):
+        locator = self.locator()
+        first = SimpleNamespace(locate_near=Mock(return_value=self.result()))
+        second = SimpleNamespace(locate_near=Mock(return_value=self.result()))
+        locator._cache.update(map01=first, map02=second)
+        locator.set_search_entries({"map02": ("__main__",)})
+        self.assertIsNone(locator.locate_on_map(None, "map01", (10, 10), None))
+        first.locate_near.assert_not_called()
+        self.assertIn("map01", locator._cache)
+        self.assertIsNotNone(locator.locate_on_map(None, "map02", (10, 10), None))
+        second.locate_near.assert_called_once()
+
+
     def test_chain_recovery_uses_anchored_map_even_when_active_hint_changes(self):
         locator = self.locator()
         locator._cache.update(
