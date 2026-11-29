@@ -17,9 +17,9 @@ from src.tasks.onetime.EnvironmentMonitoringRoute import (
     AutumnGoldRoute,
     CisternOriginiumSlugsRoute,
     EnvironmentMonitoringRoute,
-    IndoorCropsRoute,
-    HangingVinesRoute,
     EternalSunsetRoute,
+    HangingVinesRoute,
+    IndoorCropsRoute,
     PoolLotusRoute,
     StationaryObservationRoute,
     TianshiPillarRoute,
@@ -712,8 +712,14 @@ class TestEnvironmentMonitoringEntry(unittest.TestCase):
     def test_indoor_crops_localized_route_and_navigation(self):
         self.assert_localized_routes(
             "indoor_crops",
-            {"zh_CN": "室内作物", "zh_TW": "室內作物", "en_US": "Indoor Crops",
-             "ja_JP": "室内の作物", "ko_KR": "실내 작물", "es_ES": "Cultivos de interior"},
+            {
+                "zh_CN": "室内作物",
+                "zh_TW": "室內作物",
+                "en_US": "Indoor Crops",
+                "ja_JP": "室内の作物",
+                "ko_KR": "실내 작물",
+                "es_ES": "Cultivos de interior",
+            },
             IndoorCropsRoute,
         )
         task = Mock()
