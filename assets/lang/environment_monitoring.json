@@ -1,4 +1,11 @@
 {
+  "tree_of_the_old_courtyard": {
+    "zh_CN": {"string": "旧庭树"},
+    "zh_TW": {"string": "舊庭樹"},
+    "en_US": {"string": "Tree of the Old Courtyard"},
+    "ja_JP": {"string": "旧庭の木"},
+    "ko_KR": {"string": "옛 정원의 나무"}
+  },
   "indoor_crops": {
     "zh_CN": {"string": "室内作物"},
     "zh_TW": {"string": "室內作物"},

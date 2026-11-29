@@ -27,11 +27,13 @@ from src.tasks.onetime.EnvironmentMonitoringRoute import (  # 各观察点导航
     VigorousCisternSlugRoute,  # 活力源石虫网格路线
     WaterTemperatureControllerRoute,
     XiraniteNexusRoute,  # 枢壤仪网格路线
+    TreeOfTheOldCourtyardRoute,
 )
 
 
 class EnvironmentMonitoringPhotoTask(ZipLineMixin, GridNavigationMixin, MapMixin):  # 共用接取、传送与相机流程
     OBSERVATIONS = {  # 点位语言键、路线与匹配方式
+        "tree_of_the_old_courtyard": (TreeOfTheOldCourtyardRoute, "edit_distance"),
         "water_temperature_controller": (WaterTemperatureControllerRoute, "edit_distance"),
         "serenity_garden_tianshi_pillar": (SerenityGardenTianshiPillarRoute, "edit_distance"),
         "indoor_crops": (IndoorCropsRoute, "edit_distance"),

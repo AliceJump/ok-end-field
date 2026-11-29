@@ -942,5 +942,48 @@ class TestEnvironmentMonitoringEntry(unittest.TestCase):
         self.assertFalse(any("arrived:" in str(c) for c in task.log_info.call_args_list))
 
 
+    def test_old_courtyard_tree_localized_titles(self):
+        from src.tasks.onetime.EnvironmentMonitoringRoute import TreeOfTheOldCourtyardRoute
+
+        self.assert_localized_routes(
+            "tree_of_the_old_courtyard",
+            {"zh_CN": "“旧庭树”", "zh_TW": "「舊庭樹」",
+             "en_US": "Tree of the Old Courtyard", "ja_JP": "「旧庭の木」",
+             "ko_KR": "옛 정원의 나무"},
+            TreeOfTheOldCourtyardRoute,
+        )
+
+    def test_old_courtyard_tree_moves_before_layered_navigation(self):
+        from src.tasks.onetime.EnvironmentMonitoringRoute import TreeOfTheOldCourtyardRoute
+
+        for success in (True, False):
+            with self.subTest(success=success):
+                task = self.task()
+                route = TreeOfTheOldCourtyardRoute(task)
+                route.run_route = Mock()
+
+                def navigate(*args, **kwargs):
+                    route.run_route.assert_called_once_with(
+                        "旧庭树", (("w", 1), ("a", 3)), sprint=True
+                    )
+                    return success
+
+                task.navigate_grid_to = Mock(side_effect=navigate)
+                if success:
+                    route.run()
+                else:
+                    with self.assertRaisesRegex(RuntimeError, "旧庭树导航失败"):
+                        route.run()
+                task.navigate_grid_to.assert_called_once_with(
+                    (-1322.59, -1001.68), map_id="map02",
+                    goal_tier="scene_map02_lv004_layer_tips_2",
+                )
+                locator = task.ensure_runtime_position_service.return_value.minimap_fusion.locator
+                self.assertEqual(locator.set_search_entries.call_args_list, [
+                    call({"map02": ("__main__", "scene_map02_lv004_layer_tips_2")}), call(None)
+                ])
+                self.assertEqual(route.photo_direction, "right")
+
+
 if __name__ == "__main__":
     unittest.main()

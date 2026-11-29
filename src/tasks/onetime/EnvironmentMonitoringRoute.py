@@ -8,6 +8,7 @@ class EnvironmentMonitoringRoute:  # 共用传送后移动与状态检查
     search_entries: ClassVar[dict[str, tuple[str, ...]] | None] = None
     map_id = "map02"
     name = "环境监测"
+    goal_tier = None
 
     def __init__(self, task):  # 复用所属任务的输入与生命周期
         self.task = task  # 不创建独立执行器
@@ -30,7 +31,8 @@ class EnvironmentMonitoringRoute:  # 共用传送后移动与状态检查
             select_candidates(self.search_entries)
             if locator is not None:
                 self.task.log_info(f"环境监测候选分层：{self.search_entries}")
-            if not self.task.navigate_grid_to(self.goal, map_id=self.map_id):
+            options = {"goal_tier": self.goal_tier} if self.goal_tier is not None else {}
+            if not self.task.navigate_grid_to(self.goal, map_id=self.map_id, **options):
                 raise RuntimeError(f"{self.name}导航失败")
         finally:
             select_candidates(previous)
@@ -203,3 +205,17 @@ class IndoorCropsRoute(EnvironmentMonitoringRoute):
     photo_direction = "right"
     goal = (-1405.78, -571.45)
     name = "室内作物"
+
+
+class TreeOfTheOldCourtyardRoute(EnvironmentMonitoringRoute):
+    search_entries: ClassVar[dict[str, tuple[str, ...]]] = {
+        "map02": ("__main__", "scene_map02_lv004_layer_tips_2"),
+    }
+    photo_direction = "right"
+    goal = (-1322.59, -1001.68)
+    goal_tier = "scene_map02_lv004_layer_tips_2"
+    name = "旧庭树"
+
+    def run(self):
+        self.run_route(self.name, (("w", 1), ("a", 3)), sprint=True)
+        super().run()
