@@ -113,14 +113,14 @@ class CisternOriginiumSlugsRoute(EnvironmentMonitoringRoute):  # 普通蓄水源
 class VigorousCisternSlugRoute(EnvironmentMonitoringRoute):  # 活力蓄水源石虫路线
     search_entries: ClassVar[dict[str, tuple[str, ...]]] = {"map02": ("__main__",)}
     photo_direction = "left"  # 向左取景
-   goal = (-1068.79, -559.33)
+    goal = (-1068.79, -559.33)
     name = "充满活力的蓄水源石虫"
 
 
 class AncientTreeRoute(EnvironmentMonitoringRoute):  # 古树世界坐标路线
     search_entries: ClassVar[dict[str, tuple[str, ...]]] = {"map02": ("__main__",)}
     photo_direction = "up"  # 向上取景
-   goal = (-957.16, -1636.97)
+    goal = (-957.16, -1636.97)
     name = "古树"
 
 
@@ -141,21 +141,21 @@ class XiraniteNexusRoute(EnvironmentMonitoringRoute):  # 枢壤仪世界坐标�
 class MiniShellbeastRoute(EnvironmentMonitoringRoute):  # 小壳兽世界坐标路线
     search_entries: ClassVar[dict[str, tuple[str, ...]]] = {"map02": ("__main__",)}
     photo_direction = "left"  # 向左取景
-   goal = (-1454.48, -545.85)
+    goal = (-1454.48, -545.85)
     name = "小壳兽"
 
 
 class TianshiPillarRoute(EnvironmentMonitoringRoute):  # 天师桩世界坐标路线
     search_entries: ClassVar[dict[str, tuple[str, ...]]] = {"map02": ("__main__",)}
     photo_direction = "right"  # 向右取景
-   goal = (-1166.03, -1711.93)
+    goal = (-1166.03, -1711.93)
     name = "天师桩"
 
 
 class EternalSunsetRoute(EnvironmentMonitoringRoute):  # 栖霞驻影世界坐标路线
     search_entries: ClassVar[dict[str, tuple[str, ...]]] = {"map02": ("__main__",)}
     photo_direction = "up"  # 向上取景
-   goal = (-908.95, -1179.31)
+    goal = (-908.95, -1179.31)
     name = "栖霞驻影"
 
     def transfer(self):  # 栖霞驻影使用左上方传送点
@@ -170,21 +170,21 @@ class StationaryObservationRoute(EnvironmentMonitoringRoute):  # 传送落点即
 class AutumnGoldRoute(EnvironmentMonitoringRoute):
     search_entries: ClassVar[dict[str, tuple[str, ...]]] = {"map02": ("__main__",)}
     photo_direction = "right"
-   goal = (-1628.62, -1267.79)
+    goal = (-1628.62, -1267.79)
     name = "金秋时"
 
 
 class WaterTemperatureControllerRoute(EnvironmentMonitoringRoute):
     search_entries: ClassVar[dict[str, tuple[str, ...]]] = {"map02": ("__main__",)}
     photo_direction = "left"
-   goal = (-1595.8, -1081.94)
+    goal = (-1595.8, -1081.94)
     name = "净水温控装置"
 
 
 class HangingVinesRoute(EnvironmentMonitoringRoute):  # 垂藤的地图传送入口
     search_entries: ClassVar[dict[str, tuple[str, ...]]] = {"map02": ("__main__",)}
-   photo_direction = "right"  # 向右搜索垂藤
-   goal = (-1359.5, -1127.5)
+    photo_direction = "right"  # 向右搜索垂藤
+    goal = (-1359.5, -1127.5)
     name = "垂藤"
 
     def transfer(self):  # 垂藤从地图右下半区寻找传送点
@@ -194,12 +194,12 @@ class HangingVinesRoute(EnvironmentMonitoringRoute):  # 垂藤的地图传送入
 class SerenityGardenTianshiPillarRoute(EnvironmentMonitoringRoute):
     search_entries: ClassVar[dict[str, tuple[str, ...]]] = {"map02": ("__main__",)}
     photo_direction = "up"
-   goal = (-1670.55, -1299.16)
+    goal = (-1670.55, -1299.16)
     name = "安思园的天师桩"
 
 
 class IndoorCropsRoute(EnvironmentMonitoringRoute):
     search_entries: ClassVar[dict[str, tuple[str, ...]]] = {"map02": ("__main__",)}
     photo_direction = "right"
-   goal = (-1405.78, -571.45)
+    goal = (-1405.78, -571.45)
     name = "室内作物"
