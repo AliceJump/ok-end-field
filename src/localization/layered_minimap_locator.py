@@ -420,7 +420,7 @@ class LayeredMinimapLocator:
         dz = max(b["south"] - prior[1], 0, prior[1] - b["north"])
         return math.hypot(dx, dz) <= radius
 
-    def _search(self, frame, geometry, prior=None, radius=80.0, *, base_result=_UNSEARCHED, extra_candidates=()):
+    def _search(self, frame, geometry, prior=None, radius=80.0, *, base_result=_UNSEARCHED, extra_candidates=(), entries=None):
         started = time.perf_counter()
         self.last_failure_reason = ""
         base = self._base_result(frame, geometry, prior, radius, base_result)
@@ -446,7 +446,7 @@ class LayeredMinimapLocator:
         candidates.extend(c for c in extra_candidates if allows_tier(c.tier_id))
         complete = self.tier_coverage_complete
         scan_pending = False
-        entries = [entry for entry in self.entries if allows_tier(entry["id"])]
+        entries = [entry for entry in (self.entries if entries is None else entries) if allows_tier(entry["id"])]
         scope_excluded = len(entries) != len(self.entries)
         global_scan = search_prior is None and bool(entries)
         if global_scan and len(entries) > 1:
@@ -727,9 +727,9 @@ class LayeredMinimapLocator:
             results = ordered_results(futures)
         return results
 
-    def search_complete_frame(self, frame, geometry, *, base_result):
+    def search_complete_frame(self, frame, geometry, *, base_result, entries=None):
         """Complete-frame floor competition without the _recent shortcut."""
-        return self._search(frame, geometry, base_result=base_result)
+        return self._search(frame, geometry, base_result=base_result, entries=entries)
 
     def locate_global(self, frame, geometry, *, base_result=_UNSEARCHED, use_index=True):
         # This is only a search hint; publication freshness belongs to the
@@ -1021,5 +1021,5 @@ class LayeredMinimapLocator:
             self.release_proposal_resources()
         return combined
 
-    def locate_near(self, frame, previous_world, geometry, *, search_radius_m=80.0):
-        return self._search(frame, geometry, previous_world, search_radius_m)
+    def locate_near(self, frame, previous_world, geometry, *, search_radius_m=80.0, entries=None):
+        return self._search(frame, geometry, previous_world, search_radius_m, entries=entries)

@@ -1,6 +1,7 @@
 """Prepare safely, then take a photo only while ready and close its preview."""
 
 import tempfile
+import threading
 import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, call, patch
@@ -10,6 +11,7 @@ from ok import Box, TaskDisabledException
 from ok.util.config import Config
 
 from src.data.FeatureList import FeatureList as fL
+from src.localization.map_set_locator import MapSetLocator
 from src.tasks.navigation.mixin.map_mixin import MapMixin
 from src.tasks.onetime.DailyTask import DailyTask
 from src.tasks.onetime.EnvironmentMonitoringPhotoTask import EnvironmentMonitoringPhotoTask
@@ -274,6 +276,10 @@ class TestEnvironmentMonitoringPhotoFlow(unittest.TestCase):
 
     def task(self):
         task = Mock()
+        locator = MapSetLocator(SimpleNamespace(), ["map01", "map02"])
+        source = SimpleNamespace(locator=locator, reset=Mock())
+        service = SimpleNamespace(minimap_fusion=source, _visual_sample_lock=threading.RLock())
+        task.ensure_runtime_position_service.return_value = service
         task.OBSERVATIONS = EnvironmentMonitoringPhotoTask.OBSERVATIONS
         task._matches_observation.side_effect = lambda normalized, name, mode: (
             EnvironmentMonitoringPhotoTask._matches_observation(task, normalized, name, mode)

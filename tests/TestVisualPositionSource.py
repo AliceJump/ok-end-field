@@ -2585,6 +2585,70 @@ class TestAutomaticMapCompetition(unittest.TestCase):
         self.assertEqual((result.status, result.best.map_id, result.observed_at), ("accepted", "map01", 106))
         self.assertIsNone(locator._search_future)
 
+    def test_search_candidates_reuse_resources_and_restore_all_maps(self):
+        from src.localization.layered_minimap_locator import LayeredMinimapLocator
+
+        locator = self.locator()
+        floor = object.__new__(LayeredMinimapLocator)
+        floor.entries = [{"id": "floor_a"}, {"id": "floor_b"}, {"id": "excluded"}]
+        floor.reset_proposals = Mock()
+        locator._cache["map02"] = floor
+        generation = locator._search_generation
+        locator.set_search_entries({"map02": ("__main__", "floor_a", "floor_b")})
+        self.assertEqual(locator.search_map_ids, ("map02",))
+        self.assertEqual([entry["id"] for entry in locator._search_entries("map02")], ["floor_a", "floor_b"])
+        self.assertEqual(len(floor.entries), 3)
+        self.assertIs(locator._cache["map02"], floor)
+        self.assertGreater(locator._search_generation, generation)
+        generation = locator._search_generation
+        locator.set_search_entries(locator.search_entries)
+        self.assertEqual(locator._search_generation, generation)
+        locator.set_search_entries(None)
+        self.assertEqual(locator.map_ids, ("map01", "map02"))
+        self.assertEqual(locator.search_map_ids, locator.map_ids)
+        self.assertEqual(len(floor.entries), 3)
+        self.assertIs(locator._cache["map02"], floor)
+
+    def test_candidate_change_discards_old_job_without_mutating_resources(self):
+        locator = self.locator()
+        future = Future()
+        locator._search_future = future
+        locator._search_started_generation = locator._search_generation
+        locator.set_search_entries({"map02": ("__main__",)})
+        self.assertEqual(locator.map_ids, ("map01", "map02"))
+        self.assertEqual(locator.search_map_ids, ("map02",))
+        future.set_result(self.result())
+        locator._discard_stale_completed_search()
+        self.assertEqual(locator.search_map_ids, ("map02",))
+        self.assertIsNone(locator._search_future)
+        self.assertIsNone(locator._active)
+
+    def test_selected_floors_compete_with_the_required_base_map(self):
+        locator = self.locator()
+        floor = self.layers(
+            base=SimpleNamespace(locate_global=Mock(return_value=self.result(0.6))),
+            entries=[{"id": "floor_a"}, {"id": "floor_b"}, {"id": "excluded"}],
+            rank_layers=Mock(return_value=[(1.0, "excluded"), (0.9, "floor_a"), (0.8, "floor_b")]),
+            locate_proposed_layer=Mock(side_effect=lambda frame, geometry, tier, **kwargs:
+                                      self.result(0.98 if tier == "floor_a" else 0.97)),
+        )
+        locator._cache["map02"] = floor
+        locator.set_search_entries({"map02": ("__main__", "floor_a", "floor_b")})
+        result = locator._search_global_ready(np.zeros((3, 3, 3), np.uint8), None, 0)
+        self.assertIsNone(result.best.tier_id)  # 同坐标可确认位置，但两个候选层无法消歧
+        self.assertEqual([call.args[2] for call in floor.locate_proposed_layer.call_args_list], ["floor_a", "floor_b"])
+        floor.base.locate_global.assert_called_once()
+
+    def test_search_candidates_validate_before_changing_live_selection(self):
+        locator = self.locator()
+        locator.set_search_entries({"map02": ("__main__",)})
+        for invalid in ({}, {"unknown": ("__main__",)}, {"map02": ()}, {"map02": "__main__"}):
+            with self.subTest(invalid=invalid), self.assertRaises(AssertionError):
+                locator.set_search_entries(invalid)
+        with self.assertRaisesRegex(AssertionError, "include __main__"):
+            locator.set_search_entries({"map02": ("floor_a",)})
+        self.assertEqual(locator.search_entries, {"map02": ("__main__",)})
+
     def test_stationary_start_confirms_changed_frame_with_current_scores(self):
         frame = np.zeros((32, 32, 3), np.uint8)
         locator = self.completed_slow_competition(frame)
@@ -2605,6 +2669,7 @@ class TestAutomaticMapCompetition(unittest.TestCase):
         frame = np.zeros((4, 4, 3), np.uint8)
         locator = self.completed_slow_competition(frame)
         locator.map_ids = ("map01", "map02")
+        locator.search_map_ids = locator.map_ids
         locator.set_frame_time(106)
         self.assertEqual(locator.locate_global(frame, None).margin, 0.2)
         for mid, score in (("map01", 0.99), ("map02", 0.98)):
@@ -2635,6 +2700,7 @@ class TestAutomaticMapCompetition(unittest.TestCase):
         locator = self.completed_slow_competition(old)
         locator.set_frame_time(106)
         locator.map_ids = ("map01", "map02")
+        locator.search_map_ids = locator.map_ids
         for mid, score in (("map01", 0.99), ("map02", 0.98)):
             locator._cache[mid] = SimpleNamespace(locate_global=Mock(return_value=self.result(score)))
         self.assertIsNone(locator.locate_global(current, None))
@@ -2977,6 +3043,19 @@ class TestAutomaticMapCompetition(unittest.TestCase):
         self.assertEqual(result.status, "ambiguous")
         self.assertLess(result.margin, 0.03)
         self.assertIsNone(locator._active)
+
+    def test_recovery_rejects_cached_map_outside_search_candidates(self):
+        locator = self.locator()
+        first = SimpleNamespace(locate_near=Mock(return_value=self.result()))
+        second = SimpleNamespace(locate_near=Mock(return_value=self.result()))
+        locator._cache.update(map01=first, map02=second)
+        locator.set_search_entries({"map02": ("__main__",)})
+        self.assertIsNone(locator.locate_on_map(None, "map01", (10, 10), None))
+        first.locate_near.assert_not_called()
+        self.assertIn("map01", locator._cache)
+        self.assertIsNotNone(locator.locate_on_map(None, "map02", (10, 10), None))
+        second.locate_near.assert_called_once()
+
 
     def test_chain_recovery_uses_anchored_map_even_when_active_hint_changes(self):
         locator = self.locator()

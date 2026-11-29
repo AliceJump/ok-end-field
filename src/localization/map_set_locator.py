@@ -64,6 +64,8 @@ class MapSetLocator:
     def __init__(self, store, map_ids, *, workers=None, require_all_maps=False, async_search=False):
         self.color = True
         self.store, self.map_ids = store, tuple(map_ids)
+        self.search_map_ids = self.map_ids
+        self.search_entries = None
         self.calibration = MapCalibration(
             np.array([[0.25, 0, 0], [0, -0.25, 0]]), np.array([[4.0, 0, 0], [0, -4.0, 0]])
         )
@@ -98,6 +100,26 @@ class MapSetLocator:
         self._expanded_scope = None
         self._visual_normalization_required = False
         self._closed = False
+
+    def set_search_entries(self, entries):
+        """Select main maps and optional floors without rebuilding resources."""
+        selected = None if entries is None else {mid: tuple(sorted(set(tiers))) for mid, tiers in entries.items()}
+        assert selected is None or selected, "search_entries must not be empty"
+        assert selected is None or all(
+            mid in self.map_ids and "__main__" in tiers for mid, tiers in selected.items()
+        ), "search_entries must use known maps and include __main__"
+        if selected == self.search_entries:
+            return False
+        self.reset_tracking()
+        self.search_entries = selected
+        self.search_map_ids = self.map_ids if selected is None else tuple(selected)
+        return True
+
+    def _search_entries(self, map_id):
+        entries = getattr(self._cache[map_id], "entries", None)
+        if entries is None or self.search_entries is None:
+            return None
+        return [entry for entry in entries if entry["id"] in self.search_entries.get(map_id, ())]
 
     def set_search_ready_callback(self, callback):
         """Wake the owner for a fresh observation; never publish job results."""
@@ -203,13 +225,13 @@ class MapSetLocator:
         return map_id == getattr(scope, "anchor_map_id", None)
 
     def _maps_in_scope(self, scope=None):
-        return [map_id for map_id in self.map_ids if self._map_in_scope(map_id, scope)]
+        return [map_id for map_id in self.search_map_ids if self._map_in_scope(map_id, scope)]
 
     def _main_maps_in_scope(self, scope=None):
         scope = self._navigation_scope if scope is None else scope
         if scope is None:
-            return list(self.map_ids)
-        return [map_id for map_id in self.map_ids if scope.allows_tier(map_id, "__main__")]
+            return list(self.search_map_ids)
+        return [map_id for map_id in self.search_map_ids if scope.allows_tier(map_id, "__main__")]
 
     @staticmethod
     def _is_waiting_reason(reason):
@@ -223,8 +245,8 @@ class MapSetLocator:
     def _required_map_ids(self, scope=None):
         allows_map = getattr(scope, "allows_map", None)
         if not callable(allows_map):
-            return list(self.map_ids)
-        return [map_id for map_id in self.map_ids if allows_map(map_id)]
+            return list(self.search_map_ids)
+        return [map_id for map_id in self.search_map_ids if allows_map(map_id)]
 
     def prewarm(self, scope=None):
         if self._workers is not None and not self._workers.closed:
@@ -434,7 +456,7 @@ class MapSetLocator:
             snapshot = frame if frame.flags.owndata and not frame.flags.writeable else frame.copy()
             snapshot.setflags(write=False)
             bases = {}
-            for mid in self.map_ids:
+            for mid in self.search_map_ids:
                 if mid not in self._cache or mid == skip_map_id or mid not in scoped_map_ids:
                     continue
                 locator = self._load(mid)
@@ -468,7 +490,7 @@ class MapSetLocator:
                 raise failure
             return results
         results = []
-        for mid in self.map_ids:
+        for mid in self.search_map_ids:
             if mid not in self._cache or mid == skip_map_id or mid not in scoped_map_ids:
                 continue
             locator = self._load(mid)
@@ -793,7 +815,7 @@ class MapSetLocator:
             # compatible without restoring the _recent shortlist path.
             search_complete = getattr(locator, "search_complete_frame", None)
             if callable(search_complete):
-                complete = search_complete(frame, geometry, base_result=result)
+                complete = search_complete(frame, geometry, base_result=result, entries=self._search_entries(mid))
             elif result is not None and strong_candidate(
                 result.best,
                 result.margin if result.margin is not None else 1.0,
@@ -852,12 +874,13 @@ class MapSetLocator:
             mid: [
                 entry
                 for entry in getattr(self._cache[mid], "entries", ())
-                if scope is None or scope.allows_tier(mid, entry["id"])
+                if (self.search_entries is None or entry["id"] in self.search_entries.get(mid, ()))
+                and (scope is None or scope.allows_tier(mid, entry["id"]))
             ]
-            for mid in self.map_ids
+            for mid in self.search_map_ids
             if mid in self._cache and getattr(self._cache[mid], "entries", ())
         }
-        layered_maps = [mid for mid in self.map_ids if mid in allowed_entries]
+        layered_maps = [mid for mid in self.search_map_ids if mid in allowed_entries]
         pending = []
         pending_competition = False
         searchable_maps = [mid for mid in layered_maps if allowed_entries[mid]]
@@ -901,7 +924,7 @@ class MapSetLocator:
         for mid in layered_maps:
             results[mid] = self._cache[mid].combine_global_results(base_by_map.get(mid), layer_results[mid])
         combined = self._combine(
-            [(mid, results[mid]) for mid in self.map_ids if mid in results],
+            [(mid, results[mid]) for mid in self.search_map_ids if mid in results],
             started,
             None,
             commit_hint=not pending_competition,
@@ -964,7 +987,9 @@ class MapSetLocator:
             result = self._search_snapshot(frame, geometry, started)
         else:
             locator = self._load(self._active)
-            result = locator.locate_near(frame, previous_world, geometry, search_radius_m=search_radius_m)
+            entries = self._search_entries(self._active)
+            options = {"entries": entries} if entries is not None else {}
+            result = locator.locate_near(frame, previous_world, geometry, search_radius_m=search_radius_m, **options)
             if result is None:
                 self.last_failure_reason = getattr(locator, "last_failure_reason", "") or "minimap_no_candidates"
                 if not self._is_waiting_reason(self.last_failure_reason):
@@ -982,12 +1007,14 @@ class MapSetLocator:
             return None
         self._consume_search_hint(frame, geometry)
         self.last_failure_reason = ""
-        if map_id not in self._cache:
+        if map_id not in self.search_map_ids or map_id not in self._cache:
             self.last_failure_reason = "visual_recovery_map_unavailable"
             return None
         started = time.perf_counter()
         locator = self._cache[map_id]
-        result = locator.locate_near(frame, previous_world, geometry, search_radius_m=search_radius_m)
+        entries = self._search_entries(map_id)
+        options = {"entries": entries} if entries is not None else {}
+        result = locator.locate_near(frame, previous_world, geometry, search_radius_m=search_radius_m, **options)
         if result is None:
             self.last_failure_reason = getattr(locator, "last_failure_reason", "") or "minimap_no_candidates"
         return self._combine([(map_id, result)], started, previous_world, commit_hint=False)
