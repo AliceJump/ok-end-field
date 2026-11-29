@@ -1,3 +1,4 @@
+from contextlib import nullcontext
 from typing import ClassVar
 
 from src.data.FeatureList import FeatureList as fL  # 复用地图传送点模板
@@ -15,27 +16,13 @@ class EnvironmentMonitoringRoute:  # 共用传送后移动与状态检查
 
     def run(self):
         service = self.task.ensure_runtime_position_service(force_start=True)
-        source = service.minimap_fusion if service is not None else None
-        locator = source.locator if source is not None else None
-        previous = locator.search_entries if locator is not None else None
-
-        def select_candidates(candidates):
-            if locator is None:
-                return
-            with service._visual_sample_lock:
-                if locator.set_search_entries(candidates):
-                    source.reset()
-                    service._sampled_visual_state = None
-
-        try:
-            select_candidates(self.search_entries)
-            if locator is not None:
-                self.task.log_info(f"环境监测候选分层：{self.search_entries}")
+        preselection = (
+            service.visual_cold_start_preselection(self.search_entries) if service is not None else nullcontext()
+        )
+        with preselection:
             options = {"goal_tier": self.goal_tier} if self.goal_tier is not None else {}
             if not self.task.navigate_grid_to(self.goal, map_id=self.map_id, **options):
                 raise RuntimeError(f"{self.name}导航失败")
-        finally:
-            select_candidates(previous)
 
     def transfer(self):  # 默认使用委托的快捷传送
         self.task.open_observation_map()  # 共用任务追踪与地图检查
@@ -65,6 +52,9 @@ class EnvironmentMonitoringRoute:  # 共用传送后移动与状态检查
     def confirm_arrival(self):  # 共用传送到达检查
         if not self.task._wait_for_transfer_arrival():  # 等待大世界稳定出现
             raise RuntimeError("环境监测传送后未确认到达")  # 不在异常界面继续
+        service = self.task.get_runtime_position_service()
+        if service is not None:
+            service.invalidate_visual_position()
 
     def hold_route_key(self, key, duration, sprint=False):  # 执行可中止的移动操作
         task = self.task  # 使用所属任务输入

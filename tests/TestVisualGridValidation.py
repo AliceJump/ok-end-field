@@ -325,6 +325,7 @@ class TestVisualGridValidation(unittest.TestCase):
         source = SimpleNamespace(odometry=SimpleNamespace(_sample_min_dt=0.1))
         service = SimpleNamespace(
             _visual_source=source,
+            _visual_preselection=None,
             _sampled_visual_state=pose,
             _visual_input_stamp=pose["frame_t"],
             _visual_sampler=object(),
@@ -387,6 +388,7 @@ class TestVisualGridValidation(unittest.TestCase):
             sample_world_pose=Mock(),
             _locate_visual_frame=locate,
             _visual_source=SimpleNamespace(tracker=tracker, odometry=SimpleNamespace(_sample_min_dt=0.1)),
+            _visual_preselection=None,
             _visual_sampler=object(),
             executor=SimpleNamespace(method=object()),
         )

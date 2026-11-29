@@ -101,7 +101,7 @@ class MapSetLocator:
         self._visual_normalization_required = False
         self._closed = False
 
-    def set_search_entries(self, entries):
+    def set_search_entries(self, entries, *, anchored_map_id=None):
         """Select main maps and optional floors without rebuilding resources."""
         selected = None if entries is None else {mid: tuple(sorted(set(tiers))) for mid, tiers in entries.items()}
         assert selected is None or selected, "search_entries must not be empty"
@@ -113,6 +113,8 @@ class MapSetLocator:
         self.reset_tracking()
         self.search_entries = selected
         self.search_map_ids = self.map_ids if selected is None else tuple(selected)
+        if anchored_map_id in self.search_map_ids:
+            self._active = anchored_map_id
         return True
 
     def _search_entries(self, map_id):
@@ -577,20 +579,21 @@ class MapSetLocator:
                     self.last_failure_reason = "visual_global_search_pending"
                     return None
 
-            result = cached.result
-            if self.stationary_navigation_start:
-                seed = cached.result.best
-                result = self.locate_on_map(
-                    frame, seed.map_id, (seed.world_x, seed.world_z), geometry, search_radius_m=12.0
-                )
-                if (
-                    result is None
-                    or result.status != "accepted"
-                    or result.best.tier_id != seed.tier_id
-                    or not strong_candidate(result.best, result.margin)
-                    or math.hypot(result.best.world_x - seed.world_x, result.best.world_z - seed.world_z) > 2.0
-                ):
-                    result = None
+            seed = cached.result.best
+            # An old global ranking proposes a region; only current-frame scores
+            # can confirm it, including reacquisition after navigation has started.
+            result = self.locate_on_map(
+                frame, seed.map_id, (seed.world_x, seed.world_z), geometry, search_radius_m=12.0
+            )
+            if (
+                result is None
+                or result.status != "accepted"
+                or result.best.tier_id != seed.tier_id
+                or not strong_candidate(result.best, result.margin)
+                or math.hypot(result.best.world_x - seed.world_x, result.best.world_z - seed.world_z)
+                > (2.0 if self.stationary_navigation_start else 12.0)
+            ):
+                result = None
             if result is not None:
                 _LOG.info(
                     "global_search confirmed hud_changed_px=%s stationary_start=%s ncc=%.4f margin=%.4f",
@@ -965,6 +968,12 @@ class MapSetLocator:
         if future is not None and not future.done():
             self.last_failure_reason = "visual_global_search_pending"
             return None
+        if self._completed_competition is not None or (
+            future is not None and time.monotonic() - self._search_started_at > _SEARCH_RESULT_MAX_AGE_S
+        ):
+            # Do not consume and discard a slow job via the local-hint shortcut:
+            # the async path retains its ranking for fresh-frame confirmation.
+            return self.locate_global(frame, geometry)
         self._consume_search_hint(frame, geometry)
         self.last_failure_reason = ""
         started = time.perf_counter()
@@ -999,7 +1008,7 @@ class MapSetLocator:
             self.reset_tracking()
         return result
 
-    def locate_on_map(self, frame, map_id, previous_world, geometry, *, search_radius_m=80.0):
+    def locate_on_map(self, frame, map_id, previous_world, geometry, *, search_radius_m=80.0, preferred_tier=None):
         """Bound live-chain recovery to its anchored map, independently of hints."""
         future = self._search_future
         if future is not None and not future.done():
@@ -1014,6 +1023,8 @@ class MapSetLocator:
         locator = self._cache[map_id]
         entries = self._search_entries(map_id)
         options = {"entries": entries} if entries is not None else {}
+        if preferred_tier is not None:
+            options["preferred_tier"] = preferred_tier
         result = locator.locate_near(frame, previous_world, geometry, search_radius_m=search_radius_m, **options)
         if result is None:
             self.last_failure_reason = getattr(locator, "last_failure_reason", "") or "minimap_no_candidates"

@@ -20,7 +20,7 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, Mock, patch
 
 import numpy as np
 
@@ -555,6 +555,58 @@ class LayeredNavigationWiringTest(unittest.TestCase):
         self.assertEqual(session.segment_index, 1)
         self.assertEqual(self.task._grid_nav_follower.grid.meta.tier, "", "第二段应当在大地图上")
         self.assertTrue(any("跨层" in line for line in self.task.logs), self.task.logs[-4:])
+
+    def test_approach_hint_starts_near_source_and_survives_lost_pose_without_rearming(self):
+        session, ctx, _ = self._plan(x=3.5, z=0.5, y=105, goal=(6.5, 0.5), goal_y=5.0)
+        ctx.pose.update(position_trusted=True, tier_trusted=True, tier_id="lv1")
+        context = MagicMock()
+        service = Mock()
+        service.visual_layer_transition.return_value = context
+        with patch.object(self.task, "_get_minimap_position_service", return_value=service):
+            ctx.x = 20.0
+            self.task._update_layer_approach(ctx)
+            service.visual_layer_transition.assert_not_called()
+            ctx.x = 3.5
+            self.task._update_layer_approach(ctx)
+            self.task._update_layer_approach(ctx)
+            ctx.pose["position_trusted"] = False
+            self.task._update_layer_approach(ctx)
+            service.visual_layer_transition.assert_called_once()
+            context.__exit__.assert_not_called()
+            session.route = None
+            self.task._update_layer_approach(ctx)
+            context.__exit__.assert_called_once()
+            self.assertIsNone(session.layer_approach)
+
+    def test_connector_reuses_and_closes_approach_attempt(self):
+        session, ctx, _ = self._plan(x=3.5, z=0.5, y=105, goal=(6.5, 0.5), goal_y=5.0)
+        ctx.pose.update(position_trusted=True, tier_trusted=True, tier_id="lv1")
+        context = MagicMock()
+        service = Mock()
+        service.visual_layer_transition.return_value = context
+        with (
+            patch.object(self.task, "_get_minimap_position_service", return_value=service),
+            patch.object(self.task, "_cross_layered_link", return_value=False),
+        ):
+            self.task._update_layer_approach(ctx)
+            self.assertFalse(self.task._execute_layered_link(ctx, session.route.transitions[0][0]))
+        service.visual_layer_transition.assert_called_once()
+        context.__exit__.assert_called_once()
+        self.assertIsNone(session.layer_approach)
+
+    def test_confirmed_landing_beyond_seam_replans_without_walking_back(self):
+        session, ctx, result = self._plan(x=3.5, z=0.5, y=105, goal=(6.5, 0.5), goal_y=5.0)
+        self.assertEqual(result, (True, True))
+        self._report_visual_floor()
+        self.task.x, self.task.z, self.task.y = 1.5, 0.5, 5.0
+        with patch.object(self.task, "_aim_grid_view_to_bearing") as aim:
+            self.assertIsNone(self.task._advance_layered_segment(ctx))
+        aim.assert_not_called()
+        self.assertEqual(session.segment_index, 1)
+        follower = self.task._grid_nav_follower
+        self.assertEqual(follower._route_start, (1.5, 0.5))
+        self.assertEqual(tuple(follower.plan_result.waypoints[0]), (1.5, 0.5))
+        self.assertFalse(self.task.w_down)
 
     def test_intermediate_link_walks_to_the_next_segment_start(self):
         session, ctx, result = self._plan(x=3.5, z=0.5, y=105, goal=(6.5, 0.5), goal_y=5.0)

@@ -69,6 +69,38 @@ from tests.localization_bundle_fixture import LocalizationBundleFixture
 
 
 class TestVisualPositionSource(unittest.TestCase):
+    def test_transition_hint_survives_loss_expands_and_releases_global_fallback(self):
+        self.task.log_info = Mock()
+        source = VisualPositionSource(self.task, self.locator, "map02")
+        self.addCleanup(source.close)
+        source._initialize_shape((self.height, self.width))
+        source._last_state = {"position_trusted": True, "map_id": "map02", "frame_t": 100, "x": 12, "z": 34}
+        rejected = TrackResult("lost", False, "weak_transition_match", None, None, 0, True)
+        with (
+            patch("src.localization.visual_position_source.time.time", return_value=100),
+            patch("src.localization.visual_position_source.time.monotonic", return_value=50) as clock,
+            patch.object(source.locator, "locate_on_map", create=True),
+            patch.object(source.locator, "reset_tracking", create=True) as reset,
+        ):
+            hint = source.begin_layer_transition("map02", "floor")
+            self.assertEqual(hint.search.world, (12, 34))
+            source._lose_tracking(rejected)
+            self.assertIs(source._layer_transition, hint)
+            reset.reset_mock()
+            for radius in (35, 80):
+                source._observe_transition_match(rejected)
+                source._observe_transition_match(rejected)
+                self.assertEqual(source._transition_search().radius, radius)
+            source._observe_transition_match(rejected)
+            source._observe_transition_match(rejected)
+            self.assertIsNone(source._layer_transition)
+            self.assertIsNone(source._topology_anchor)
+            reset.assert_called_once()
+            source._last_state = {"position_trusted": True, "map_id": "map02", "frame_t": 100, "x": 12, "z": 34}
+            source.begin_layer_transition("map02", "floor")
+            clock.return_value = 60
+            self.assertIsNone(source._transition_search())
+
     def test_color_locator_accepts_grayscale_frame_with_identical_template(self):
         locator = MinimapMapLocator(cv2.cvtColor(self.image, cv2.COLOR_GRAY2BGR), self.cal, scale_override=1)
         geometry = MinimapGeometry.from_frame(self.width, self.height)
@@ -1224,6 +1256,52 @@ class TestMapAssetsAndSourceService(LocalizationBundleFixture, unittest.TestCase
         service._report_position_status(state, now=9.7)
         self.assertEqual(service.log_info.call_count, 3)
 
+    def test_cold_preselection_restores_candidates_on_first_fix_or_timeout(self):
+        for confirmed in (True, False):
+            with self.subTest(confirmed=confirmed):
+                service = self.service()
+                locator = MapSetLocator(SimpleNamespace(), ["map01", "map02"])
+                source = Mock(has_absolute_anchor=False, locator=locator)
+                service._visual_source = source
+                frame = np.zeros((10, 10, 3), np.uint8)
+                state = {"absolute_position_valid": confirmed, "map_id": "map02"}
+                with (
+                    patch.object(service, "_locate_visual_frame", return_value=state),
+                    service.visual_cold_start_preselection({"map02": ("__main__",)}),
+                ):
+                    self.assertEqual(locator.search_map_ids, ("map02",))
+                    if not confirmed:
+                        service.active_time = lambda: 15.0
+                    service._sample_visual_pose(frame, capture=None, timing=None)
+                    self.assertIsNone(locator.search_entries)
+                    self.assertEqual(locator.search_map_ids, ("map01", "map02"))
+                    self.assertEqual(locator._active, "map02" if confirmed else None)
+                    source.reset.assert_not_called()
+                self.assertIsNone(service._visual_preselection)
+                source.has_absolute_anchor = True
+                with service.visual_cold_start_preselection({"map02": ("__main__",)}):
+                    self.assertIsNone(locator.search_entries)
+
+    def test_transfer_invalidates_previous_anchor_without_reloading_maps(self):
+        service = self.service()
+        locator = MapSetLocator(SimpleNamespace(), ["map02"])
+        source = VisualPositionSource(service, locator, "map02")
+        self.addCleanup(source.close)
+        service._visual_source = source
+        source._last_absolute_t = time.time()
+        service._sampled_visual_state = service._minimap_last_state = {"position_trusted": True}
+        with service.visual_cold_start_preselection({"map02": ("__main__",)}):
+            self.assertIsNone(locator.search_entries)
+        with patch.object(locator, "close") as close:
+            service.invalidate_visual_position()
+            close.assert_not_called()
+        self.assertIs(service._visual_source, source)
+        self.assertFalse(source.has_absolute_anchor)
+        self.assertIsNone(service._sampled_visual_state)
+        self.assertIsNone(service._minimap_last_state)
+        with service.visual_cold_start_preselection({"map02": ("__main__",)}):
+            self.assertEqual(locator.search_entries, {"map02": ("__main__",)})
+
     def test_navigation_topology_context_clears_source_on_success_and_failure(self):
         for fail in (False, True):
             with self.subTest(fail=fail):
@@ -1333,6 +1411,37 @@ class TestMapAssetsAndSourceService(LocalizationBundleFixture, unittest.TestCase
             service.config[CONFIG_USE_EXPERIMENTAL] = True
             with service.visual_sampling(owner):
                 factory.assert_called_once()
+
+    def test_delegated_sampler_follows_running_job_not_disabled_callee(self):
+        service = self.service()
+        service._executor.method = SimpleNamespace(get_frame_for_probe=Mock())
+        service._executor.exit_event = threading.Event()
+        service._executor.paused = True
+        caller = SimpleNamespace(paused=False, enabled=True)
+        job = SimpleNamespace(ignore_pause=True, cancel_requested=False)
+        service._executor.current_task = caller
+        service._executor.current_job = job
+        callee = SimpleNamespace(paused=False, enabled=False)
+        with patch("src.localization.position_service.VisualPoseSampler") as factory:
+            with service.visual_sampling(callee):
+                enabled = factory.call_args.args[2]
+                self.assertTrue(enabled())
+                caller.paused = True
+                self.assertFalse(enabled())
+                caller.paused = False
+                job.cancel_requested = True
+                self.assertFalse(enabled())
+                job.cancel_requested = False
+                job.ignore_pause = False
+                self.assertFalse(enabled())
+                job.ignore_pause = True
+                self.assertTrue(enabled())
+                service._executor.current_job = SimpleNamespace(ignore_pause=True, cancel_requested=False)
+                self.assertFalse(enabled())
+                service._executor.current_job = job
+                service._executor.current_task = SimpleNamespace(paused=False, enabled=True)
+                self.assertFalse(enabled())
+            factory.return_value.close.assert_called_once()
 
     def test_stopping_sampler_keeps_ownership_until_worker_exits(self):
         service = self.service()
@@ -2532,6 +2641,7 @@ class TestAutomaticMapCompetition(unittest.TestCase):
         locator = self.async_locator()
         seed = self.result(0.99, margin=0.2)
         seed = replace(seed, best=replace(seed.best, map_id="map01"))
+        locator._cache["map01"].locate_near = Mock(return_value=seed)
         locator._search_future = Future()
         stamp = time.time() - 6 if capture_time is None else capture_time
         locator._search_future.set_result(_SearchOutcome(seed, "", stamp, "map01", frozenset({"map01"})))
@@ -2542,6 +2652,30 @@ class TestAutomaticMapCompetition(unittest.TestCase):
         locator._search_capture_time = capture_time
         locator.set_frame_time(capture_time)
         return locator
+
+    def test_prediction_poll_retains_slow_competition_for_fresh_confirmation(self):
+        frame = np.zeros((32, 32, 3), np.uint8)
+        locator = self.completed_slow_competition(frame)
+        locator.set_frame_time(106)
+        current = self.result(0.95, margin=0.18)
+        locator._cache["map01"].locate_near.return_value = current
+        first = locator.locate_near(frame, (0, 0), None)
+        self.assertEqual((first.observed_at, first.best.ncc), (106, 0.95))
+        self.assertIsNone(locator._search_future)
+        locator.set_frame_time(106.2)
+        second = locator.locate_near(frame, (0, 0), None)
+        self.assertEqual(second.observed_at, 106.2)
+        self.assertIsNone(locator._completed_competition)
+
+    def test_recovery_does_not_restamp_old_scores_when_current_frame_rejects(self):
+        frame = np.zeros((32, 32, 3), np.uint8)
+        locator = self.completed_slow_competition(frame)
+        locator.set_frame_time(106)
+        locator._cache["map01"].locate_near.return_value = self.result(0.4, margin=0.1)
+        locator._prepare_base_search.return_value = False
+        self.assertIsNone(locator.locate_near(frame, (0, 0), None))
+        self.assertIsNone(locator._active)
+        self.assertIsNone(locator._completed_competition)
 
     def test_duplicate_without_capture_time_does_not_refresh_slow_result(self):
         frame = np.zeros((32, 32, 3), np.uint8)
@@ -2629,8 +2763,9 @@ class TestAutomaticMapCompetition(unittest.TestCase):
             base=SimpleNamespace(locate_global=Mock(return_value=self.result(0.6))),
             entries=[{"id": "floor_a"}, {"id": "floor_b"}, {"id": "excluded"}],
             rank_layers=Mock(return_value=[(1.0, "excluded"), (0.9, "floor_a"), (0.8, "floor_b")]),
-            locate_proposed_layer=Mock(side_effect=lambda frame, geometry, tier, **kwargs:
-                                      self.result(0.98 if tier == "floor_a" else 0.97)),
+            locate_proposed_layer=Mock(
+                side_effect=lambda frame, geometry, tier, **kwargs: self.result(0.98 if tier == "floor_a" else 0.97)
+            ),
         )
         locator._cache["map02"] = floor
         locator.set_search_entries({"map02": ("__main__", "floor_a", "floor_b")})
@@ -3055,7 +3190,6 @@ class TestAutomaticMapCompetition(unittest.TestCase):
         self.assertIn("map01", locator._cache)
         self.assertIsNotNone(locator.locate_on_map(None, "map02", (10, 10), None))
         second.locate_near.assert_called_once()
-
 
     def test_chain_recovery_uses_anchored_map_even_when_active_hint_changes(self):
         locator = self.locator()
