@@ -160,11 +160,11 @@ class EternalSunsetRoute(EnvironmentMonitoringRoute):  # 栖霞驻影世界坐�
     search_entries: ClassVar[dict[str, tuple[str, ...]]] = {"map02": ("__main__",)}
     photo_direction = "up"  # 向上取景
 
-    def transfer(self):  # 栖霞驻影使用左上方传送点
-        self.transfer_from_map_region((0.05, 0.02, 0.5, 0.5), "左上方")  # 复用地图传送流程
-
     goal = (-908.95, -1179.31)
     name = "栖霞驻影"
+
+    def transfer(self):  # 栖霞驻影使用左上方传送点
+        self.transfer_from_map_region((0.05, 0.02, 0.5, 0.5), "左上方")  # 复用地图传送流程
 
 
 class StationaryObservationRoute(EnvironmentMonitoringRoute):  # 传送落点即可取景
@@ -191,13 +191,13 @@ class WaterTemperatureControllerRoute(EnvironmentMonitoringRoute):
 class HangingVinesRoute(EnvironmentMonitoringRoute):  # 垂藤的地图传送入口
     search_entries: ClassVar[dict[str, tuple[str, ...]]] = {"map02": ("__main__",)}
 
-    def transfer(self):  # 垂藤从地图右下半区寻找传送点
-        self.transfer_from_map_region((0.5, 0.5, 1.0, 1.0), "右下方")  # 复用清标记、缩图和传送确认
-
     photo_direction = "right"  # 向右搜索垂藤
 
     goal = (-1359.5, -1127.5)
     name = "垂藤"
+
+    def transfer(self):  # 垂藤从地图右下半区寻找传送点
+        self.transfer_from_map_region((0.5, 0.5, 1.0, 1.0), "右下方")  # 复用清标记、缩图和传送确认
 
 
 class SerenityGardenTianshiPillarRoute(EnvironmentMonitoringRoute):
