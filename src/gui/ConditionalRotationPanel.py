@@ -22,12 +22,12 @@ from PySide6.QtWidgets import (
 from qfluentwidgets import (
     Action,
     ComboBox,
+    DoubleSpinBox,
     FluentIcon,
     MessageBox,
     MessageBoxBase,
     PushButton,
     RoundMenu,
-    SpinBox,
     SubtitleLabel,
     TransparentToolButton,
 )
@@ -37,7 +37,7 @@ from src.core.BattleConfig import (
     KEY_COND_SEQUENCE,
 )
 from src.core.global_config_store import get_global_config
-from src.core.rotation_ast import normalize_ast
+from src.core.rotation_ast import SKILL_MAX, SKILL_MIN, normalize_ast
 
 
 def _tr(text: str) -> str:
@@ -179,6 +179,21 @@ def _fmt_cond(cond) -> tuple[str, str]:
     return _tr("满足条件"), _tr("未知")
 
 
+def _configure_atom_spin(spin, key):
+    """按原子类型切换数字框语义：终结技 1~4 整数，技力 0.1~3.0 一位小数。
+
+    技力上下限取自 rotation_ast，避免界面能选、校验却丢弃的区间。
+    """
+    if key == _ULT_KEY:
+        spin.setDecimals(0)
+        spin.setRange(1.0, 4.0)
+        spin.setSingleStep(1.0)
+    else:
+        spin.setDecimals(1)
+        spin.setRange(SKILL_MIN, SKILL_MAX)
+        spin.setSingleStep(0.1)
+
+
 def _fmt_float(v: float) -> str:
     """格式化浮点数：去掉尾部多余的零（1.0 → "1", 1.5 → "1.5"）。"""
     s = f"{v:.5g}"
@@ -215,9 +230,9 @@ def _combo_display(key, spin) -> str:
     if key in (_SKILL_ACTION_KEY, _ULT_ACTION_KEY):
         return _tr(_ACTION_LABELS[key]) + " " + str(int(spin.value()))
     if key == _ULT_KEY:
-        return _tr("终结技") + " " + str(spin.value()) + " " + _tr("可用")
+        return _tr("终结技") + " " + _fmt_float(spin.value()) + " " + _tr("可用")
     if key == _SKILL_KEY:
-        return _tr("技力≥") + str(spin.value())
+        return _tr("技力≥") + _fmt_float(spin.value())
     if key == "e":
         return _tr("连携技")
     if key == "link":
@@ -521,10 +536,13 @@ class _ConditionEditor(QWidget):
         for key, disp in _ATOM_OPTIONS:
             combo.addItem(_tr(disp), userData=key)
 
-        spin = SpinBox()
-        spin.setRange(1, 4)
-        spin.setSingleStep(1)
-        spin.setValue(1)
+        # 一套数字框服务两种原子：终结技整数档、技力一位小数，切换时改 decimals/range，
+        # 与 _ActionRow 里"等待 N 秒 / 战技 N"共用同一个控件的做法一致。
+        spin = DoubleSpinBox()
+        spin.setRange(1.0, 4.0)
+        spin.setSingleStep(1.0)
+        spin.setDecimals(0)
+        spin.setValue(1.0)
         spin.setVisible(False)
 
         def _update_combo_display():
@@ -547,10 +565,7 @@ class _ConditionEditor(QWidget):
             show = key in (_ULT_KEY, _SKILL_KEY)
             spin.setVisible(show)
             if show:
-                if key == _ULT_KEY:
-                    spin.setRange(1, 4)
-                else:
-                    spin.setRange(1, 3)
+                _configure_atom_spin(spin, key)
             _update_combo_display()
             self.changed.emit()
 
@@ -589,9 +604,10 @@ class _ConditionEditor(QWidget):
             value = "link"
         if value.startswith("skill>="):
             try:
-                n = int(value[7:])
-                if 1 <= n <= 3:
+                n = float(value[7:])
+                if SKILL_MIN <= n <= SKILL_MAX:
                     combo.setCurrentIndex(combo.findData(_SKILL_KEY))
+                    _configure_atom_spin(spin, _SKILL_KEY)
                     spin.setValue(n)
                     spin.setVisible(True)
                     return
@@ -602,6 +618,7 @@ class _ConditionEditor(QWidget):
                 n = int(value[3:])
                 if 1 <= n <= 4:
                     combo.setCurrentIndex(combo.findData(_ULT_KEY))
+                    _configure_atom_spin(spin, _ULT_KEY)
                     spin.setValue(n)
                     spin.setVisible(True)
                     return
@@ -626,9 +643,11 @@ class _ConditionEditor(QWidget):
         combo, spin = r["combo"], r["spin"]
         data = combo.currentData()
         if data == _SKILL_KEY:
-            return f"skill>={spin.value()}"
+            # 用 _fmt_float 而不是裸 f-string：2.0 要写成 "skill>=2"，
+            # 否则配置里会留下 "skill>=2.0" 这种无意义的长写。
+            return f"skill>={_fmt_float(spin.value())}"
         if data == _ULT_KEY:
-            return f"ult{spin.value()}"
+            return f"ult{int(spin.value())}"
         return data if isinstance(data, str) else "link"
 
     def to_cond(self):

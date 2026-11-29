@@ -9,7 +9,13 @@ from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QDialog, QGraphicsDropShadowEffect, QWidget
 
-from src.gui.ConditionalRotationPanel import _ConditionDisplayCard, _ConditionEditDialog, _ConditionListEditDialog
+from src.gui.ConditionalRotationPanel import (
+    _SKILL_KEY,
+    _ULT_KEY,
+    _ConditionDisplayCard,
+    _ConditionEditDialog,
+    _ConditionListEditDialog,
+)
 
 
 class TestConditionEditDialog(unittest.TestCase):
@@ -177,6 +183,50 @@ class TestConditionBlockToggle(unittest.TestCase):
         dlg._move(1)
         self.assertEqual(dlg.to_ast()[1], {"if": "link", "then": ["e"], "enabled": False})
         self.assertEqual(dlg._cards[1].state_label.text(), "已停用")
+
+
+class TestSkillDecimalSpin(unittest.TestCase):
+    """技力条件的一位小数支持：数字框语义 + 写回格式。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+        cls.parent = QWidget()
+
+    @patch("src.gui.ConditionalRotationPanel._tr", side_effect=lambda x: x)
+    def test_skill_atom_loads_one_decimal(self, _):
+        dlg = _ConditionEditDialog({"if": "skill>=1.5", "then": ["1"]}, self.parent)
+        row = dlg.cond_editor._atom_rows[0]
+        self.assertEqual(row["combo"].currentData(), _SKILL_KEY)
+        self.assertEqual(row["spin"].decimals(), 1)
+        self.assertAlmostEqual(row["spin"].value(), 1.5)
+        # 往返不能把小数条件降级成 link（历史上 int() 解析会把 "1.5" 吞掉）
+        self.assertEqual(dlg.to_node()["if"], "skill>=1.5")
+
+    @patch("src.gui.ConditionalRotationPanel._tr", side_effect=lambda x: x)
+    def test_skill_atom_writes_whole_number_without_suffix(self, _):
+        dlg = _ConditionEditDialog({"if": "skill>=2", "then": ["1"]}, self.parent)
+        self.assertEqual(dlg.to_node()["if"], "skill>=2")
+
+    @patch("src.gui.ConditionalRotationPanel._tr", side_effect=lambda x: x)
+    def test_ult_atom_keeps_integer(self, _):
+        dlg = _ConditionEditDialog({"if": "ult2", "then": ["1"]}, self.parent)
+        row = dlg.cond_editor._atom_rows[0]
+        self.assertEqual(row["spin"].decimals(), 0)
+        self.assertEqual(dlg.to_node()["if"], "ult2")
+
+    @patch("src.gui.ConditionalRotationPanel._tr", side_effect=lambda x: x)
+    def test_switching_atom_type_reconfigures_spin(self, _):
+        dlg = _ConditionEditDialog({"if": "ult3", "then": ["1"]}, self.parent)
+        row = dlg.cond_editor._atom_rows[0]
+        row["combo"].setCurrentIndex(row["combo"].findData(_SKILL_KEY))
+        self.assertEqual(row["spin"].decimals(), 1)
+        self.assertAlmostEqual(row["spin"].minimum(), 0.1)
+        self.assertAlmostEqual(row["spin"].maximum(), 3.0)
+        row["combo"].setCurrentIndex(row["combo"].findData(_ULT_KEY))
+        self.assertEqual(row["spin"].decimals(), 0)
+        self.assertAlmostEqual(row["spin"].minimum(), 1.0)
+        self.assertAlmostEqual(row["spin"].maximum(), 4.0)
 
 
 if __name__ == "__main__":

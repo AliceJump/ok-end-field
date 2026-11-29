@@ -23,7 +23,7 @@ class _FakeProbe:
     def link_available(self):
         return self._link
 
-    def skill_count(self):
+    def skill_progress(self):
         return self._skill
 
 
@@ -53,6 +53,29 @@ class TestNormalizeAst(unittest.TestCase):
         )
         self.assertEqual(ast, [{"if": "skill>=3", "then": ["3"]}])
         # 每个非法 if 的 Condition 产生 2 条 warning（原子非法 + 整块丢弃），共 4 条
+        self.assertEqual(len(w), 4)
+
+    def test_normalize_skill_decimal_in_range(self):
+        ast, w = normalize_ast(
+            [
+                {"if": "skill>=1.5", "then": ["1"]},
+                {"if": "skill>=0.1", "then": ["2"]},
+                {"if": "skill>=3", "then": ["3"]},
+            ]
+        )
+        self.assertEqual(
+            ast,
+            [
+                {"if": "skill>=1.5", "then": ["1"]},
+                {"if": "skill>=0.1", "then": ["2"]},
+                {"if": "skill>=3", "then": ["3"]},
+            ],
+        )
+        self.assertEqual(w, [])
+
+    def test_normalize_skill_decimal_out_of_range(self):
+        ast, w = normalize_ast([{"if": "skill>=3.1", "then": ["1"]}, {"if": "skill>=0", "then": ["2"]}])
+        self.assertEqual(ast, [])
         self.assertEqual(len(w), 4)
 
     def test_normalize_top_level_not_list(self):
@@ -131,6 +154,18 @@ class TestEvalCond(unittest.TestCase):
         self.assertTrue(eval_cond("skill>=2", _FakeProbe(skill=3)))
         self.assertFalse(eval_cond("skill>=2", _FakeProbe(skill=1)))
         self.assertFalse(eval_cond("skill>=2", _FakeProbe(skill=-1)))
+
+    def test_eval_atom_skill_decimal(self):
+        self.assertTrue(eval_cond("skill>=1.5", _FakeProbe(skill=1.5)))
+        self.assertTrue(eval_cond("skill>=1.5", _FakeProbe(skill=2.2)))
+        self.assertTrue(eval_cond("skill>=2", _FakeProbe(skill=2.4)))
+        self.assertFalse(eval_cond("skill>=1.5", _FakeProbe(skill=1.4)))
+        self.assertFalse(eval_cond("skill>=1.5", _FakeProbe(skill=-1)))
+
+    def test_eval_atom_skill_decimal_tolerance(self):
+        # 像素比例测出 1.4999 属正常抖动；半个 1% 格容差内仍算满足
+        self.assertTrue(eval_cond("skill>=1.5", _FakeProbe(skill=1.4999)))
+        self.assertFalse(eval_cond("skill>=1.5", _FakeProbe(skill=1.48)))
 
     def test_eval_all_short_circuit(self):
         self.assertFalse(eval_cond({"all": ["ult1", "link"]}, _FakeProbe(ults=[], link=True)))
@@ -318,6 +353,10 @@ class _FakeTask:
     def get_skill_bar_count(self):
         return self._skill
 
+    def get_skill_bar_progress(self):
+        # 真实任务返回 0..3 浮点、-1 未检测到；_FakeTask 的 skill 用它模拟精细进度
+        return float(self._skill) if self._skill >= 0 else -1.0
+
     def find_one(self, name, **k):
         if name.startswith("ult_"):
             return True if name[4:] in self._ults else None
@@ -385,6 +424,16 @@ class TestConditionalRotationCombat(unittest.TestCase):
         logic.run(start_sleep=0)
         self.assertIn("1", task.actions)
         self.assertNotIn("e", task.actions)
+
+    @patch.object(pyautogui, "mouseDown")
+    @patch.object(pyautogui, "mouseUp")
+    def test_conditional_rotation_skill_decimal_uses_progress(self, _mu, _md):
+        # 1.4 格满足「≥1.1」；若走 get_skill_bar_count() 取整成 1，就会漏触发
+        cfg = {"启用实时条件": True, "实时条件序列": [{"if": "skill>=1.1", "then": ["3"]}]}
+        task = _FakeTask(cfg, ults=(), link=False, skill=1.4)
+        logic = AutoCombatLogic(task)
+        logic.run(start_sleep=0)
+        self.assertIn("3", task.actions)
 
     @patch.object(pyautogui, "mouseDown")
     @patch.object(pyautogui, "mouseUp")
