@@ -351,7 +351,9 @@ class _FakeTask:
 
     # ── 检测 ──
     def get_skill_bar_count(self):
-        return self._skill
+        # 严格照 battle_mixin 的语义取整（-1 未检测到，否则 int(progress)）。
+        # 不能直接返回 self._skill：替身一宽容，"探针误用整格 API"这类回归就测不出来。
+        return -1 if self._skill < 0 else int(self._skill)
 
     def get_skill_bar_progress(self):
         # 真实任务返回 0..3 浮点、-1 未检测到；_FakeTask 的 skill 用它模拟精细进度
