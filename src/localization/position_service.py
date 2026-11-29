@@ -438,7 +438,7 @@ class WorldPoseService(MinimapHeadingMixin, RuntimeStateMixin, CapturePoseMixin,
 
         sampler = VisualPoseSampler(
             capture,
-            lambda frame, stopped: self._sample_continuous_visual(frame, stopped, capture),
+            lambda frame, stopped: self._sample_continuous_visual(frame, stopped, capture, sampling_enabled),
             sampling_enabled,
         )
         self._visual_sampler = sampler
@@ -455,9 +455,11 @@ class WorldPoseService(MinimapHeadingMixin, RuntimeStateMixin, CapturePoseMixin,
         if sampler is not None:
             sampler.wake()
 
-    def _sample_continuous_visual(self, frame, stopped, capture=_UNSET):
+    def _sample_continuous_visual(self, frame, stopped, capture=_UNSET, still_enabled=None):
         with self._visual_sample_lock:
             if stopped.is_set() or self._visual_source is None or self.experimental_capture_enabled():
+                return
+            if still_enabled is not None and not still_enabled():
                 return
             current = getattr(self.executor, "method", None)
             if capture is _UNSET:

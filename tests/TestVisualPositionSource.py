@@ -6,7 +6,7 @@ import threading
 import time
 import unittest
 import weakref
-from concurrent.futures import CancelledError, Future, wait
+from concurrent.futures import CancelledError, Future, ThreadPoolExecutor, wait
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
@@ -69,6 +69,36 @@ from tests.localization_bundle_fixture import LocalizationBundleFixture
 
 
 class TestVisualPositionSource(unittest.TestCase):
+    def test_exhausted_transition_stops_live_chain_and_next_frame_searches_globally(self):
+        self.task.log_info = Mock()
+        source, _ = self._layered_source()
+        self.addCleanup(source.close)
+        source.sample(self.frame(504), now=1.4)
+        geometry = MinimapGeometry.from_frame(self.width, self.height)
+        locate = source.locator.locate_near(self.frame(506), (126.5, -100), geometry, search_radius_m=12)
+        rejected = replace(locate, status="rejected", reason="weak_transition_match")
+        with (
+            patch("src.localization.visual_position_source.time.time", return_value=1.4),
+            patch("src.localization.visual_position_source.time.monotonic", return_value=50),
+            patch.object(source.locator, "locate_on_map", return_value=rejected, create=True) as local,
+            patch.object(source.locator, "reset_tracking", create=True),
+            patch.object(source.locator, "locate_global", wraps=source.locator.locate_global) as global_search,
+        ):
+            hint = source.begin_layer_transition("map02", "other_floor")
+            hint.search = replace(hint.search, radius=80.0)
+            hint.failures = 1
+            match = TrackResult("lost", False, rejected.reason, rejected, None, 0, True)
+            self.assertTrue(source._can_continue_visual_chain(match, 1.6))
+            state = source.sample(self.frame(506), now=1.6)
+            self.assertFalse(state["position_trusted"], state)
+            self.assertIsNone(source._origin)
+            self.assertIsNone(source.evidence.previous)
+            local.assert_called_once()
+            global_search.assert_not_called()
+            source.sample(self.frame(508), now=1.8)
+            global_search.assert_called_once()
+            local.assert_called_once()
+
     def test_transition_hint_survives_loss_expands_and_releases_global_fallback(self):
         self.task.log_info = Mock()
         source = VisualPositionSource(self.task, self.locator, "map02")
@@ -1442,6 +1472,30 @@ class TestMapAssetsAndSourceService(LocalizationBundleFixture, unittest.TestCase
                 service._executor.current_task = SimpleNamespace(paused=False, enabled=True)
                 self.assertFalse(enabled())
             factory.return_value.close.assert_called_once()
+
+    def test_sampler_rechecks_job_after_waiting_for_visual_lock(self):
+        service = self.service()
+        service._executor.method = SimpleNamespace(get_frame_for_probe=Mock())
+        service._executor.exit_event = threading.Event()
+        service._executor.paused = True
+        caller = SimpleNamespace(paused=False, enabled=True)
+        job = SimpleNamespace(ignore_pause=True, cancel_requested=False)
+        service._executor.current_task, service._executor.current_job = caller, job
+        service._visual_source = Mock()
+        service._sample_visual_pose = Mock()
+        with (
+            patch("src.localization.position_service.VisualPoseSampler") as factory,
+            patch("src.localization.position_service.timing_for_frame", return_value=object()),
+            service.visual_sampling(SimpleNamespace(paused=False, enabled=False)),
+            ThreadPoolExecutor(max_workers=1) as pool,
+        ):
+            observe, enabled = factory.call_args.args[1:3]
+            self.assertTrue(enabled())
+            with service._visual_sample_lock:
+                pending = pool.submit(observe, np.zeros((20, 20, 3), np.uint8), threading.Event())
+                job.cancel_requested = True
+            pending.result(timeout=2)
+            service._sample_visual_pose.assert_not_called()
 
     def test_stopping_sampler_keeps_ownership_until_worker_exits(self):
         service = self.service()

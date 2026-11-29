@@ -153,17 +153,18 @@ class VisualPositionSource:
         return hint.search if hint is not None else None
 
     def _observe_transition_match(self, match):
+        """Return whether local recovery is exhausted and must stop this frame."""
         hint = self._layer_transition
         if hint is None:
-            return
+            return False
         if match.accepted or match.status == "pending":
             hint.failures = 0
             hint.stage_started = time.monotonic()
-            return
+            return False
         waiting = self.tracker._is_waiting_reason(match.reason)
         hint.failures += not waiting
         if hint.failures < 2 and time.monotonic() - hint.stage_started < 0.8:
-            return
+            return False
         radius = {12.0: 35.0, 35.0: 80.0}.get(hint.search.radius)
         if radius is None:
             self._layer_transition = None
@@ -172,11 +173,13 @@ class VisualPositionSource:
             self.tracker.reset()
             self.locator.reset_tracking()
             self.task.log_info("跨层定位：局部搜索未确认，恢复全局搜索")
+            return True
         else:
             hint.search = replace(hint.search, radius=radius)
             hint.failures = 0
             hint.stage_started = time.monotonic()
             self.task.log_info(f"跨层定位：局部搜索扩大到 {radius:g}m")
+        return False
 
     def set_navigation_topology(self, topology):
         with self._state_lock:
@@ -389,8 +392,10 @@ class VisualPositionSource:
             recovery_map_id=self.map_id,
             **transition_options,
         )
-        if transition_search is not None:
-            self._observe_transition_match(match)
+        if transition_search is not None and self._observe_transition_match(match):
+            # A live chain must not republish this rejected frame or regenerate
+            # recovery_world on the next one after we chose global fallback.
+            return self._lose_tracking(replace(match, reason="visual_layer_transition_global_fallback"))
         observation_clock = self._match_observation_clock(match, clock)
         if observation_clock != clock:
             # The tracker retains the map hint. Only a fresh confirmation may fuse

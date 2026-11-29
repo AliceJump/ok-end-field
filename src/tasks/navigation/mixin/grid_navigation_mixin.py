@@ -2601,11 +2601,9 @@ class GridNavigationMixin(RuntimeStateMixin):
         trailing = route.transitions[index] if index < len(route.transitions) else ()
         if index == len(route.segments) - 1 and not trailing and session.stop_distance is not None:
             config = replace(config, goal_radius=min(config.goal_radius, max(0.0, session.stop_distance)))
-        follower = GridRouteFollower(
-            grid,
-            config,
-            zip_lines=self._grid_zip_lines_for_map(ctx.map_id),
-        )
+        # Match LayeredPlanner's floor-local policy. Map-level zip nodes have
+        # no verified floor identity and cannot be injected into segment replans.
+        follower = GridRouteFollower(grid, config)
         waypoints = segment.plan.waypoints
         landing = getattr(self, "_grid_link_landing", None)
         start = landing or ctx.position

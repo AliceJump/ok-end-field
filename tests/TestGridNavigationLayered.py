@@ -28,6 +28,7 @@ from src.core.GridNavConfig import CONFIG_GRID_DIR
 from src.data.FeatureList import FeatureList as fL
 from src.nav.grid_io import CELL_BLOCKED, CELL_FREE, CELL_UNKNOWN, GRID_SUFFIX, load_grid, new_grid, save_grid
 from src.nav.nav_state import GridRouteRequest, NavSession, NavState, NavTick
+from src.nav.zip_line_graph import ZipLineGraph, ZipLineLink, ZipLineNode
 from tests.TestGridNavigationMixin import _FakeGridTask
 
 
@@ -607,6 +608,40 @@ class LayeredNavigationWiringTest(unittest.TestCase):
         self.assertEqual(follower._route_start, (1.5, 0.5))
         self.assertEqual(tuple(follower.plan_result.waypoints[0]), (1.5, 0.5))
         self.assertFalse(self.task.w_down)
+
+    def test_landing_replan_keeps_layer_policy_without_disabling_ordinary_zip_routes(self):
+        first = ZipLineNode("a", "test", "region", "滑索架", 3.5, 5.0, 0.5)
+        second = ZipLineNode("b", "test", "region", "滑索架", 0.5, 5.0, 0.5)
+        graph = ZipLineGraph([first, second], [ZipLineLink("a", "b", 3.0, 3.0)])
+        config = replace(self.task._grid_follower_config(), zip_line_boarding_cost=0, zip_line_cost_factor=0.01)
+        with (
+            patch.object(self.task, "_grid_zip_lines_for_map", return_value=graph),
+            patch.object(self.task, "_grid_follower_config", return_value=config),
+        ):
+            # Ordinary main-map routes must still be able to choose a working zip line.
+            _, normal = self.task._create_grid_route(
+                (3.5, 0.5),
+                (0.5, 0.5),
+                map_id="test",
+                grid_path=None,
+                grid_dir=None,
+                zoom=None,
+            )
+            self.assertTrue(normal.ok, normal.reason)
+            self.assertTrue(normal.zip_line_steps)
+            for blocked in (False, True):
+                with self.subTest(blocked=blocked):
+                    self.task._grid_nav_blocked_zip_connections = (
+                        {self.task._zip_line_connection_key("test", first, second)} if blocked else set()
+                    )
+                    session, ctx, result = self._plan(x=3.5, z=0.5, y=105, goal=(6.5, 0.5), goal_y=5)
+                    self.assertEqual(result, (True, True))
+                    self.task._grid_link_landing = (3.5, 0.5)
+                    self.assertTrue(self.task._activate_layered_segment(ctx))
+                    plan = self.task._grid_nav_follower.plan_result
+                    self.assertTrue(plan.ok, plan.reason)
+                    self.assertFalse(plan.zip_line_steps)
+                    self.assertEqual(session.active_tier, "lv1")
 
     def test_intermediate_link_walks_to_the_next_segment_start(self):
         session, ctx, result = self._plan(x=3.5, z=0.5, y=105, goal=(6.5, 0.5), goal_y=5.0)
