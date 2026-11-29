@@ -585,9 +585,7 @@ class MapSetLocator:
                 return replace(result, observed_at=now)
         _LOG.info(
             "global_search retry=%s hud_changed_px=%s",
-            "start_candidate_failed"
-            if compatible
-            else "expired_or_incompatible_competition",
+            "start_candidate_failed" if compatible else "expired_or_incompatible_competition",
             changes,
         )
         # Failed confirmation or incompatible context requires another competition.
