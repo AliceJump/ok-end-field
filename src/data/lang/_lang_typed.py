@@ -371,6 +371,9 @@ class DeliveryTaskModule(_LangModuleBaseT):
 class EnvironmentMonitoringModule(_LangModuleBaseT):
     """environment_monitoring — OCR 语言节点（值取自 zh_CN）"""
 
+    tree_of_the_old_courtyard: str
+    """旧庭树"""
+
     indoor_crops: str
     """室内作物"""
 
