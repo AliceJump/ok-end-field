@@ -2629,8 +2629,9 @@ class TestAutomaticMapCompetition(unittest.TestCase):
             base=SimpleNamespace(locate_global=Mock(return_value=self.result(0.6))),
             entries=[{"id": "floor_a"}, {"id": "floor_b"}, {"id": "excluded"}],
             rank_layers=Mock(return_value=[(1.0, "excluded"), (0.9, "floor_a"), (0.8, "floor_b")]),
-            locate_proposed_layer=Mock(side_effect=lambda frame, geometry, tier, **kwargs:
-                                      self.result(0.98 if tier == "floor_a" else 0.97)),
+            locate_proposed_layer=Mock(
+                side_effect=lambda frame, geometry, tier, **kwargs: self.result(0.98 if tier == "floor_a" else 0.97)
+            ),
         )
         locator._cache["map02"] = floor
         locator.set_search_entries({"map02": ("__main__", "floor_a", "floor_b")})
@@ -3055,7 +3056,6 @@ class TestAutomaticMapCompetition(unittest.TestCase):
         self.assertIn("map01", locator._cache)
         self.assertIsNotNone(locator.locate_on_map(None, "map02", (10, 10), None))
         second.locate_near.assert_called_once()
-
 
     def test_chain_recovery_uses_anchored_map_even_when_active_hint_changes(self):
         locator = self.locator()
