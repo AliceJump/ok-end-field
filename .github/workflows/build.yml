@@ -326,7 +326,8 @@ jobs:
           }
 
           Remove-Item -LiteralPath (Join-Path $navPath ".git") -Recurse -Force -ErrorAction SilentlyContinue
-          Set-Content -LiteralPath (Join-Path $navPath ".gitattributes") -Value "* -filter -diff -merge" -Encoding ascii
+          # 清单按原始字节校验 SHA-256，更新仓库检出时也必须禁用换行转换。
+          Set-Content -LiteralPath (Join-Path $navPath ".gitattributes") -Value "* -filter -diff -merge -text" -Encoding ascii
           Set-Content -LiteralPath (Join-Path $navPath ".source-commit") -Value $navCommit -NoNewline -Encoding ascii
           Write-Host "Prepared $navPath as ordinary Git files from $navCommit."
 

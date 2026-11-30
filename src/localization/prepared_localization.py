@@ -17,6 +17,8 @@ import numpy as np
 from src.core.NavConfig import DEFAULT_SCALE_CONSTANT
 from src.localization.localization_bundle import (
     LocalizationTileBundle,
+    json_checksum_bytes,
+    read_verified_json_bytes,
     resolve_bundle_path,
     validate_bundle_relative_path,
 )
@@ -50,9 +52,11 @@ def _sha256(data) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def _read_json_bytes(path: Path):
+def _read_json_bytes(path: Path, expected_digest=None):
     """Parse and digest the same bytes so a rewrite between reads cannot mix versions."""
     data = path.read_bytes()
+    if expected_digest is not None:
+        data = json_checksum_bytes(data, expected_digest)
     return json.loads(data.decode("utf-8")), hashlib.sha256(data).hexdigest()
 
 
@@ -308,7 +312,9 @@ class PreparedLocalizationBundle:
         self.localization_manifest_path = Path(localization_manifest).resolve()
         expected = self.localization_manifest_path.parent / PREPARED_DIRNAME
         _require(self.root == expected, "Prepared directory must belong to the requested localization package")
-        self.manifest, self.manifest_sha256 = _read_json_bytes(self.root / "manifest.json")
+        ready = (self.root / "READY").read_text(encoding="ascii").strip().split()
+        expected_digest = ready[2] if len(ready) == 3 else None
+        self.manifest, self.manifest_sha256 = _read_json_bytes(self.root / "manifest.json", expected_digest)
         _require(isinstance(self.manifest, dict), "Prepared localization manifest is invalid")
         self._atlas_lock = threading.Lock()
         self._atlas_cache = OrderedDict()
@@ -455,7 +461,9 @@ class PreparedLocalizationBundle:
             and source.get("webp_quality") == WEBP_QUALITY,
             "Prepared localization search settings do not match this client",
         )
-        self._source_manifest, source_digest = _read_json_bytes(self.localization_manifest_path)
+        self._source_manifest, source_digest = _read_json_bytes(
+            self.localization_manifest_path, source.get("localization_manifest_sha256")
+        )
         _require(
             source.get("localization_manifest_sha256") == source_digest,
             "Prepared localization source manifest checksum mismatch",
@@ -473,7 +481,7 @@ class PreparedLocalizationBundle:
             and package.get("complete") is True,
             "Prepared navigation package identity is invalid",
         )
-        dataset, dataset_sha256 = _read_json_bytes(dataset_path)
+        dataset, dataset_sha256 = _read_json_bytes(dataset_path, package.get("dataset_sha256"))
         release_id = dataset.get("release_id") if isinstance(dataset, dict) else None
         _require(
             isinstance(release_id, str) and release_id and source.get("release_id") == release_id,
@@ -518,6 +526,9 @@ class PreparedLocalizationBundle:
             path = resolve_prepared_path(self.root, name)
             if name not in available:
                 raise ValueError(f"Prepared localization resource is missing: {name}")
+            if path.suffix == ".json":
+                read_verified_json_bytes(path, record["size"], record["sha256"])
+                continue
             # Hash in bounded chunks and stop as soon as the file exceeds the
             # declared size, so an oversized file cannot exhaust memory first.
             expected = record["size"]
@@ -981,10 +992,5 @@ class PreparedLocalizationBundle:
         _require(name in self._records, f"Prepared localization resource is missing: {name}")
         path = resolve_prepared_path(self.root, name)
         record = self._records[name]
-        with path.open("rb") as stream:
-            data = stream.read(record["size"] + 1)
-        _require(
-            len(data) == record["size"] and _sha256(data) == record["sha256"],
-            f"Prepared localization JSON checksum mismatch: {name}",
-        )
+        data = read_verified_json_bytes(path, record["size"], record["sha256"])
         return json.loads(data.decode("utf-8"))
