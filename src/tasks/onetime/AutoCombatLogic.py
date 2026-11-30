@@ -44,8 +44,10 @@ class _TaskProbe:
             )
         )
 
-    def skill_count(self) -> int:
-        return self._task.get_skill_bar_count()
+    def skill_progress(self) -> float:
+        # 精细进度（0..3 浮点，-1 未检测到）；不要换成 get_skill_bar_count()，
+        # 那个是取整结果，会把「技力≥1.5」之类的小数条件抹平。
+        return self._task.get_skill_bar_progress()
 
 
 class AutoCombatLogic:
