@@ -805,6 +805,28 @@ class TestLocalizationTileBundle(LocalizationBundleFixture, unittest.TestCase):
         col, row = np.rint((np.array([x, y]) + 0.5) * PREPARED_SCALE - 0.5).astype(int)
         np.testing.assert_array_equal(overview[row, col], [200, 200, 200])
 
+    def test_prepared_bundle_accepts_crlf_expansion_and_rejects_content_changes(self):
+        original_dumps = json.dumps
+        with patch("tests.localization_bundle_fixture.json.dumps",
+                   side_effect=lambda value: original_dumps(value, indent=2)):
+            self.setUp()
+            self.write_floor((1.0, 1.0))
+            self.write_prepared()
+        changed = 0
+        for path in self.root.parent.rglob("*.json"):
+            raw = path.read_bytes()
+            converted = raw.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
+            changed += raw != converted
+            path.write_bytes(converted)
+        self.assertGreater(changed, 0)
+        bundle = PreparedLocalizationBundle.load(self.root / "manifest.json")
+        self.assertEqual(bundle.summary()["layered_floors"], 1)
+        verify(self.root)
+        path = self.root.parent / "dataset.json"
+        path.write_bytes(path.read_bytes() + b" ")
+        with self.assertRaises(ValueError):
+            PreparedLocalizationBundle.load(self.root / "manifest.json")
+
     def test_prepared_bundle_loads_atlas_floor_and_coverage_mask(self):
         self.write_floor((1.0, 1.0))
         prepared_root, manifest, floor_record = self.write_prepared()

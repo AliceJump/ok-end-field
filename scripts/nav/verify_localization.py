@@ -18,6 +18,7 @@ from src.localization.localization_bundle import (
     TILED_KIND,
     TILED_SCHEMA_VERSION,
     LocalizationTileBundle,
+    read_verified_json_bytes,
     resolve_bundle_path,
 )
 from src.localization.minimap_map_locator import MapCalibration
@@ -54,8 +55,11 @@ def verify(root: Path, *, require_prepared: bool = True):
             _require(not pointer, f"Git LFS pointer remains: {name}")
             stream.seek(0)
             digest = hashlib.file_digest(stream, "sha256").hexdigest()
-        _require(path.stat().st_size == entry["size"], f"Size mismatch: {name}")
-        _require(digest == entry["sha256"], f"SHA-256 mismatch: {name}")
+        if path.suffix == ".json":
+            read_verified_json_bytes(path, entry["size"], entry["sha256"])
+        else:
+            _require(path.stat().st_size == entry["size"], f"Size mismatch: {name}")
+            _require(digest == entry["sha256"], f"SHA-256 mismatch: {name}")
         total_bytes += entry["size"]
         files.add(path)
 
