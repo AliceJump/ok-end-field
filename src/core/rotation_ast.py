@@ -7,6 +7,7 @@ rotation_ast
 - AST 规范化与校验（递归，非法节点丢弃并收集警告）
 - 条件求值（原子 ult1~4 / link / skill>=N；组合 all / any / not）
 - 动作遍历生成器（按条件求值产出动作 token，供执行器消费）
+- 条件块启用标记（enabled=False 整块跳过，配置仍保留）
 
 依赖：
     无外部依赖（纯 Python 标准库 re + typing）
@@ -96,6 +97,7 @@ def normalize_ast(data) -> tuple[list, list[str]]:
         - 非法动作 token / 非法条件原子 / 未知结构 → 丢弃并记录
         - skill>=N 的 N 越界（<1 或 >3）→ 丢弃
         - Condition 的 then 缺失或非 list → 视为 []；else 缺失或非 list → 省略
+        - Condition 的 enabled 仅在为 False 时保留，缺省即启用（老配置零迁移）
         - 结构化动作 {"t": ...} 本期不支持 → 丢弃
     """
     warnings: list[str] = []
@@ -133,9 +135,10 @@ def _normalize_node(node, warnings: list[str]):
 
 
 def _normalize_condition(node: dict, warnings: list[str]):
-    """规范化 Condition 节点 {"if":..., "then":[...], "else"?:[...]}。
+    """规范化 Condition 节点 {"if":..., "then":[...], "else"?:[...], "enabled"?:bool}。
 
     if 非法 → 丢弃整个 Condition。then/else 递归规范化。
+    enabled 只在显式 False 时保留：默认启用，避免给老配置平白加字段。
     """
     cond = _normalize_cond(node["if"], warnings)
     if cond is None:
@@ -153,6 +156,11 @@ def _normalize_condition(node: dict, warnings: list[str]):
             then_clean.append(n)
 
     result = {"if": cond, "then": then_clean}
+
+    # 停用标记必须一起带过去，否则 normalize 一遍开关就没了（GUI 每次打开弹窗都会
+    # 先 normalize 再写回，丢字段等于静默复活已停用的条件块）
+    if node.get("enabled") is False:
+        result["enabled"] = False
 
     if "else" in node:
         else_raw = node["else"]
@@ -254,6 +262,7 @@ def iter_actions(nodes: list, probe: CondProbe) -> Iterator[str]:
 
     - 顺序遍历 list[Node]
     - Action(str) → yield token
+    - Condition → enabled 为 False 时整块跳过（等价于没写，但保留配置）
     - Condition → eval_cond(if) 选 then/else 分支，递归 yield from
     - 未知结构 → 忽略
 
@@ -268,6 +277,8 @@ def iter_actions(nodes: list, probe: CondProbe) -> Iterator[str]:
         if isinstance(node, str):
             yield node
         elif isinstance(node, dict) and "if" in node:
+            if node.get("enabled") is False:
+                continue
             branch = node["then"] if eval_cond(node["if"], probe) else node.get("else", [])
             yield from iter_actions(branch, probe)
         # else: 忽略未知结构

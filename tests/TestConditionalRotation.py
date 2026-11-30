@@ -102,6 +102,20 @@ class TestNormalizeAst(unittest.TestCase):
         ast, _w = normalize_ast([{"if": {"any": ["bad1", "bad2"]}, "then": ["1"]}])
         self.assertEqual(ast, [{"if": {"any": []}, "then": ["1"]}])
 
+    def test_normalize_keeps_disabled_flag(self):
+        ast, w = normalize_ast([{"if": "link", "then": ["e"], "enabled": False}])
+        self.assertEqual(ast, [{"if": "link", "then": ["e"], "enabled": False}])
+        self.assertEqual(w, [])
+
+    def test_normalize_omits_default_enabled(self):
+        # 默认启用时不写字段，避免给老配置平白加键
+        ast, _w = normalize_ast([{"if": "link", "then": ["e"], "enabled": True}])
+        self.assertEqual(ast, [{"if": "link", "then": ["e"]}])
+
+    def test_normalize_keeps_disabled_flag_on_nested_block(self):
+        ast, _w = normalize_ast([{"if": "ult1", "then": [{"if": "link", "then": ["e"], "enabled": False}]}])
+        self.assertEqual(ast, [{"if": "ult1", "then": [{"if": "link", "then": ["e"], "enabled": False}]}])
+
 
 class TestEvalCond(unittest.TestCase):
     def test_eval_atom_ult(self):
@@ -189,6 +203,25 @@ class TestIterActions(unittest.TestCase):
         ast = [{"if": {"not": "link"}, "then": ["1"], "else": ["e"]}]
         self.assertEqual(list(iter_actions(ast, _FakeProbe(link=False))), ["1"])
         self.assertEqual(list(iter_actions(ast, _FakeProbe(link=True))), ["e"])
+
+    def test_iter_skips_disabled_block(self):
+        # 条件成立也不出动作：停用等价于整块不存在，但配置仍保留
+        ast = [{"if": "link", "then": ["e"], "enabled": False}]
+        self.assertEqual(list(iter_actions(ast, _FakeProbe(link=True))), [])
+
+    def test_iter_disabled_block_does_not_break_order(self):
+        ast = [
+            "1",
+            {"if": "link", "then": ["e"], "enabled": False},
+            {"if": "link", "then": ["2"]},
+            "3",
+        ]
+        self.assertEqual(list(iter_actions(ast, _FakeProbe(link=True))), ["1", "2", "3"])
+
+    def test_iter_disabled_outer_block_hides_nested_enabled(self):
+        # 外层停用，内层即使启用也不执行
+        ast = [{"if": "ult1", "then": [{"if": "link", "then": ["e"]}], "enabled": False}]
+        self.assertEqual(list(iter_actions(ast, _FakeProbe(ults=[1], link=True))), [])
 
 
 class _FakeTask:
@@ -339,6 +372,19 @@ class TestConditionalRotationCombat(unittest.TestCase):
         logic.run(start_sleep=0)
         self.assertIn("1", task.actions)
         self.assertIn("e", task.actions)
+
+    @patch.object(pyautogui, "mouseDown")
+    @patch.object(pyautogui, "mouseUp")
+    def test_disabled_block_is_skipped_in_combat(self, _mu, _md):
+        cfg = {
+            "启用实时条件": True,
+            "实时条件序列": [{"if": "link", "then": ["e"], "enabled": False}, "1"],
+        }
+        task = _FakeTask(cfg, ults=(), link=True, skill=3)
+        logic = AutoCombatLogic(task)
+        logic.run(start_sleep=0)
+        self.assertIn("1", task.actions)
+        self.assertNotIn("e", task.actions)
 
     @patch.object(pyautogui, "mouseDown")
     @patch.object(pyautogui, "mouseUp")
