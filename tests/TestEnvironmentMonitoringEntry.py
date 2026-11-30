@@ -84,7 +84,6 @@ class TestEnvironmentMonitoringEntry(unittest.TestCase):
                             route.run()
                     task.navigate_grid_to.assert_called_once_with((1.0, 2.0), map_id="map02")
 
-
     @staticmethod
     def card_area():
         return Box(678, 918, 562, 81)
@@ -568,7 +567,6 @@ class TestEnvironmentMonitoringEntry(unittest.TestCase):
         task.click.assert_not_called()
         task._observation_action.assert_not_called()
 
-
     def test_already_tracked_task_explicitly_locates_map_before_transfer(self):
         task = self.task()
         cancel = Box(1815, 975, 38, 39)
@@ -941,15 +939,18 @@ class TestEnvironmentMonitoringEntry(unittest.TestCase):
         self.assertEqual(task.selected_observation["name"], "小池荷")
         self.assertFalse(any("arrived:" in str(c) for c in task.log_info.call_args_list))
 
-
     def test_old_courtyard_tree_localized_titles(self):
         from src.tasks.onetime.EnvironmentMonitoringRoute import TreeOfTheOldCourtyardRoute
 
         self.assert_localized_routes(
             "tree_of_the_old_courtyard",
-            {"zh_CN": "“旧庭树”", "zh_TW": "「舊庭樹」",
-             "en_US": "Tree of the Old Courtyard", "ja_JP": "「旧庭の木」",
-             "ko_KR": "옛 정원의 나무"},
+            {
+                "zh_CN": "“旧庭树”",
+                "zh_TW": "「舊庭樹」",
+                "en_US": "Tree of the Old Courtyard",
+                "ja_JP": "「旧庭の木」",
+                "ko_KR": "옛 정원의 나무",
+            },
             TreeOfTheOldCourtyardRoute,
         )
 
@@ -963,9 +964,7 @@ class TestEnvironmentMonitoringEntry(unittest.TestCase):
                 route.run_route = Mock()
 
                 def navigate(*args, **kwargs):
-                    route.run_route.assert_called_once_with(
-                        "旧庭树", (("w", 1), ("a", 3)), sprint=True
-                    )
+                    route.run_route.assert_called_once_with("旧庭树", (("w", 1), ("a", 3)), sprint=True)
                     return success
 
                 task.navigate_grid_to = Mock(side_effect=navigate)
@@ -975,13 +974,15 @@ class TestEnvironmentMonitoringEntry(unittest.TestCase):
                     with self.assertRaisesRegex(RuntimeError, "旧庭树导航失败"):
                         route.run()
                 task.navigate_grid_to.assert_called_once_with(
-                    (-1322.59, -1001.68), map_id="map02",
+                    (-1322.59, -1001.68),
+                    map_id="map02",
                     goal_tier="scene_map02_lv004_layer_tips_2",
                 )
                 locator = task.ensure_runtime_position_service.return_value.minimap_fusion.locator
-                self.assertEqual(locator.set_search_entries.call_args_list, [
-                    call({"map02": ("__main__", "scene_map02_lv004_layer_tips_2")}), call(None)
-                ])
+                self.assertEqual(
+                    locator.set_search_entries.call_args_list,
+                    [call({"map02": ("__main__", "scene_map02_lv004_layer_tips_2")}), call(None)],
+                )
                 self.assertEqual(route.photo_direction, "right")
 
 

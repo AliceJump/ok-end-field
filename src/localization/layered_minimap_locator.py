@@ -420,7 +420,9 @@ class LayeredMinimapLocator:
         dz = max(b["south"] - prior[1], 0, prior[1] - b["north"])
         return math.hypot(dx, dz) <= radius
 
-    def _search(self, frame, geometry, prior=None, radius=80.0, *, base_result=_UNSEARCHED, extra_candidates=(), entries=None):
+    def _search(
+        self, frame, geometry, prior=None, radius=80.0, *, base_result=_UNSEARCHED, extra_candidates=(), entries=None
+    ):
         started = time.perf_counter()
         self.last_failure_reason = ""
         base = self._base_result(frame, geometry, prior, radius, base_result)

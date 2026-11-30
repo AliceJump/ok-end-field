@@ -24,10 +24,10 @@ from src.tasks.onetime.EnvironmentMonitoringRoute import (  # 各观察点导航
     SerenityGardenTianshiPillarRoute,
     StationaryObservationRoute,  # 传送后原地取景
     TianshiPillarRoute,  # 天师桩网格路线
+    TreeOfTheOldCourtyardRoute,
     VigorousCisternSlugRoute,  # 活力源石虫网格路线
     WaterTemperatureControllerRoute,
     XiraniteNexusRoute,  # 枢壤仪网格路线
-    TreeOfTheOldCourtyardRoute,
 )
 
 
