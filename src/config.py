@@ -1,12 +1,18 @@
 import os
 
 import numpy as np
+from ok import Box
 
 from src.core.email_config import email_config_option
 from src.interaction.EfInteraction import EfInteraction
 from src.tasks.daily.finally_file import decode
 
 version = "dev"
+
+
+def blur_area(width, height):
+    """在屏幕上遮挡 UID，区域与截图遮挡一致。"""
+    return Box(width * 0.054, height * 0.966, to_x=width * 0.126, to_y=height)
 
 
 # 不需要修改version, Github Action打包会自动修改
@@ -52,6 +58,7 @@ config = {
     "global_configs": [email_config_option],
     "config_folder": "configs",  # 最好不要修改
     "screenshot_processor": make_bottom_left_black,  # 在截图的时候对frame进行修改, 可选
+    "blur_area": blur_area,  # 设置 → 基础选项 → 启用模糊
     "gui_icon": "icons/icon.png",  # 窗口图标, 最好不需要修改文件名
     "wait_until_settle_time": 0,  # 调用 wait_until时候, 在第一次满足条件的时候, 会等待再次检测, 以避免某些滑动动画没到预定位置就在动画路径中被检测到
     "ocr": {
