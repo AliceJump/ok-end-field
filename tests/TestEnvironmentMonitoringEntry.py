@@ -784,9 +784,9 @@ class TestEnvironmentMonitoringEntry(unittest.TestCase):
         task = self.task()
         task.navigate_grid_to = Mock(return_value=True)
         route = IndoorCropsRoute(task)
-        self.assertEqual(route.photo_direction, "right")
+        self.assertEqual(route.photo_direction, "left")
         route.run()
-        task.navigate_grid_to.assert_called_once_with((-1405.78, -571.45), map_id="map02")
+        task.navigate_grid_to.assert_called_once_with((-1371.23, -540.71), map_id="map02")
         task.navigate_grid_to.return_value = False
         with self.assertRaisesRegex(RuntimeError, "室内作物导航失败"):
             route.run()
