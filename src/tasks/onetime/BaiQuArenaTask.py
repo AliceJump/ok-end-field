@@ -114,7 +114,7 @@ class BaiQuArenaTask(Common, ActivityBattleTask):  # 百趣演武独立活动任
             return "draw"  # 继续本轮抽牌
         if self._team_button():  # 编队确认与结算的区域不同
             return "team"  # 等待出战
-        if self._mechanics_close_button():  # 入场机制弹窗使用关闭图标定位
+        if self._find_battle_dialog_close():  # 入场机制弹窗使用关闭图标定位
             return "mechanics"  # 只关闭已识别的说明
         if self.find_one(fL.battle_space_left):  # 使用协议空间模板识别入场，不读取轮次文字
             return "space"  # 继续触碰光点或战斗
@@ -178,8 +178,8 @@ class BaiQuArenaTask(Common, ActivityBattleTask):  # 百趣演武独立活动任
         )  # 加载期间不按 ESC
 
     def _fight(self):  # 按影拓流程靠近光点并复用自动战斗
-        if self._mechanics_close_button():  # 模板确认机制弹窗关闭按钮
-            self._click_transition(self._mechanics_close_button, {"space"})  # 关闭后验证回到副本
+        if self._find_battle_dialog_close():  # 模板确认机制弹窗关闭按钮
+            self._click_transition(self._find_battle_dialog_close, {"space"})  # 关闭后验证回到副本
         if not self.wait_battle_space(time_out=60):  # 等待进入协议空间
             raise RuntimeError("百趣演武入场超时")  # 防止在加载阶段移动
 

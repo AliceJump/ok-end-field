@@ -133,16 +133,17 @@ class TestYingTuoTask(unittest.TestCase):
             with self.subTest(close=close):
                 task = Mock()
                 task.BATTLE_DIALOG_CLOSE_REGION = WarEchoTask.BATTLE_DIALOG_CLOSE_REGION
-                task.find_one.return_value = close
-                task._mechanics_close_button.side_effect = lambda: WarEchoTask._mechanics_close_button(task)
-                task._dismiss_battle_dialog.side_effect = lambda: WarEchoTask._dismiss_battle_dialog(task)
-                task.wait_until.side_effect = lambda condition, **kwargs: condition()
+                task.wait_feature.return_value = close
+                task._find_battle_dialog_close.side_effect = lambda **kwargs: WarEchoTask._find_battle_dialog_close(task, **kwargs)
+                task._dismiss_battle_dialog.side_effect = lambda **kwargs: WarEchoTask._dismiss_battle_dialog(task, **kwargs)
 
                 WarEchoTask._fight_in_battle_space(task)
 
                 task.start_touch_challenge.assert_called_once_with()
                 task.auto_battle.assert_called_once_with()
-                self.assertEqual(task.find_one.call_args.args, (fL.close,))
+                self.assertEqual(task.wait_feature.call_args.args, (fL.close,))
+                self.assertEqual(task.wait_feature.call_args.kwargs["settle_time"], 0.2)
+                self.assertFalse(task.wait_feature.call_args.kwargs["raise_if_not_found"])
                 if close is None:
                     task.click.assert_not_called()
                 else:

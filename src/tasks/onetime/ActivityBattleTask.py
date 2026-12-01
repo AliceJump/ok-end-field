@@ -62,20 +62,23 @@ class ActivityBattleTask(SearchMixin, BattleMixin):
         self.press_key("f7")
         return self.wait_click_ocr(match=matcher, box=self.box.left, time_out=5)
 
-    def _mechanics_close_button(self):
+    def _find_battle_dialog_close(self, time_out=0):
         """在活动指定区域反色匹配白色关闭叉。"""
         if self.BATTLE_DIALOG_CLOSE_REGION is None:
             return None
-        return self.find_one(
-            fL.close,
+        options = dict(
             box=self.box_of_screen(*self.BATTLE_DIALOG_CLOSE_REGION),
             use_gray_scale=True,
             frame_processor=lambda crop: 255 - crop,
         )
+        if time_out:
+            return self.wait_feature(fL.close, time_out=time_out, settle_time=0.2, raise_if_not_found=False, **options)
+        return self.find_one(fL.close, **options)
 
-    def _dismiss_battle_dialog(self):
-        close = self._mechanics_close_button()
-        if close:
+    def _dismiss_battle_dialog(self, time_out=0):
+        """确认关闭叉后再点击，加载恢复回调默认只检查当前帧。"""
+        close = self._find_battle_dialog_close(time_out=time_out)
+        if close is not None:
             self.click(close, after_sleep=0.2)
             return True
         return False
@@ -131,9 +134,8 @@ class ActivityBattleTask(SearchMixin, BattleMixin):
         return True
 
     def _fight_in_battle_space(self):
-        if self.BATTLE_DIALOG_CLOSE_REGION is not None:
-            # HUD 可能先于说明弹窗出现，短暂等待可选的关闭图标。
-            self.wait_until(self._dismiss_battle_dialog, time_out=2, raise_if_not_found=False)
+        # HUD 可能先于说明弹窗出现，短暂等待可选的关闭图标。
+        self._dismiss_battle_dialog(time_out=2)
         if not self.start_touch_challenge():
             raise ActivityBattleError("未能找到触碰点或启动挑战")
         if not self.auto_battle():

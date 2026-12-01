@@ -93,7 +93,7 @@ class TestBaiQuArenaTask(unittest.TestCase):
             ("next", "_next_round_button"),
             ("final", "_leave_button"),
             ("team", "_team_button"),
-            ("mechanics", "_mechanics_close_button"),
+            ("mechanics", "_find_battle_dialog_close"),
         ):
             with self.subTest(state=state):
                 task = Mock()
@@ -101,7 +101,7 @@ class TestBaiQuArenaTask(unittest.TestCase):
                     "_next_round_button",
                     "_leave_button",
                     "_team_button",
-                    "_mechanics_close_button",
+                    "_find_battle_dialog_close",
                     "_draw_page",
                 ):
                     getattr(task, name).return_value = None
@@ -111,7 +111,7 @@ class TestBaiQuArenaTask(unittest.TestCase):
 
     def test_battle_space_uses_template_without_round_ocr(self):
         task = Mock()
-        for name in ("_next_round_button", "_leave_button", "_draw_page", "_team_button", "_mechanics_close_button"):
+        for name in ("_next_round_button", "_leave_button", "_draw_page", "_team_button", "_find_battle_dialog_close"):
             getattr(task, name).return_value = None
         task.find_one.return_value = object()
         self.assertEqual(BaiQuArenaTask._state(task), "space")
@@ -214,7 +214,7 @@ class TestBaiQuArenaTask(unittest.TestCase):
     def test_light_search_uses_yingtuo_forward_steps(self):
         task = Mock()
         task.start_touch_challenge.side_effect = lambda: BattleMixin.start_touch_challenge(task)
-        task._mechanics_close_button.return_value = None
+        task._find_battle_dialog_close.return_value = None
         task._fight_in_battle_space.side_effect = lambda: BaiQuArenaTask._fight_in_battle_space(task)
         task.strafe_search.return_value = [object()]
         BaiQuArenaTask._fight(task)
@@ -238,7 +238,7 @@ class TestBaiQuArenaTask(unittest.TestCase):
     def test_missing_light_never_starts_auto_battle(self):
         task = Mock()
         task.start_touch_challenge.side_effect = lambda: BattleMixin.start_touch_challenge(task)
-        task._mechanics_close_button.return_value = None
+        task._find_battle_dialog_close.return_value = None
         task._fight_in_battle_space.side_effect = lambda: BaiQuArenaTask._fight_in_battle_space(task)
         task.strafe_search.return_value = None
         with self.assertRaisesRegex(RuntimeError, "触碰点"):
@@ -249,7 +249,7 @@ class TestBaiQuArenaTask(unittest.TestCase):
     def test_no_settlement_is_not_treated_as_success(self):
         task = Mock()
         task.start_touch_challenge.side_effect = lambda: BattleMixin.start_touch_challenge(task)
-        task._mechanics_close_button.return_value = None
+        task._find_battle_dialog_close.return_value = None
         task._fight_in_battle_space.side_effect = lambda: BaiQuArenaTask._fight_in_battle_space(task)
         task.strafe_search.return_value = "combat"
         task._wait_state.return_value = None
