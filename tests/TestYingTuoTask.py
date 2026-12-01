@@ -104,6 +104,7 @@ class TestYingTuoTask(unittest.TestCase):
 
                 task._fight_in_battle_space.side_effect = lambda: YingTuoTask._fight_in_battle_space(task)
                 task._exit_activity_battle.side_effect = lambda: YingTuoTask._exit_activity_battle(task)
+                task._wait_and_fight.side_effect = lambda **kwargs: YingTuoTask._wait_and_fight(task, **kwargs)
                 self.assertEqual(YingTuoTask.battle_and_exit(task, transition_recovery=recovery), entered)
 
                 task.wait_battle_space.assert_called_once_with(transition_recovery=recovery)
@@ -158,7 +159,7 @@ class TestYingTuoTask(unittest.TestCase):
         )
         task.wait_until.return_value = "overview"
 
-        self.assertTrue(WarEchoTask._wait_stage(task, 2))
+        self.assertTrue(WarEchoTask._select_stage(task, 2))
 
         self.assertEqual(task.click_relative.call_args_list, [
             unittest.mock.call(0.50, 0.60), unittest.mock.call(0.21, 0.04),
@@ -181,6 +182,7 @@ class TestYingTuoTask(unittest.TestCase):
         task.strafe_search.side_effect = search
         task._fight_in_battle_space.side_effect = lambda: YingTuoTask._fight_in_battle_space(task)
         task._exit_activity_battle.side_effect = lambda: YingTuoTask._exit_activity_battle(task)
+        task._wait_and_fight.side_effect = lambda **kwargs: YingTuoTask._wait_and_fight(task, **kwargs)
         self.assertTrue(YingTuoTask.battle_and_exit(task))
         task.wait_ocr.assert_called_with(
             match=task.lang.daily_battle_mixin.k_4cc61900, time_out=1, box=task.box.bottom_right, log=True
@@ -199,6 +201,7 @@ class TestYingTuoTask(unittest.TestCase):
         task.strafe_search.side_effect = lambda check, **kwargs: check()
         task._fight_in_battle_space.side_effect = lambda: YingTuoTask._fight_in_battle_space(task)
         task._exit_activity_battle.side_effect = lambda: YingTuoTask._exit_activity_battle(task)
+        task._wait_and_fight.side_effect = lambda **kwargs: YingTuoTask._wait_and_fight(task, **kwargs)
         self.assertTrue(YingTuoTask.battle_and_exit(task))
         task.wait_ocr.assert_called_once()
         task.move_keys.assert_not_called()
@@ -210,6 +213,7 @@ class TestYingTuoTask(unittest.TestCase):
         task.strafe_search.return_value = None
         task._fight_in_battle_space.side_effect = lambda: YingTuoTask._fight_in_battle_space(task)
         task._exit_activity_battle.side_effect = lambda: YingTuoTask._exit_activity_battle(task)
+        task._wait_and_fight.side_effect = lambda **kwargs: YingTuoTask._wait_and_fight(task, **kwargs)
         self.assertFalse(YingTuoTask.battle_and_exit(task))
         task.press_key.assert_not_called()
         task.auto_battle.assert_not_called()
@@ -222,6 +226,7 @@ class TestYingTuoTask(unittest.TestCase):
         task.auto_battle.return_value = False
         task._fight_in_battle_space.side_effect = lambda: YingTuoTask._fight_in_battle_space(task)
         task._exit_activity_battle.side_effect = lambda: YingTuoTask._exit_activity_battle(task)
+        task._wait_and_fight.side_effect = lambda **kwargs: YingTuoTask._wait_and_fight(task, **kwargs)
         self.assertFalse(YingTuoTask.battle_and_exit(task))
         task.wait_click_feature.assert_not_called()
 
@@ -834,6 +839,7 @@ class TestYingTuoTask(unittest.TestCase):
         task.auto_battle.return_value = False
         task._fight_in_battle_space.side_effect = lambda: YingTuoTask._fight_in_battle_space(task)
         task._exit_activity_battle.side_effect = lambda: YingTuoTask._exit_activity_battle(task)
+        task._wait_and_fight.side_effect = lambda **kwargs: YingTuoTask._wait_and_fight(task, **kwargs)
         self.assertFalse(YingTuoTask.battle_and_exit(task))
         self.assertEqual(len(task._entered_poster_templates), 1)
         self.assertTrue(np.array_equal(task._entered_poster_templates[0], template))

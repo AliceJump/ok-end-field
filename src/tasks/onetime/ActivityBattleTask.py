@@ -48,9 +48,15 @@ class ActivityBattleTask(SearchMixin, BattleMixin):
         return False
 
     def _click_challenge_and_enter(self):
+        self._open_team_selection()
+        self._confirm_team()
+
+    def _open_team_selection(self):
         if not self._click_challenge_button(fL.to_max_produce_num):
             self.log_info("未能找到挑战开始按钮")
             raise ActivityBattleError("未能找到挑战开始按钮")
+
+    def _confirm_team(self):
         if not self._click_challenge_button(fL.give_gift):
             self.log_info("未能进入战斗")
             raise ActivityBattleError("未能进入战斗")
@@ -84,14 +90,20 @@ class ActivityBattleTask(SearchMixin, BattleMixin):
 
     def battle_and_exit(self, transition_recovery=None):
         """等待入场、触碰开战、自动战斗并点击该副本的结算按钮。"""
+        if not self._wait_and_fight(transition_recovery=transition_recovery):
+            return False
+        if not self._exit_activity_battle():
+            self.log_info("未能退出按钮")
+            return False
+        return True
+
+    def _wait_and_fight(self, transition_recovery=None):
+        """等待入场并执行战斗，结算页面由调用方处理。"""
         if not self.wait_battle_space(transition_recovery=transition_recovery):
             return False
         try:
             self._fight_in_battle_space()
         except ActivityBattleError:
-            return False
-        if not self._exit_activity_battle():
-            self.log_info("未能退出按钮")
             return False
         return True
 
