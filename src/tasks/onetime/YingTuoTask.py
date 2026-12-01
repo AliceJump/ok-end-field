@@ -100,7 +100,7 @@ class YingTuoTask(ActivityBattleTask):
         self._entered_poster_templates.clear()
         self._last_normal_attempt_recorded = False
         self._abandoned_normal_challenges = 0
-        self._ensure_activity_main()
+        self.ensure_main(time_out=400)
         claim_enabled = self.config.get(self.CFG_CLAIM_REWARD, True)
         # 苦难任务属于影拓丰碑本身，领奖开关关闭时也要读出它是否完成。
         state, hardship_pending = self.check_activity_tasks(claim=claim_enabled)

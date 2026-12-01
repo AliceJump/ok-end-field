@@ -16,7 +16,7 @@
 
 ## 战斗相关
 
-影拓、战争回响与百趣演武共用 [ActivityBattleTask](../../src/tasks/onetime/ActivityBattleTask.py)。基类提供主界面恢复、活动中心入口、失败上报、编队确认及自动战斗。影拓与战争回响沿用 `battle_and_exit(transition_recovery=None)` 的战场加载和结算流程。
+影拓、战争回响与百趣演武共用 [ActivityBattleTask](../../src/tasks/onetime/ActivityBattleTask.py) 的触碰开战和自动战斗流程。影拓与战争回响还共用活动列表定位、失败上报、编队确认，以及 `battle_and_exit(transition_recovery=None)` 的战场加载和结算流程。
 
 影拓用活动中心读取奖励与苦难任务，再从地图进入关卡。战争回响直接从活动中心进入当轮关卡，复用影拓的入口与结算超时，在关卡说明弹窗处补充关闭处理，退出后复查星数。百趣演武可从局中恢复，保留既有的入场 60 秒、结算识别 20 秒，以及第一轮继续和最终退出的状态判断。
 

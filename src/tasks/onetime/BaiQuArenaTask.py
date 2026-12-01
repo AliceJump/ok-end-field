@@ -236,7 +236,7 @@ class BaiQuArenaTask(Common, ActivityBattleTask):  # 百趣演武独立活动任
             if not self.is_main():  # 未知界面不随意按 ESC，以免撤离副本
                 raise RuntimeError("请从大世界或百趣演武活动界面启动")  # 明确可恢复的启动范围
             self.ensure_main()  # 已确认大世界后调用标准恢复
-            self._open_activity_center()  # 共用活动中心快捷键
+            self.press_key("f7")  # 打开活动中心
             state = self._wait_state({"activity"})  # 验证入口已打开
         for _ in range(12):  # 两轮最多十二个页面阶段，异常循环有界
             self.log_info(f"百趣演武阶段: {state}")  # 留下可复核的状态轨迹

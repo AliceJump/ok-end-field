@@ -78,7 +78,6 @@ def _mock_task(claim_enabled=True, task_cls=YingTuoTask):
     task.SKIP_WHEN_ACTIVITY_DONE = task_cls.SKIP_WHEN_ACTIVITY_DONE
     task.config = {YingTuoTask.CFG_CLAIM_REWARD: claim_enabled}
     # 主流程与活动阶段用真实实现，才能检查它与其余海报阶段的先后顺序
-    task._ensure_activity_main = functools.partial(YingTuoTask._ensure_activity_main, task)
     task.run_yingtuo = functools.partial(YingTuoTask.run_yingtuo, task)
     task.run_activity_battle = functools.partial(YingTuoTask.run_activity_battle, task)
     task.run_activity_stages = functools.partial(YingTuoTask.run_activity_stages, task)
@@ -258,7 +257,6 @@ class TestYingTuoReward(unittest.TestCase):
         task._wait_card_settled = mock.Mock(return_value=CARD_UNFINISHED)
         task.wait_click_ocr = mock.Mock(return_value=True)
 
-        task._open_activity_center = functools.partial(YingTuoTask._open_activity_center, task)
         task._select_activity = functools.partial(YingTuoTask._select_activity, task)
         state = YingTuoTask._visit_activity_center(task, True)
 
@@ -271,7 +269,6 @@ class TestYingTuoReward(unittest.TestCase):
         task._wait_card_state = mock.Mock(return_value=CARD_CLAIMABLE)
         task.wait_click_ocr = mock.Mock(return_value=True)
 
-        task._open_activity_center = functools.partial(YingTuoTask._open_activity_center, task)
         task._select_activity = functools.partial(YingTuoTask._select_activity, task)
         state = YingTuoTask._visit_activity_center(task, False)
 
@@ -285,7 +282,6 @@ class TestYingTuoReward(unittest.TestCase):
         task._wait_card_state = mock.Mock(return_value=CARD_CLAIMED)
         task.wait_click_ocr = mock.Mock(return_value=True)
 
-        task._open_activity_center = functools.partial(YingTuoTask._open_activity_center, task)
         task._select_activity = functools.partial(YingTuoTask._select_activity, task)
         state = YingTuoTask._visit_activity_center(task, True)
 
@@ -308,7 +304,6 @@ class TestYingTuoReward(unittest.TestCase):
         task = mock.Mock()
         task.wait_click_ocr = mock.Mock(return_value=False)
 
-        task._open_activity_center = functools.partial(YingTuoTask._open_activity_center, task)
         task._select_activity = functools.partial(YingTuoTask._select_activity, task)
         self.assertIsNone(YingTuoTask._visit_activity_center(task, True))
 

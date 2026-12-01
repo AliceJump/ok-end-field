@@ -17,7 +17,7 @@ class WarEchoTask(ActivityBattleTask):  # 独立运行当轮战争回响
         self.icon = Icons.Battle  # 使用通用战斗图标
 
     def run_activity_battle(self):  # 从活动中心逐关处理本轮挑战
-        self._ensure_activity_main()  # 与影拓共用主界面恢复
+        self.ensure_main(time_out=400)  # 沿用影拓的主界面恢复超时
         if not self._select_activity(self.lang.war_echo.activity_name):  # 定位可能换位的活动条目
             raise ActivityBattleError("未找到战争回响活动入口")  # 活动不可用时停止
         if not self._click_challenge_button(fL.to_max_produce_num):  # 通过圆形箭头进入当轮关卡总览

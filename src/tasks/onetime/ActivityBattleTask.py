@@ -24,15 +24,9 @@ class ActivityBattleTask(SearchMixin, BattleMixin):
         """由活动任务处理入口后的关卡选择、进度和奖励。"""
         raise NotImplementedError
 
-    def _ensure_activity_main(self):
-        self.ensure_main(time_out=400)
-
-    def _open_activity_center(self):
-        self.press_key("f7")
-
     def _select_activity(self, matcher):
         """在活动中心左侧列表查找可能换位的活动入口。"""
-        self._open_activity_center()
+        self.press_key("f7")
         return self.wait_click_ocr(match=matcher, box=self.box.left, time_out=5)
 
     def _click_challenge_and_enter(self):
