@@ -955,13 +955,13 @@ class TestYingTuoTask(unittest.TestCase):
         task._last_normal_attempt_recorded = True
         task._abandoned_normal_challenges = 0
         task._wait_monument.return_value = False
-        task.enter_yingtuo.return_value = True
+        task._enter_activity.return_value = True
 
         YingTuoTask._recover_entered_normal_challenge(task, "挑战退出到主界面")
 
         self.assertEqual(task._abandoned_normal_challenges, 1)
         task.ensure_main.assert_called_once_with(time_out=180)
-        task.enter_yingtuo.assert_called_once_with()
+        task._enter_activity.assert_called_once_with()
 
     def test_debug_overlay_draws_gray_bar_boxes(self):
         task = _FakeYingTuoTask()

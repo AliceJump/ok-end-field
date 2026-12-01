@@ -78,7 +78,7 @@ def _mock_task(claim_enabled=True, task_cls=YingTuoTask):
     task.SKIP_WHEN_ACTIVITY_DONE = task_cls.SKIP_WHEN_ACTIVITY_DONE
     task.config = {YingTuoTask.CFG_CLAIM_REWARD: claim_enabled}
     # 主流程与活动阶段用真实实现，才能检查它与其余海报阶段的先后顺序
-    for name in ("run_activity_battle", "_select_activity_for_battle", "_enter_activity", "_run_activity_stages"):
+    for name in ("run_activity_battle", "_select_activity_for_battle", "_run_activity_stages"):
         setattr(task, name, functools.partial(getattr(YingTuoTask, name), task))
     task.run_activity_stages = functools.partial(YingTuoTask.run_activity_stages, task)
     return task
@@ -92,7 +92,7 @@ def _run_task(claim_enabled=True, claims=(), challenge=True, hardship=False, tas
     """
     task = _mock_task(claim_enabled, task_cls)
     task.check_activity_tasks.side_effect = [(state, hardship and i == 0) for i, state in enumerate(claims)]
-    task.enter_yingtuo.return_value = True
+    task._enter_activity.return_value = True
     task.challenge_normal_stages.return_value = challenge
     YingTuoTask.run.__wrapped__(task)
     return task
@@ -323,16 +323,16 @@ class TestYingTuoReward(unittest.TestCase):
         steps = [
             name
             for name, _args, _kwargs in task.mock_calls
-            if name in ("check_activity_tasks", "enter_yingtuo", "challenge_normal_stages")
+            if name in ("check_activity_tasks", "_enter_activity", "challenge_normal_stages")
         ]
         self.assertEqual(
             steps,
             [
                 "check_activity_tasks",
-                "enter_yingtuo",
+                "_enter_activity",
                 "challenge_normal_stages",
                 "check_activity_tasks",
-                "enter_yingtuo",
+                "_enter_activity",
                 "challenge_normal_stages",
             ],
         )
@@ -341,7 +341,7 @@ class TestYingTuoReward(unittest.TestCase):
     def test_reentry_failure_after_claim_skips_other_posters(self):
         task = _mock_task()
         task.check_activity_tasks.side_effect = [(CARD_UNFINISHED, None), (CARD_CLAIMED, None)]
-        task.enter_yingtuo.side_effect = [True, False]
+        task._enter_activity.side_effect = [True, False]
         task.challenge_normal_stages.return_value = True
 
         YingTuoTask.run.__wrapped__(task)
@@ -389,7 +389,7 @@ class TestYingTuoReward(unittest.TestCase):
             with self.subTest(finished=finished, abandoned=abandoned):
                 task = _mock_task()
                 task.check_activity_tasks.return_value = (CARD_CLAIMED, False)
-                task.enter_yingtuo.return_value = True
+                task._enter_activity.return_value = True
 
                 def challenge(finished=finished, abandoned=abandoned):
                     task._abandoned_normal_challenges = abandoned
@@ -441,7 +441,7 @@ class TestYingTuoReward(unittest.TestCase):
         task = _run_task(claim_enabled=False, claims=[CARD_CLAIMED])
 
         task.check_activity_tasks.assert_called_once_with(claim=False)
-        task.enter_yingtuo.assert_called_once()
+        task._enter_activity.assert_called_once()
         self.assertEqual(_last_log(task), "影拓丰碑任务完成")
 
     def test_hardship_runs_with_reward_switch_off(self):
@@ -450,7 +450,7 @@ class TestYingTuoReward(unittest.TestCase):
 
         task.challenge_hardship.assert_called_once_with()
         # 不领奖就不必回主界面，留在海报页接着打其余海报
-        task.enter_yingtuo.assert_called_once()
+        task._enter_activity.assert_called_once()
         self.assertEqual(task.challenge_normal_stages.call_args_list, [mock.call(leftmost_only=True), mock.call()])
 
     def test_hardship_task_read_across_line_break(self):
@@ -500,7 +500,7 @@ class TestYingTuoReward(unittest.TestCase):
 
         task = _run_task(claims=[CARD_CLAIMED], task_cls=DailyYingTuoTask)
 
-        task.enter_yingtuo.assert_not_called()
+        task._enter_activity.assert_not_called()
         task.challenge_normal_stages.assert_not_called()
         self.assertEqual(_last_log(task), "活动任务已全部完成，跳过影拓丰碑")
 
@@ -510,7 +510,7 @@ class TestYingTuoReward(unittest.TestCase):
 
         task = _run_task(claim_enabled=False, claims=[CARD_CLAIMED], task_cls=DailyYingTuoTask)
 
-        task.enter_yingtuo.assert_called_once()
+        task._enter_activity.assert_called_once()
         task.challenge_normal_stages.assert_called_once_with()
         self.assertEqual(_last_log(task), "影拓丰碑任务完成")
 
