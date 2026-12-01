@@ -80,9 +80,7 @@ class WarEchoTask(ActivityBattleTask):  # 独立运行当轮战争回响
         center = self.box_of_screen(0.154, 0.161, 0.159, 0.170)  # 1920×1080 下约为第二颗星中心 10×10 像素
         return self.find_color(self.WHITE, center)  # 空心星轮廓留在采样区外
 
-    def _handle_battle_result(self, index):  # 退出结算并确认困难进度
-        if not self._exit_activity_battle():  # 先确认从结算返回
-            raise ActivityBattleError("未能退出按钮")  # 保留失败现场
+    def _confirm_stage_result(self, index):  # 退出结算后确认困难进度
         if not self._select_stage(index, time_out=60) or not self.wait_until(  # 重开该关详情
             self._is_hard_cleared, time_out=8, settle_time=0.3, raise_if_not_found=False,  # 等待星数写回
         ):  # 确认进度后才继续

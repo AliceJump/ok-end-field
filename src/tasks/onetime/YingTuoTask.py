@@ -198,8 +198,7 @@ class YingTuoTask(ActivityBattleTask):
                     self.log_info("未能关闭苦难模式，结束挑战")
                     raise YingTuoError("未能关闭苦难模式")
                 self.log_info("进入挑战页面，开始挑战")
-                self._click_challenge_and_enter()
-                if not self.battle_and_exit(transition_recovery=self._retry_entry):
+                if not self.run_stage_battle(transition_recovery=self._retry_entry):
                     self._recover_entered_normal_challenge("战斗未正常完成")
                     abandoned_poster = True
                     break

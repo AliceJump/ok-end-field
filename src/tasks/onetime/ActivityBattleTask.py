@@ -26,11 +26,9 @@ class ActivityBattleTask(SearchMixin, BattleMixin):
         for stage in self._activity_stages():
             if not self._select_stage_for_battle(stage):
                 continue
-            self._open_team_selection()
-            self._confirm_team()
-            if not self._wait_and_fight(transition_recovery=self._dismiss_battle_dialog):
+            if not self.run_stage_battle(transition_recovery=self._dismiss_battle_dialog):
                 raise ActivityBattleError("挑战未完成")
-            self._handle_battle_result(stage)
+            self._confirm_stage_result(stage)
         self._on_activity_completed()
         return True
 
@@ -46,12 +44,17 @@ class ActivityBattleTask(SearchMixin, BattleMixin):
         """选择关卡和难度。返回 False 跳过已完成的关卡。"""
         raise NotImplementedError
 
-    def _handle_battle_result(self, stage):
-        """处理结算并验证该关的进度。"""
+    def _confirm_stage_result(self, stage):
+        """退出结算后验证该关的进度。"""
         raise NotImplementedError
 
     def _on_activity_completed(self):
         """所有关卡处理后执行活动专属收尾。"""
+
+    def run_stage_battle(self, transition_recovery=None):
+        """从已选关卡确认编队，等待入场、战斗并退出结算。"""
+        self._click_challenge_and_enter()
+        return self.battle_and_exit(transition_recovery=transition_recovery)
 
     def _select_activity(self, matcher):
         """在活动中心左侧列表查找可能换位的活动入口。"""
