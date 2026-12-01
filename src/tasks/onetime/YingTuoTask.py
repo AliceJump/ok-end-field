@@ -247,7 +247,8 @@ class YingTuoTask(ActivityBattleTask):
             self.log_info("未能开启苦难模式，跳过苦难任务")
             self.return_to_monument()
             return
-        self._click_challenge_and_enter()
+        self._open_team_selection()
+        self._confirm_team()
         if not self.wait_battle_space(transition_recovery=self._retry_entry):
             raise YingTuoError("苦难关卡未能进入协议空间")
         self.log_info("已进入苦难关卡，撤离")

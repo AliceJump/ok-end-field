@@ -53,7 +53,8 @@ class ActivityBattleTask(SearchMixin, BattleMixin):
 
     def run_stage_battle(self, transition_recovery=None):
         """从已选关卡确认编队，等待入场、战斗并退出结算。"""
-        self._click_challenge_and_enter()
+        self._open_team_selection()
+        self._confirm_team()
         return self.battle_and_exit(transition_recovery=transition_recovery)
 
     def _select_activity(self, matcher):
@@ -78,10 +79,6 @@ class ActivityBattleTask(SearchMixin, BattleMixin):
             self.click(close, after_sleep=0.2)
             return True
         return False
-
-    def _click_challenge_and_enter(self):
-        self._open_team_selection()
-        self._confirm_team()
 
     def _open_team_selection(self):
         if not self._click_challenge_button(fL.to_max_produce_num):
@@ -122,20 +119,14 @@ class ActivityBattleTask(SearchMixin, BattleMixin):
 
     def battle_and_exit(self, transition_recovery=None):
         """等待入场、触碰开战、自动战斗并点击该副本的结算按钮。"""
-        if not self._wait_and_fight(transition_recovery=transition_recovery):
-            return False
-        if not self._exit_activity_battle():
-            self.log_info("未能退出按钮")
-            return False
-        return True
-
-    def _wait_and_fight(self, transition_recovery=None):
-        """等待入场并执行战斗，结算页面由调用方处理。"""
         if not self.wait_battle_space(transition_recovery=transition_recovery):
             return False
         try:
             self._fight_in_battle_space()
         except ActivityBattleError:
+            return False
+        if not self._exit_activity_battle():
+            self.log_info("未能退出按钮")
             return False
         return True
 
