@@ -13,7 +13,6 @@ from src.image.yingtuo_poster_template import (
     poster_view_changed,
 )
 from src.tasks.onetime.ActivityBattleTask import (
-    CHALLENGE_BUTTON_REGION,
     ActivityBattleError,
     ActivityBattleTask,
 )
@@ -206,7 +205,7 @@ class YingTuoTask(ActivityBattleTask):
                     break
                 if not self.wait_feature(
                     feature=fL.to_max_produce_num,
-                    box=self.box_of_screen(*CHALLENGE_BUTTON_REGION),
+                    box=self.box_of_screen(*self.CHALLENGE_BUTTON_REGION),
                     time_out=60,
                     settle_time=0.5,
                     raise_if_not_found=False,
@@ -508,7 +507,7 @@ class YingTuoTask(ActivityBattleTask):
 
     def _on_detail_page(self):
         """关卡详情页右下角的「挑战影拓丰碑」按钮可见时，说明仍停在详情页。"""
-        return self.find_one(feature=fL.to_max_produce_num, box=self.box_of_screen(*CHALLENGE_BUTTON_REGION))
+        return self.find_one(feature=fL.to_max_produce_num, box=self.box_of_screen(*self.CHALLENGE_BUTTON_REGION))
 
     def enter_yingtuo(self):
         self.log_info("开始影拓丰碑任务", notify=True)

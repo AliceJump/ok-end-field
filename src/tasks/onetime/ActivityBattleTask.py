@@ -3,9 +3,6 @@ from src.tasks.mixin.battle_mixin import BattleMixin  # 提供入场与自动战
 from src.tasks.mixin.search_mixin import SearchMixin  # 提供触碰点搜索
 
 
-CHALLENGE_BUTTON_REGION = (0.934, 0.881, 0.977, 0.965)  # 详情和编队页共用的右下角图标区域
-
-
 class ActivityBattleError(RuntimeError):
     """活动或挑战未达到预期状态。"""
 
@@ -13,6 +10,7 @@ class ActivityBattleError(RuntimeError):
 class ActivityBattleTask(SearchMixin, BattleMixin):
     """活动战斗的任务入口、活动中心导航与副本流程。"""
 
+    CHALLENGE_BUTTON_REGION = (0.934, 0.881, 0.977, 0.965)  # 详情和编队页共用的右下角图标区域
     BATTLE_DIALOG_CLOSE_REGION = None
 
     def run(self):
@@ -46,6 +44,8 @@ class ActivityBattleTask(SearchMixin, BattleMixin):
         close = self._mechanics_close_button()
         if close:
             self.click(close, after_sleep=0.2)
+            return True
+        return False
 
     def _click_challenge_and_enter(self):
         if not self._click_challenge_button(fL.to_max_produce_num):
@@ -57,15 +57,30 @@ class ActivityBattleTask(SearchMixin, BattleMixin):
 
     def _click_challenge_button(self, feature):  # 点击详情或编队页的对应按钮
         return self.wait_click_feature(  # 模板区分白色箭头和黄色对勾
-            feature=feature, box=self.box_of_screen(*CHALLENGE_BUTTON_REGION),
+            feature=feature, box=self.box_of_screen(*self.CHALLENGE_BUTTON_REGION),
             time_out=10, settle_time=0.5, raise_if_not_found=False,
         )
 
     def _retry_entry(self):  # 加载等待期间只重试仍在画面上的编队按钮
-        button = self.find_one(feature=fL.give_gift, box=self.box_of_screen(*CHALLENGE_BUTTON_REGION))
+        button = self.find_one(feature=fL.give_gift, box=self.box_of_screen(*self.CHALLENGE_BUTTON_REGION))
         if button:
             self.log_info("挑战入场按钮仍在，重试入场")
             self.click(button, after_sleep=0.5)
+
+    def _click_until_transition(self, locate, wait_target, point=None, timeout=15):
+        """原按钮仍可见时才重试，成功条件由调用方提供。"""
+        for _ in range(3):
+            button = locate()
+            if not button:
+                break
+            if point is None:
+                self.click_box(button)
+            else:
+                self.click_relative(*point)
+            state = wait_target(min(3, timeout))
+            if state:
+                return state
+        return wait_target(timeout)
 
     def battle_and_exit(self, transition_recovery=None):
         """等待入场、触碰开战、自动战斗并点击该副本的结算按钮。"""
@@ -81,7 +96,9 @@ class ActivityBattleTask(SearchMixin, BattleMixin):
         return True
 
     def _fight_in_battle_space(self):
-        self._dismiss_battle_dialog()
+        if self.BATTLE_DIALOG_CLOSE_REGION is not None:
+            # HUD 可能先于说明弹窗出现，短暂等待可选的关闭图标。
+            self.wait_until(self._dismiss_battle_dialog, time_out=2, raise_if_not_found=False)
         if not self.start_touch_challenge():
             raise ActivityBattleError("未能找到触碰点或启动挑战")
         if not self.auto_battle():

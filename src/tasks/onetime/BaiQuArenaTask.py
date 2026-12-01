@@ -130,24 +130,9 @@ class BaiQuArenaTask(Common, ActivityBattleTask):  # 百趣演武独立活动任
         return self.wait_until(check, time_out=timeout, settle_time=0.4, raise_if_not_found=False)  # 短暂稳定后再交互
 
     def _click_transition(self, locate, states, point=None, timeout=15):  # 页面点击只在原按钮仍存在时重试
-        for _ in range(3):  # 避免无效点击无限循环
-            button = locate()  # 每次点击前重新确认来源页面
-            if not button:  # 来源消失可能正在加载
-                state = self._wait_state(states, timeout)  # 已离开原页面时保留完整加载等待
-                if state:  # 等待实际目标而不重复点击
-                    return state  # 加载完成
-                break  # 不在未知页面盲点
-            if point:  # 部分按钮图标靠边，使用已验证的按钮中心
-                self.click_relative(*point)  # 坐标来自实测截图
-            else:  # 可点击的模板直接使用定位结果
-                self.click_box(button)  # 点击本帧检测到的按钮
-            state = self._wait_state(states, min(3, timeout))  # 按钮仍存在时尽早重试，避免空等十五秒
-            if state:  # 页面转移完成
-                return state  # 返回实际目标状态
-        else:  # 最后一次点击也可能刚刚开始加载
-            state = self._wait_state(states, timeout)  # 无论按钮是否仍可见，都保留完整等待
-            if state:  # 页面最终到达目标
-                return state  # 返回目标状态
+        state = self._click_until_transition(locate, lambda wait: self._wait_state(states, wait), point, timeout)
+        if state:
+            return state
         raise RuntimeError("百趣演武页面切换失败")  # 保留当前进度并停止
 
     def _open_activity(self):  # 在活动中心选择百趣演武

@@ -160,6 +160,7 @@ class TestBaiQuArenaTask(unittest.TestCase):
 
     def test_transition_does_not_repeat_click_when_source_disappears(self):
         task = Mock()
+        task._click_until_transition.side_effect = lambda *args: BaiQuArenaTask._click_until_transition(task, *args)
         task._wait_state.return_value = None
         locate = Mock(side_effect=[object(), None])
         with self.assertRaises(RuntimeError):
@@ -168,6 +169,7 @@ class TestBaiQuArenaTask(unittest.TestCase):
 
     def test_failed_transition_has_bounded_retries(self):
         task = Mock()
+        task._click_until_transition.side_effect = lambda *args: BaiQuArenaTask._click_until_transition(task, *args)
         task._wait_state.return_value = None
         with self.assertRaises(RuntimeError):
             BaiQuArenaTask._click_transition(task, Mock(return_value=object()), {"draw"})
@@ -175,6 +177,7 @@ class TestBaiQuArenaTask(unittest.TestCase):
 
     def test_transition_allows_loading_after_source_disappears(self):
         task = Mock()
+        task._click_until_transition.side_effect = lambda *args: BaiQuArenaTask._click_until_transition(task, *args)
         task._wait_state.side_effect = [None, "activity"]
         locate = Mock(side_effect=[object(), None])
         self.assertEqual(BaiQuArenaTask._click_transition(task, locate, {"activity"}), "activity")
@@ -183,6 +186,7 @@ class TestBaiQuArenaTask(unittest.TestCase):
 
     def test_last_click_allows_loading_after_source_disappears(self):
         task = Mock()
+        task._click_until_transition.side_effect = lambda *args: BaiQuArenaTask._click_until_transition(task, *args)
         task._wait_state.side_effect = [None, None, None, "activity"]
         locate = Mock(side_effect=[object(), object(), object(), None])
         self.assertEqual(BaiQuArenaTask._click_transition(task, locate, {"activity"}, timeout=60), "activity")
@@ -191,6 +195,7 @@ class TestBaiQuArenaTask(unittest.TestCase):
 
     def test_last_click_waits_even_if_source_is_still_visible(self):
         task = Mock()
+        task._click_until_transition.side_effect = lambda *args: BaiQuArenaTask._click_until_transition(task, *args)
         task._wait_state.side_effect = [None, None, None, "activity"]
         locate = Mock(return_value=object())
         self.assertEqual(BaiQuArenaTask._click_transition(task, locate, {"activity"}, timeout=60), "activity")
