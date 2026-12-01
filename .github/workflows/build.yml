@@ -501,7 +501,7 @@ jobs:
           digest-mismatch: warn
 
       - name: Release
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@79ade1b0108a09296cab4edce196ffe93c37fbdc # v3
         with:
           tag_name: ${{ steps.tag.outputs.tag }}
           draft: false
