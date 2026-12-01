@@ -8,7 +8,15 @@ class ActivityBattleError(RuntimeError):
 
 
 class ActivityBattleTask(SearchMixin, BattleMixin):
-    """活动战斗的任务入口、活动中心导航与副本流程。"""
+    """活动战斗的通用流程。
+
+    完整活动先恢复主界面、选择活动并进场，再逐关完成选关、
+    确认编队、等待入场、战斗、退出结算和结果检查。
+
+    子类提供活动入口、关卡选择和结果判定。需要分批挑战的活动
+    可以在进场后传入 stages，复用单批关卡循环。影拓用这种方式
+    在普通关批次之间安排苦难撤离、领奖和重新进场。
+    """
 
     CHALLENGE_BUTTON_REGION = (0.934, 0.881, 0.977, 0.965)  # 详情和编队页共用的右下角图标区域
     BATTLE_DIALOG_CLOSE_REGION = None
