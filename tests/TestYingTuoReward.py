@@ -78,8 +78,8 @@ def _mock_task(claim_enabled=True, task_cls=YingTuoTask):
     task.SKIP_WHEN_ACTIVITY_DONE = task_cls.SKIP_WHEN_ACTIVITY_DONE
     task.config = {YingTuoTask.CFG_CLAIM_REWARD: claim_enabled}
     # 主流程与活动阶段用真实实现，才能检查它与其余海报阶段的先后顺序
-    task.run_yingtuo = functools.partial(YingTuoTask.run_yingtuo, task)
-    task.run_activity_battle = functools.partial(YingTuoTask.run_activity_battle, task)
+    for name in ("run_activity_battle", "_select_activity_for_battle", "_enter_activity", "_run_activity_stages"):
+        setattr(task, name, functools.partial(getattr(YingTuoTask, name), task))
     task.run_activity_stages = functools.partial(YingTuoTask.run_activity_stages, task)
     return task
 

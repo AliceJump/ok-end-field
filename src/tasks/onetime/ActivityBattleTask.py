@@ -22,14 +22,11 @@ class ActivityBattleTask(SearchMixin, BattleMixin):
 
     def run_activity_battle(self, *, stages=None, transition_recovery=None):
         """运行完整活动，或处理调用方已进入的一批关卡。"""
-        open_activity = stages is None
-        if open_activity:
+        if stages is None:
             self.ensure_main(time_out=400)
-            if not self._select_activity(self._activity_entry_matcher()):
-                raise ActivityBattleError("未找到活动入口")
-            self._enter_activity()
-            stages = self._activity_stages()
-            transition_recovery = self._dismiss_battle_dialog
+            if self._select_activity_for_battle() is False or self._enter_activity() is False:
+                return None
+            return self._run_activity_stages()
         for stage in stages:
             if not self._select_stage_for_battle(stage):
                 continue
@@ -37,8 +34,18 @@ class ActivityBattleTask(SearchMixin, BattleMixin):
                 return self._handle_stage_failure("战斗未正常完成")
             if self._confirm_stage_result(stage) is False:
                 return self._handle_stage_failure("未能返回关卡详情页")
-        if open_activity:
-            self._on_activity_completed()
+        return True
+
+    def _select_activity_for_battle(self):
+        if not self._select_activity(self._activity_entry_matcher()):
+            raise ActivityBattleError("未找到活动入口")
+
+    def _run_activity_stages(self):
+        if not self.run_activity_battle(
+            stages=self._activity_stages(), transition_recovery=self._dismiss_battle_dialog,
+        ):
+            return False
+        self._on_activity_completed()
         return True
 
     def _handle_stage_failure(self, reason):
@@ -78,22 +85,22 @@ class ActivityBattleTask(SearchMixin, BattleMixin):
         self.press_key("f7")
         return self.wait_click_ocr(match=matcher, box=self.box.left, time_out=5)
 
-    def _find_battle_dialog_close(self, time_out=0):
-        """在活动指定区域反色匹配白色关闭叉。"""
+    def _find_battle_dialog_close(self):
+        """在活动指定区域等待反色模板稳定命中。"""
         if self.BATTLE_DIALOG_CLOSE_REGION is None:
             return None
-        options = dict(
+        return self.wait_feature(
+            fL.close,
             box=self.box_of_screen(*self.BATTLE_DIALOG_CLOSE_REGION),
             use_gray_scale=True,
             frame_processor=lambda crop: 255 - crop,
+            time_out=2,
+            settle_time=0.2,
+            raise_if_not_found=False,
         )
-        if time_out:
-            return self.wait_feature(fL.close, time_out=time_out, settle_time=0.2, raise_if_not_found=False, **options)
-        return self.find_one(fL.close, **options)
 
-    def _dismiss_battle_dialog(self, time_out=0):
-        """确认关闭叉后再点击，加载恢复回调默认只检查当前帧。"""
-        close = self._find_battle_dialog_close(time_out=time_out)
+    def _dismiss_battle_dialog(self):
+        close = self._find_battle_dialog_close()
         if close is not None:
             self.click(close, after_sleep=0.2)
             return True
@@ -151,7 +158,7 @@ class ActivityBattleTask(SearchMixin, BattleMixin):
 
     def _fight_in_battle_space(self):
         # HUD 可能先于说明弹窗出现，短暂等待可选的关闭图标。
-        self._dismiss_battle_dialog(time_out=2)
+        self._dismiss_battle_dialog()
         if not self.start_touch_challenge():
             raise ActivityBattleError("未能找到触碰点或启动挑战")
         if not self.auto_battle():

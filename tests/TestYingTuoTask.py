@@ -113,6 +113,9 @@ class TestYingTuoTask(unittest.TestCase):
 
     def test_activity_base_runs_battle_steps_in_order_and_skips_cleared_stages(self):
         task = Mock()
+        task._select_activity_for_battle.side_effect = lambda: ActivityBattleTask._select_activity_for_battle(task)
+        task._run_activity_stages.side_effect = lambda: ActivityBattleTask._run_activity_stages(task)
+        task.run_activity_battle.side_effect = lambda **kwargs: ActivityBattleTask.run_activity_battle(task, **kwargs)
         task._activity_stages.return_value = (1, 2)
         task._select_stage_for_battle.side_effect = [False, True]
 
@@ -121,10 +124,13 @@ class TestYingTuoTask(unittest.TestCase):
         call = unittest.mock.call
         self.assertEqual(task.mock_calls, [
             call.ensure_main(time_out=400),
+            call._select_activity_for_battle(),
             call._activity_entry_matcher(),
             call._select_activity(task._activity_entry_matcher.return_value),
             call._enter_activity(),
+            call._run_activity_stages(),
             call._activity_stages(),
+            call.run_activity_battle(stages=(1, 2), transition_recovery=task._dismiss_battle_dialog),
             call._select_stage_for_battle(1),
             call._select_stage_for_battle(2),
             call.run_stage_battle(transition_recovery=task._dismiss_battle_dialog),
@@ -134,6 +140,9 @@ class TestYingTuoTask(unittest.TestCase):
 
     def test_activity_does_not_enter_when_menu_item_cannot_be_selected(self):
         task = Mock()
+        task._select_activity_for_battle.side_effect = lambda: ActivityBattleTask._select_activity_for_battle(task)
+        task._run_activity_stages.side_effect = lambda: ActivityBattleTask._run_activity_stages(task)
+        task.run_activity_battle.side_effect = lambda **kwargs: ActivityBattleTask.run_activity_battle(task, **kwargs)
         task._select_activity.return_value = False
 
         with self.assertRaisesRegex(RuntimeError, "未找到活动入口"):
@@ -156,6 +165,7 @@ class TestYingTuoTask(unittest.TestCase):
                 task.start_touch_challenge.assert_called_once_with()
                 task.auto_battle.assert_called_once_with()
                 self.assertEqual(task.wait_feature.call_args.args, (fL.close,))
+                self.assertEqual(task.wait_feature.call_args.kwargs["time_out"], 2)
                 self.assertEqual(task.wait_feature.call_args.kwargs["settle_time"], 0.2)
                 self.assertFalse(task.wait_feature.call_args.kwargs["raise_if_not_found"])
                 if close is None:

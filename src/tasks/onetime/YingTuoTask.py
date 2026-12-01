@@ -91,17 +91,14 @@ class YingTuoTask(ActivityBattleTask):
             "在「活动中心」领取影拓丰碑的活动奖励。\n关闭后只跳过领奖，关卡和苦难任务照常完成。"
         )
 
-    def run_activity_battle(self, *, stages=None, transition_recovery=None):
-        if stages is not None:
-            return super().run_activity_battle(stages=stages, transition_recovery=transition_recovery)
-        return self.run_yingtuo()
-
     def run_yingtuo(self):
+        return self.run_activity_battle()
+
+    def _select_activity_for_battle(self):
         # 仅在新任务开始时清空，活动与其余海报、退出重进期间保持本轮记录。
         self._entered_poster_templates.clear()
         self._last_normal_attempt_recorded = False
         self._abandoned_normal_challenges = 0
-        self.ensure_main(time_out=400)
         claim_enabled = self.config.get(self.CFG_CLAIM_REWARD, True)
         # 苦难任务属于影拓丰碑本身，领奖开关关闭时也要读出它是否完成。
         state, hardship_pending = self.check_activity_tasks(claim=claim_enabled)
@@ -109,9 +106,15 @@ class YingTuoTask(ActivityBattleTask):
             self.log_info("已关闭『领取影拓丰碑奖励』，只读取活动任务，不领奖")
         elif state == CARD_CLAIMED and self.SKIP_WHEN_ACTIVITY_DONE:
             self.log_info("活动任务已全部完成，跳过影拓丰碑", notify=True)
-            return
-        if not self.enter_yingtuo():
-            return
+            return False
+        self._activity_rewards = (state, hardship_pending, claim_enabled)
+        return True
+
+    def _enter_activity(self):
+        return self.enter_yingtuo()
+
+    def _run_activity_stages(self):
+        state, hardship_pending, claim_enabled = self._activity_rewards
         finished = True
         if state == CARD_CLAIMED:
             self.log_info("活动任务已全部完成，直接挑战其余海报的普通关卡")
