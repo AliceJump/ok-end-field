@@ -3993,3 +3993,9 @@ msgstr "Old Dam"
 
 msgid "祀"
 msgstr "Si"
+
+msgid "战争回响"
+msgstr "War Echoes"
+
+msgid "挑战本轮尚未通关的战争回响困难关卡"
+msgstr "Challenge uncleared Hard stages in the current War Echoes rotation"

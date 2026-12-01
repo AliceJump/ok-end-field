@@ -4131,3 +4131,9 @@ msgstr "Presa Antigua"
 
 msgid "祀"
 msgstr "Si"
+
+msgid "战争回响"
+msgstr "Ecos de guerra"
+
+msgid "挑战本轮尚未通关的战争回响困难关卡"
+msgstr "Desafía las fases difíciles pendientes de esta rotación en Ecos de guerra"
