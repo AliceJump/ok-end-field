@@ -119,6 +119,9 @@ class TestYingTuoTask(unittest.TestCase):
 
         call = unittest.mock.call
         self.assertEqual(task.mock_calls, [
+            call.ensure_main(time_out=400),
+            call._activity_entry_matcher(),
+            call._select_activity(task._activity_entry_matcher.return_value),
             call._enter_activity(),
             call._activity_stages(),
             call._select_stage_for_battle(1),
@@ -127,6 +130,16 @@ class TestYingTuoTask(unittest.TestCase):
             call._confirm_stage_result(2),
             call._on_activity_completed(),
         ])
+
+    def test_activity_does_not_enter_when_menu_item_cannot_be_selected(self):
+        task = Mock()
+        task._select_activity.return_value = False
+
+        with self.assertRaisesRegex(RuntimeError, "未找到活动入口"):
+            WarEchoTask.run_activity_battle(task)
+
+        task._enter_activity.assert_not_called()
+        task._activity_stages.assert_not_called()
 
     def test_activity_closes_only_a_matched_dialog_before_combat(self):
         for close in (None, object()):

@@ -22,6 +22,9 @@ class ActivityBattleTask(SearchMixin, BattleMixin):
 
     def run_activity_battle(self):
         """进入活动，逐个选择并完成需要挑战的关卡。"""
+        self.ensure_main(time_out=400)
+        if not self._select_activity(self._activity_entry_matcher()):
+            raise ActivityBattleError("未找到活动入口")
         self._enter_activity()
         for stage in self._activity_stages():
             if not self._select_stage_for_battle(stage):
@@ -31,6 +34,10 @@ class ActivityBattleTask(SearchMixin, BattleMixin):
             self._confirm_stage_result(stage)
         self._on_activity_completed()
         return True
+
+    def _activity_entry_matcher(self):
+        """提供活动中心条目的 OCR 匹配词。"""
+        raise NotImplementedError
 
     def _enter_activity(self):
         """进入可选关的活动页面。"""

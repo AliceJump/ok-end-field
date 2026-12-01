@@ -31,10 +31,10 @@ class WarEchoTask(ActivityBattleTask):  # 独立运行当轮战争回响
     def _on_activity_completed(self):  # 本轮关卡已逐个确认
         self.log_info("本轮战争回响困难关卡已通关", notify=True)  # 三关都已确认
 
-    def _enter_activity(self):  # 从主界面进入本轮关卡总览
-        self.ensure_main(time_out=400)  # 沿用影拓的主界面恢复超时
-        if not self._select_activity(self.lang.war_echo.activity_name):  # 定位可能换位的活动条目
-            raise ActivityBattleError("未找到战争回响活动入口")  # 活动不可用时停止
+    def _activity_entry_matcher(self):  # 提供活动中心列表的本地化匹配词
+        return self.lang.war_echo.activity_name  # 活动条目可能随轮换换位
+
+    def _enter_activity(self):  # 从已选中的活动进入本轮关卡总览
         if not self._click_challenge_button(fL.to_max_produce_num):  # 通过圆形箭头进入当轮关卡总览
             raise ActivityBattleError("未能进入战争回响")  # 避免在活动中心点击关卡坐标
         if not self.wait_until(self._is_overview, time_out=10, settle_time=0.3, raise_if_not_found=False):  # 等待总览绘制完成
