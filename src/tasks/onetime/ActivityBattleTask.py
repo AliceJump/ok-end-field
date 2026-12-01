@@ -6,7 +6,40 @@ from src.tasks.mixin.search_mixin import SearchMixin  # 提供触碰点搜索
 CHALLENGE_BUTTON_REGION = (0.934, 0.881, 0.977, 0.965)  # 详情和编队页共用的右下角图标区域
 
 
-class TouchChallengeTask(SearchMixin, BattleMixin):  # 可触碰光点开战的副本基类
+class ActivityBattleError(Exception):
+    """活动或挑战未达到预期状态。"""
+
+
+class ActivityBattleTask(SearchMixin, BattleMixin):
+    """活动战斗的任务入口、活动中心导航与副本流程。"""
+
+    MAIN_TIMEOUT = 90
+
+    def run(self):
+        try:
+            self.ensure_main(time_out=self.MAIN_TIMEOUT)
+            return self.run_activity_battle()
+        except ActivityBattleError as error:
+            self.mark_task_failure(str(error))
+            return False
+
+    def run_activity_battle(self):
+        """由活动任务处理入口后的关卡选择、进度和奖励。"""
+        raise NotImplementedError
+
+    def _select_activity(self, matcher, time_out=8):
+        """在活动中心左侧列表查找可能换位的活动入口。"""
+        self.press_key("f7")
+        return self.wait_click_ocr(match=matcher, box=self.box.left, time_out=time_out)
+
+    def _click_challenge_and_enter(self):
+        if not self._click_challenge_button(fL.to_max_produce_num):
+            self.log_info("未能找到挑战开始按钮")
+            raise ActivityBattleError("未能找到挑战开始按钮")
+        if not self._click_challenge_button(fL.give_gift):
+            self.log_info("未能进入战斗")
+            raise ActivityBattleError("未能进入战斗")
+
     def _click_challenge_button(self, feature):  # 点击详情或编队页的对应按钮
         return self.wait_click_feature(  # 模板区分白色箭头和黄色对勾
             feature=feature, box=self.box_of_screen(*CHALLENGE_BUTTON_REGION),

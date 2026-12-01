@@ -1,9 +1,9 @@
 from src.data.FeatureList import FeatureList as fL  # 复用通用按钮和战场模板
 from src.icons import Icons  # 复用战斗图标
-from src.tasks.onetime.TouchChallengeTask import CHALLENGE_BUTTON_REGION, TouchChallengeTask  # 共用副本入场和结算
+from src.tasks.onetime.ActivityBattleTask import CHALLENGE_BUTTON_REGION, ActivityBattleError, ActivityBattleTask  # 共用活动入口和挑战
 
 
-class WarEchoTask(TouchChallengeTask):  # 独立运行当轮战争回响
+class WarEchoTask(ActivityBattleTask):  # 独立运行当轮战争回响
     BLUE = {"r": (0, 75), "g": (160, 255), "b": (175, 255)}  # 困难项左侧青蓝色条
     WHITE = {channel: (220, 255) for channel in ("r", "g", "b")}  # 实心星和选中标签的亮色
     DARK = {channel: (0, 60) for channel in ("r", "g", "b")}  # 关卡说明的深色标题栏
@@ -16,31 +16,29 @@ class WarEchoTask(TouchChallengeTask):  # 独立运行当轮战争回响
         self.group_name = "战斗"  # 放入战斗分组
         self.icon = Icons.Battle  # 使用通用战斗图标
 
-    def run(self):  # 从主界面逐关处理本轮挑战
-        self.ensure_main()  # 确保可以进入活动中心
-        self.press_key("f7")  # 打开活动中心
-        if not self.wait_click_ocr(match=self.lang.war_echo.activity_name, box=self.box.left, time_out=8):  # 定位轮换的活动条目
-            return self._fail("未找到战争回响活动入口")  # 活动不可用时停止
+    def run_activity_battle(self):  # 从活动中心逐关处理本轮挑战
+        if not self._select_activity(self.lang.war_echo.activity_name):  # 定位可能换位的活动条目
+            raise ActivityBattleError("未找到战争回响活动入口")  # 活动不可用时停止
         if not self._click_challenge_button(fL.to_max_produce_num):  # 通过圆形箭头进入当轮关卡总览
-            return self._fail("未能进入战争回响")  # 避免在活动中心点击关卡坐标
+            raise ActivityBattleError("未能进入战争回响")  # 避免在活动中心点击关卡坐标
         overview_key = self.box_of_screen(0.372, 0.015, 0.405, 0.063)  # 总览上方关卡切换键 E
         if not self.wait_feature(fL.e, box=overview_key, time_out=10, raise_if_not_found=False):  # 确认切换到总览
-            return self._fail("未识别到战争回响关卡总览")  # 页面未切换时停止
+            raise ActivityBattleError("未识别到战争回响关卡总览")  # 页面未切换时停止
         self.click_relative(0.23, 0.60)  # 按截图估算第一张关卡卡片位置
         for index in range(1, len(self.STAGE_TABS) + 1):  # 按位置遍历，兼容关卡名轮换
             if not self._wait_stage(index):  # 确认已经进入详情页
-                return self._fail("未能进入关卡详情")  # 无法确认关卡时停止
+                raise ActivityBattleError("未能进入关卡详情")  # 无法确认关卡时停止
             if self._hard_cleared():  # 查看第二颗星的内部填充色
                 continue  # 该关已通过困难
             self.click_relative(0.11, 0.33)  # 按截图估算困难按钮位置
             if not self.wait_color(self.BLUE, self.box_of_screen(0.017, 0.315, 0.024, 0.352), time_out=5):  # 验证困难左侧色条
-                return self._fail("未能选中困难难度")  # 避免误开其他难度
+                raise ActivityBattleError("未能选中困难难度")  # 避免误开其他难度
             if not self._challenge():  # 进入并完成困难挑战
-                return self._fail("困难挑战未完成")  # 保留已完成关卡的游戏进度
+                raise ActivityBattleError("困难挑战未完成")  # 保留已完成关卡的游戏进度
             if not self._wait_stage(index, time_out=90) or not self.wait_until(  # 等待结算退回同一个详情页
                 self._hard_cleared, time_out=8, settle_time=0.3, raise_if_not_found=False  # 验证通关星已保存
             ):  # 只有实际写回进度才继续
-                return self._fail("未确认困难通关")  # 下次执行重新读取星数
+                raise ActivityBattleError("未确认困难通关")  # 下次执行重新读取星数
         self.log_info("本轮战争回响困难关卡已通关", notify=True)  # 三关都已确认
         return True  # 正常完成独立任务
 
@@ -67,17 +65,10 @@ class WarEchoTask(TouchChallengeTask):  # 独立运行当轮战争回响
             self.click_relative(0.86, 0.30, after_sleep=0.2)  # 确认弹窗后关闭
 
     def _challenge(self):  # 从详情页启动战斗并处理成功结算
-        if not self._click_challenge_button(fL.to_max_produce_num):  # 详情页白色按钮
-            return False  # 未进入编队
-        if not self._click_challenge_button(fL.give_gift):  # 编队页黄色对勾，区别于详情页的圆形箭头
-            return False  # 未启动挑战
+        self._click_challenge_and_enter()  # 共用详情按钮与编队确认
         finish_box = self.box_of_screen(0.844, 0.873, 0.875, 0.923)  # 「完成」按钮左侧的白色对勾
         return self.battle_and_exit(  # 复用入场、触碰、自动战斗和退出结算
             transition_recovery=self._dismiss_stage_info, entry_timeout=90,  # 加载期间也能关闭说明
             on_enter=self._dismiss_stage_info,  # 战场 HUD 出现后再检查一次遮挡
             exit_feature=fL.select_confirm, exit_box=finish_box, exit_timeout=25,  # 保留战争回响的结算条件
         )  # 退出后由调用方确认通关星
-
-    def _fail(self, message):  # 在任务结果中记录失败原因
-        self.mark_task_failure(message)  # 留下失败步骤供复测
-        return False  # 结束本次任务

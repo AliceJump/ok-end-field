@@ -12,7 +12,11 @@ from src.image.yingtuo_poster_template import (
     nearby_poster_templates,
     poster_view_changed,
 )
-from src.tasks.onetime.TouchChallengeTask import CHALLENGE_BUTTON_REGION, TouchChallengeTask
+from src.tasks.onetime.ActivityBattleTask import (
+    CHALLENGE_BUTTON_REGION,
+    ActivityBattleError,
+    ActivityBattleTask,
+)
 
 
 def _settled(read):
@@ -32,16 +36,18 @@ def _settled(read):
     return condition
 
 
-class YingTuoError(Exception):
+class YingTuoError(ActivityBattleError):
     """画面没有按预期切换。run() 捕获它、记失败并返回 False，一键日常的后续任务照常执行。"""
 
 
-class YingTuoTask(TouchChallengeTask):
+class YingTuoTask(ActivityBattleTask):
     """影拓丰碑。
 
     需要 ``SearchMixin`` 提供 ``strafe_search``：当期第一关入场即开战，其余海报的关卡
     仍要按 W 走位找到触碰点再按 F 才会开战（见 ``battle_and_exit``）。
     """
+
+    MAIN_TIMEOUT = 400
 
     CFG_CLAIM_REWARD: ClassVar[str] = "⭐领取影拓丰碑奖励"
     # 领奖开启且活动任务已全部完成时跳过整个任务；独立任务仍挑战其余海报，一键日常版跳过。
@@ -88,20 +94,11 @@ class YingTuoTask(TouchChallengeTask):
             "在「活动中心」领取影拓丰碑的活动奖励。\n关闭后只跳过领奖，关卡和苦难任务照常完成。"
         )
 
-    def run(self):
-        try:
-            return self.run_yingtuo()
-        except YingTuoError as e:
-            # 直接抛出会中断整个一键日常。
-            self.mark_task_failure(str(e))
-            return False
-
-    def run_yingtuo(self):
+    def run_activity_battle(self):
         # 仅在新任务开始时清空，活动与其余海报、退出重进期间保持本轮记录。
         self._entered_poster_templates.clear()
         self._last_normal_attempt_recorded = False
         self._abandoned_normal_challenges = 0
-        self.ensure_main(time_out=400)
         claim_enabled = self.config.get(self.CFG_CLAIM_REWARD, True)
         # 苦难任务属于影拓丰碑本身，领奖开关关闭时也要读出它是否完成。
         state, hardship_pending = self.check_activity_tasks(claim=claim_enabled)
@@ -235,15 +232,6 @@ class YingTuoTask(TouchChallengeTask):
         self.ensure_main(time_out=180)
         if not self.enter_yingtuo():
             raise YingTuoError("退出已进入的关卡后无法恢复影拓丰碑海报页")
-
-    def _click_challenge_and_enter(self):
-        """在关卡详情页点「挑战影拓丰碑」，再在编队页点入场；任一按钮找不到时抛出 YingTuoError。"""
-        if not self._click_challenge_button(fL.to_max_produce_num):
-            self.log_info("未能找到挑战开始按钮")
-            raise YingTuoError("未能找到挑战开始按钮")
-        if not self._click_challenge_button(fL.give_gift):
-            self.log_info("未能进入战斗")
-            raise YingTuoError("未能进入战斗")
 
     def challenge_hardship(self):
         """完成「挑战指定海报任意苦难模式关卡 1 次」：进入最左侧海报的苦难关卡后立即撤离。
@@ -380,8 +368,7 @@ class YingTuoTask(TouchChallengeTask):
 
     def _visit_activity_center(self, claim):
         """打开活动中心，``claim`` 为真时领取影拓丰碑奖励；返回顶格底色，打不开活动页时返回 None。"""
-        self.press_key("f7")
-        if not self.wait_click_ocr(match=self.lang.daily_routine_mixin.k_ed7e11a1, box=self.box.left, time_out=5):
+        if not self._select_activity(self.lang.daily_routine_mixin.k_ed7e11a1, time_out=5):
             self.log_info("未找到含『丰碑』的活动入口，跳过")
             return None
         self.log_info("进入影拓丰碑活动页")

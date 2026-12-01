@@ -78,7 +78,8 @@ def _mock_task(claim_enabled=True, task_cls=YingTuoTask):
     task.SKIP_WHEN_ACTIVITY_DONE = task_cls.SKIP_WHEN_ACTIVITY_DONE
     task.config = {YingTuoTask.CFG_CLAIM_REWARD: claim_enabled}
     # 主流程与活动阶段用真实实现，才能检查它与其余海报阶段的先后顺序
-    task.run_yingtuo = functools.partial(YingTuoTask.run_yingtuo, task)
+    task.MAIN_TIMEOUT = task_cls.MAIN_TIMEOUT
+    task.run_activity_battle = functools.partial(YingTuoTask.run_activity_battle, task)
     task.run_activity_stages = functools.partial(YingTuoTask.run_activity_stages, task)
     return task
 
@@ -256,6 +257,7 @@ class TestYingTuoReward(unittest.TestCase):
         task._wait_card_settled = mock.Mock(return_value=CARD_UNFINISHED)
         task.wait_click_ocr = mock.Mock(return_value=True)
 
+        task._select_activity = functools.partial(YingTuoTask._select_activity, task)
         state = YingTuoTask._visit_activity_center(task, True)
 
         self.assertEqual(task.click_relative.call_count, 1)
@@ -267,6 +269,7 @@ class TestYingTuoReward(unittest.TestCase):
         task._wait_card_state = mock.Mock(return_value=CARD_CLAIMABLE)
         task.wait_click_ocr = mock.Mock(return_value=True)
 
+        task._select_activity = functools.partial(YingTuoTask._select_activity, task)
         state = YingTuoTask._visit_activity_center(task, False)
 
         task.click_relative.assert_not_called()
@@ -279,6 +282,7 @@ class TestYingTuoReward(unittest.TestCase):
         task._wait_card_state = mock.Mock(return_value=CARD_CLAIMED)
         task.wait_click_ocr = mock.Mock(return_value=True)
 
+        task._select_activity = functools.partial(YingTuoTask._select_activity, task)
         state = YingTuoTask._visit_activity_center(task, True)
 
         task.click_relative.assert_not_called()
@@ -300,6 +304,7 @@ class TestYingTuoReward(unittest.TestCase):
         task = mock.Mock()
         task.wait_click_ocr = mock.Mock(return_value=False)
 
+        task._select_activity = functools.partial(YingTuoTask._select_activity, task)
         self.assertIsNone(YingTuoTask._visit_activity_center(task, True))
 
     def test_claimed_top_card_skips_to_other_posters(self):
