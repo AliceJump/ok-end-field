@@ -13,6 +13,8 @@ class ActivityBattleError(RuntimeError):
 class ActivityBattleTask(SearchMixin, BattleMixin):
     """活动战斗的任务入口、活动中心导航与副本流程。"""
 
+    BATTLE_DIALOG_CLOSE_REGION = None
+
     def run(self):
         try:
             return self.run_activity_battle()
@@ -28,6 +30,22 @@ class ActivityBattleTask(SearchMixin, BattleMixin):
         """在活动中心左侧列表查找可能换位的活动入口。"""
         self.press_key("f7")
         return self.wait_click_ocr(match=matcher, box=self.box.left, time_out=5)
+
+    def _mechanics_close_button(self):
+        """在活动指定区域反色匹配白色关闭叉。"""
+        if self.BATTLE_DIALOG_CLOSE_REGION is None:
+            return None
+        return self.find_one(
+            fL.close,
+            box=self.box_of_screen(*self.BATTLE_DIALOG_CLOSE_REGION),
+            use_gray_scale=True,
+            frame_processor=lambda crop: 255 - crop,
+        )
+
+    def _dismiss_battle_dialog(self):
+        close = self._mechanics_close_button()
+        if close:
+            self.click(close, after_sleep=0.2)
 
     def _click_challenge_and_enter(self):
         if not self._click_challenge_button(fL.to_max_produce_num):
@@ -63,6 +81,7 @@ class ActivityBattleTask(SearchMixin, BattleMixin):
         return True
 
     def _fight_in_battle_space(self):
+        self._dismiss_battle_dialog()
         if not self.start_touch_challenge():
             raise ActivityBattleError("未能找到触碰点或启动挑战")
         if not self.auto_battle():

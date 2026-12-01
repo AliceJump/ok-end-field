@@ -38,6 +38,8 @@ def arena_over_ten(frame):  # 使用超过十点时出现的红色提示条
 
 
 class BaiQuArenaTask(Common, ActivityBattleTask):  # 百趣演武独立活动任务
+    BATTLE_DIALOG_CLOSE_REGION = (0.84, 0.30, 0.88, 0.35)  # 机制弹窗右上角
+
     def __init__(self, *args, **kwargs):  # 保持任务构造无交互
         super().__init__(*args, **kwargs)  # 初始化项目任务基类
         self.name = "百趣演武"  # GUI 任务名称
@@ -76,14 +78,6 @@ class BaiQuArenaTask(Common, ActivityBattleTask):  # 百趣演武独立活动任
         return self.find_one(
             fL.give_gift, box=self.box_of_screen(0.944, 0.900, 0.969, 0.941), use_gray_scale=True
         )  # 复用现有勾选模板
-
-    def _mechanics_close_button(self):  # 机制弹窗右上角的白色关闭图标
-        return self.find_one(
-            fL.close,
-            box=self.box_of_screen(0.84, 0.30, 0.88, 0.35),
-            use_gray_scale=True,
-            frame_processor=lambda crop: 255 - crop,
-        )  # 搜索区域反色后复用现有黑色关闭模板
 
     def _draw_page(self):  # 抽牌页有固定青色抽牌按钮
         height, width = self.frame.shape[:2]  # 使用当前缓存帧

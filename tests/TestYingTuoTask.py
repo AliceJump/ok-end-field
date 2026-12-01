@@ -110,6 +110,29 @@ class TestYingTuoTask(unittest.TestCase):
                 self.assertEqual(task.auto_battle.call_count, int(entered))
                 self.assertEqual(task.wait_click_feature.call_count, int(entered))
 
+    def test_activity_closes_only_a_matched_dialog_before_combat(self):
+        for close in (None, object()):
+            with self.subTest(close=close):
+                task = Mock()
+                task.BATTLE_DIALOG_CLOSE_REGION = WarEchoTask.BATTLE_DIALOG_CLOSE_REGION
+                task.find_one.return_value = close
+                task._mechanics_close_button.side_effect = lambda: WarEchoTask._mechanics_close_button(task)
+                task._dismiss_battle_dialog.side_effect = lambda: WarEchoTask._dismiss_battle_dialog(task)
+
+                WarEchoTask._fight_in_battle_space(task)
+
+                task.start_touch_challenge.assert_called_once_with()
+                task.auto_battle.assert_called_once_with()
+                self.assertEqual(task.find_one.call_args.args, (fL.close,))
+                if close is None:
+                    task.click.assert_not_called()
+                else:
+                    task.click.assert_called_once_with(close, after_sleep=0.2)
+                    self.assertLess(
+                        task.mock_calls.index(unittest.mock.call.click(close, after_sleep=0.2)),
+                        task.mock_calls.index(unittest.mock.call.start_touch_challenge()),
+                    )
+
     def test_war_echo_reuses_yingtuo_settlement_timeout(self):
         task = Mock()
 

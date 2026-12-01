@@ -4,9 +4,9 @@ from src.tasks.onetime.ActivityBattleTask import CHALLENGE_BUTTON_REGION, Activi
 
 
 class WarEchoTask(ActivityBattleTask):  # 独立运行当轮战争回响
+    BATTLE_DIALOG_CLOSE_REGION = (0.841, 0.274, 0.880, 0.328)  # 关卡说明弹窗右上角
     BLUE = {"r": (0, 75), "g": (160, 255), "b": (175, 255)}  # 困难项左侧青蓝色条
     WHITE = {channel: (220, 255) for channel in ("r", "g", "b")}  # 实心星和选中标签的亮色
-    DARK = {channel: (0, 60) for channel in ("r", "g", "b")}  # 关卡说明的深色标题栏
     STAGE_TABS = (0.10, 0.21, 0.32)  # 由截图估算三个关卡标签的中心
 
     def __init__(self, *args, **kwargs):  # 初始化任务信息
@@ -58,20 +58,9 @@ class WarEchoTask(ActivityBattleTask):  # 独立运行当轮战争回响
         center = self.box_of_screen(0.154, 0.161, 0.159, 0.170)  # 1920×1080 下约为第二颗星中心 10×10 像素
         return self.find_color(self.WHITE, center)  # 空心星轮廓留在采样区外
 
-    def _dismiss_stage_info(self):  # 关卡说明可能覆盖战场 HUD
-        header = self.box_of_screen(0.72, 0.275, 0.81, 0.310)  # 深色标题栏的空白区
-        panel = self.box_of_screen(0.16, 0.57, 0.27, 0.65)  # 浅色说明面板的空白区
-        close = self.box_of_screen(0.858, 0.298, 0.863, 0.305)  # 右上白色关闭符号中心
-        if self.find_color(self.DARK, header) and self.find_color(self.WHITE, panel, threshold=0.6) and self.find_color(self.WHITE, close, threshold=0.35):  # 联合校验弹窗布局
-            self.click_relative(0.86, 0.30, after_sleep=0.2)  # 确认弹窗后关闭
-
     def _challenge(self):  # 从详情页启动战斗并处理成功结算
         self._click_challenge_and_enter()  # 共用详情按钮与编队确认
-        return self.battle_and_exit(transition_recovery=self._dismiss_stage_info)  # 加载期间也能关闭说明
-
-    def _fight_in_battle_space(self):  # 战场 HUD 已出现时仍可能有说明弹窗
-        self._dismiss_stage_info()  # 确认弹窗关闭后再尝试触碰开战
-        super()._fight_in_battle_space()  # 共用光点和自动战斗
+        return self.battle_and_exit(transition_recovery=self._dismiss_battle_dialog)  # 加载期间也能关闭说明
 
     def _exit_activity_battle(self):  # 战争回响的结算采用白色对勾
         return self.wait_click_feature(
