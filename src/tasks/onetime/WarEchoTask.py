@@ -53,12 +53,14 @@ class WarEchoTask(ActivityBattleTask):  # 独立运行当轮战争回响
 
     def _select_stage(self, index, time_out=10):  # 从总览或详情页选择并确认目标关卡
         entry_box = self.box_of_screen(*self.CHALLENGE_BUTTON_REGION)  # 详情页的挑战按钮区域
-        page = self.wait_until(self._stage_page, time_out=time_out, raise_if_not_found=False)
+        page = self.wait_until(self._stage_page, time_out=time_out, settle_time=0.3, raise_if_not_found=False)
         if not page:  # 两种目标页面都未出现
             return False  # 页面未就绪
         if page == "overview":  # 从总览重开指定关卡
             self.click_relative(self.STAGE_CARDS[index - 1], 0.60)
-            if not self.wait_feature(fL.to_max_produce_num, box=entry_box, time_out=10, raise_if_not_found=False):
+            if not self.wait_feature(
+                fL.to_max_produce_num, box=entry_box, time_out=10, settle_time=0.3, raise_if_not_found=False,
+            ):
                 return False  # 关卡详情未加载
         tab_x = self.STAGE_TABS[index - 1]  # 取对应标签中心
         self.click_relative(tab_x, 0.04)  # 选中当轮对应关卡
@@ -93,7 +95,9 @@ class WarEchoTask(ActivityBattleTask):  # 独立运行当轮战争回响
         ):  # 等待白色对勾
             return False  # 未确认结算按钮
         return self._click_until_transition(  # 共用演武的点击、重试和页面验证
-            lambda: self.find_one(fL.select_confirm, box=box),  # 只在按钮可见时重试
-            lambda wait: self.wait_until(self._stage_page, time_out=wait, raise_if_not_found=False),
+            lambda: self.wait_feature(  # 每次点击前确认结算按钮仍稳定可见
+                fL.select_confirm, box=box, time_out=0.5, settle_time=0.2, raise_if_not_found=False,
+            ),
+            lambda wait: self.wait_until(self._stage_page, time_out=wait, settle_time=0.3, raise_if_not_found=False),
             point=(0.906, 0.898), timeout=60,  # 点按钮主体并确认返回
         )

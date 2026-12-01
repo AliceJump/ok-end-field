@@ -162,12 +162,14 @@ class TestYingTuoTask(unittest.TestCase):
 
         self.assertTrue(WarEchoTask._exit_activity_battle(task))
 
-        task.wait_feature.assert_called_once_with(
-            fL.select_confirm, box=task.box_of_screen.return_value,
-            time_out=10, settle_time=0.5, raise_if_not_found=False,
-        )
+        call = unittest.mock.call
+        self.assertEqual(task.wait_feature.call_args_list, [
+            call(fL.select_confirm, box=task.box_of_screen.return_value, time_out=10,
+                 settle_time=0.5, raise_if_not_found=False),
+            *[call(fL.select_confirm, box=task.box_of_screen.return_value, time_out=0.5,
+                   settle_time=0.2, raise_if_not_found=False)] * 2,
+        ])
         self.assertEqual(task.click_relative.call_args_list, [unittest.mock.call(0.906, 0.898)] * 2)
-        self.assertEqual(task.find_one.call_args_list, [unittest.mock.call(fL.select_confirm, box=task.box_of_screen.return_value)] * 2)
 
     def test_war_echo_reopens_requested_stage_after_overview_return(self):
         task = Mock(
