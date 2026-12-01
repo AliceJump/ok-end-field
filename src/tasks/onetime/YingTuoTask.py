@@ -12,8 +12,7 @@ from src.image.yingtuo_poster_template import (
     nearby_poster_templates,
     poster_view_changed,
 )
-from src.tasks.mixin.battle_mixin import BattleMixin
-from src.tasks.mixin.search_mixin import SearchMixin
+from src.tasks.onetime.TouchChallengeTask import CHALLENGE_BUTTON_REGION, TouchChallengeTask
 
 
 def _settled(read):
@@ -37,7 +36,7 @@ class YingTuoError(Exception):
     """画面没有按预期切换。run() 捕获它、记失败并返回 False，一键日常的后续任务照常执行。"""
 
 
-class YingTuoTask(SearchMixin, BattleMixin):
+class YingTuoTask(TouchChallengeTask):
     """影拓丰碑。
 
     需要 ``SearchMixin`` 提供 ``strafe_search``：当期第一关入场即开战，其余海报的关卡
@@ -208,7 +207,7 @@ class YingTuoTask(SearchMixin, BattleMixin):
                     break
                 if not self.wait_feature(
                     feature=fL.to_max_produce_num,
-                    box=self.box_of_screen(0.934, 0.881, 0.977, 0.965),
+                    box=self.box_of_screen(*CHALLENGE_BUTTON_REGION),
                     time_out=60,
                     settle_time=0.5,
                     raise_if_not_found=False,
@@ -239,34 +238,12 @@ class YingTuoTask(SearchMixin, BattleMixin):
 
     def _click_challenge_and_enter(self):
         """在关卡详情页点「挑战影拓丰碑」，再在编队页点入场；任一按钮找不到时抛出 YingTuoError。"""
-        if not self.wait_click_feature(
-            feature=fL.to_max_produce_num,
-            box=self.box_of_screen(0.934, 0.881, 0.977, 0.965),
-            time_out=10,
-            settle_time=0.5,
-            raise_if_not_found=False,
-        ):
+        if not self._click_challenge_button(fL.to_max_produce_num):
             self.log_info("未能找到挑战开始按钮")
             raise YingTuoError("未能找到挑战开始按钮")
-        if not self.wait_click_feature(
-            feature=fL.give_gift,
-            box=self.box_of_screen(0.934, 0.881, 0.977, 0.965),
-            time_out=10,
-            settle_time=0.5,
-            raise_if_not_found=False,
-        ):
+        if not self._click_challenge_button(fL.give_gift):
             self.log_info("未能进入战斗")
             raise YingTuoError("未能进入战斗")
-
-    def _retry_entry(self):
-        """等待入场期间，编队页的入场按钮仍在时再点一次。"""
-        button = self.find_one(
-            feature=fL.give_gift,
-            box=self.box_of_screen(0.934, 0.881, 0.977, 0.965),
-        )
-        if button:
-            self.log_info("挑战入场按钮仍在，重试入场")
-            self.click(button, after_sleep=0.5)
 
     def challenge_hardship(self):
         """完成「挑战指定海报任意苦难模式关卡 1 次」：进入最左侧海报的苦难关卡后立即撤离。
@@ -542,7 +519,7 @@ class YingTuoTask(SearchMixin, BattleMixin):
 
     def _on_detail_page(self):
         """关卡详情页右下角的「挑战影拓丰碑」按钮可见时，说明仍停在详情页。"""
-        return self.find_one(feature=fL.to_max_produce_num, box=self.box_of_screen(0.934, 0.881, 0.977, 0.965))
+        return self.find_one(feature=fL.to_max_produce_num, box=self.box_of_screen(*CHALLENGE_BUTTON_REGION))
 
     def enter_yingtuo(self):
         self.log_info("开始影拓丰碑任务", notify=True)
@@ -755,22 +732,3 @@ class YingTuoTask(SearchMixin, BattleMixin):
                 debug_boxes.append(box)
             self.draw_boxes("yingtuo_gray_bars", debug_boxes, color="green", debug=True)
         return bars
-
-    def battle_and_exit(self, transition_recovery=None):
-        if not self.wait_battle_space(transition_recovery=transition_recovery):
-            return False
-
-        if not self.start_touch_challenge():  # 共用光点搜索与开战确认，入场时不重复登记模板
-            return False
-        if not self.auto_battle():
-            return False
-        if not self.wait_click_feature(
-            feature=fL.left_battle,
-            vertical_variance=0.1,
-            time_out=10,
-            settle_time=0.5,
-            raise_if_not_found=False,
-        ):
-            self.log_info("未能退出按钮")
-            return False
-        return True

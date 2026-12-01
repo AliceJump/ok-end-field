@@ -103,9 +103,27 @@ class TestYingTuoTask(unittest.TestCase):
 
                 self.assertEqual(YingTuoTask.battle_and_exit(task, transition_recovery=recovery), entered)
 
-                task.wait_battle_space.assert_called_once_with(transition_recovery=recovery)
+                task.wait_battle_space.assert_called_once_with(transition_recovery=recovery, time_out=300)
                 self.assertEqual(task.auto_battle.call_count, int(entered))
                 self.assertEqual(task.wait_click_feature.call_count, int(entered))
+
+    def test_shared_battle_flow_uses_activity_settlement_and_entry_hook(self):
+        task = Mock()
+        activity_exit = object()
+        entry_hook = task.dismiss_stage_info
+
+        self.assertTrue(YingTuoTask.battle_and_exit(
+            task, transition_recovery=entry_hook, entry_timeout=90, on_enter=entry_hook,
+            exit_feature=fL.select_confirm, exit_box=activity_exit, exit_timeout=25,
+        ))
+
+        self.assertEqual([call[0] for call in task.mock_calls], [
+            "wait_battle_space", "dismiss_stage_info", "start_touch_challenge", "auto_battle", "wait_click_feature",
+        ])
+        task.wait_click_feature.assert_called_once_with(
+            feature=fL.select_confirm, box=activity_exit, vertical_variance=0,
+            time_out=25, settle_time=0.5, raise_if_not_found=False,
+        )
 
     def test_challenge_moves_to_touch_prompt_before_combat(self):
         task = Mock()
