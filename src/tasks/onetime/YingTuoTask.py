@@ -47,8 +47,6 @@ class YingTuoTask(ActivityBattleTask):
     仍要按 W 走位找到触碰点再按 F 才会开战（见 ``battle_and_exit``）。
     """
 
-    MAIN_TIMEOUT = 400
-
     CFG_CLAIM_REWARD: ClassVar[str] = "⭐领取影拓丰碑奖励"
     # 领奖开启且活动任务已全部完成时跳过整个任务；独立任务仍挑战其余海报，一键日常版跳过。
     SKIP_WHEN_ACTIVITY_DONE: ClassVar[bool] = False
@@ -95,10 +93,14 @@ class YingTuoTask(ActivityBattleTask):
         )
 
     def run_activity_battle(self):
+        return self.run_yingtuo()
+
+    def run_yingtuo(self):
         # 仅在新任务开始时清空，活动与其余海报、退出重进期间保持本轮记录。
         self._entered_poster_templates.clear()
         self._last_normal_attempt_recorded = False
         self._abandoned_normal_challenges = 0
+        self._ensure_activity_main()
         claim_enabled = self.config.get(self.CFG_CLAIM_REWARD, True)
         # 苦难任务属于影拓丰碑本身，领奖开关关闭时也要读出它是否完成。
         state, hardship_pending = self.check_activity_tasks(claim=claim_enabled)
@@ -368,7 +370,7 @@ class YingTuoTask(ActivityBattleTask):
 
     def _visit_activity_center(self, claim):
         """打开活动中心，``claim`` 为真时领取影拓丰碑奖励；返回顶格底色，打不开活动页时返回 None。"""
-        if not self._select_activity(self.lang.daily_routine_mixin.k_ed7e11a1, time_out=5):
+        if not self._select_activity(self.lang.daily_routine_mixin.k_ed7e11a1):
             self.log_info("未找到含『丰碑』的活动入口，跳过")
             return None
         self.log_info("进入影拓丰碑活动页")

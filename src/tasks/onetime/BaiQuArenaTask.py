@@ -1,8 +1,7 @@
 from src.data.FeatureList import FeatureList as fL  # 复用现有按钮模板
 from src.icons import Icons  # 使用演武图标
-from src.tasks.mixin.battle_mixin import BattleMixin  # 复用自动战斗
 from src.tasks.mixin.common import Common  # 复用主界面恢复
-from src.tasks.mixin.search_mixin import SearchMixin  # 复用影拓的小步搜索
+from src.tasks.onetime.ActivityBattleTask import ActivityBattleTask  # 复用活动中心和副本战斗
 
 
 def arena_cards(frame):  # 通过五张牌的白色牌头识别已翻开的牌数
@@ -38,7 +37,7 @@ def arena_over_ten(frame):  # 使用超过十点时出现的红色提示条
     )  # 红色面积达到阈值即停止抽牌
 
 
-class BaiQuArenaTask(Common, SearchMixin, BattleMixin):  # 百趣演武独立活动任务
+class BaiQuArenaTask(Common, ActivityBattleTask):  # 百趣演武独立活动任务
     def __init__(self, *args, **kwargs):  # 保持任务构造无交互
         super().__init__(*args, **kwargs)  # 初始化项目任务基类
         self.name = "百趣演武"  # GUI 任务名称
@@ -205,9 +204,8 @@ class BaiQuArenaTask(Common, SearchMixin, BattleMixin):  # 百趣演武独立活
         if not self.wait_battle_space(time_out=60):  # 等待进入协议空间
             raise RuntimeError("百趣演武入场超时")  # 防止在加载阶段移动
 
-        if not self.start_touch_challenge():  # 与影拓共用光点搜索、触碰和开战确认
-            raise RuntimeError("未能找到触碰点或启动百趣演武挑战")  # 失败时保留当前场景
-        if not self.auto_battle() or not self._wait_state({"next", "final"}, timeout=20):  # 战斗返回后仍需看到活动结算
+        self._fight_in_battle_space()  # 共用触碰开战和自动战斗
+        if not self._wait_state({"next", "final"}, timeout=20):  # 战斗返回后仍需看到活动结算
             raise RuntimeError("未确认百趣演武战斗结算")  # 不凭战斗超时宣告成功
 
     def is_battle_settlement(self):  # 扩展当前任务的结算判断
@@ -238,7 +236,7 @@ class BaiQuArenaTask(Common, SearchMixin, BattleMixin):  # 百趣演武独立活
             if not self.is_main():  # 未知界面不随意按 ESC，以免撤离副本
                 raise RuntimeError("请从大世界或百趣演武活动界面启动")  # 明确可恢复的启动范围
             self.ensure_main()  # 已确认大世界后调用标准恢复
-            self.press_key("f7")  # 打开活动中心
+            self._open_activity_center()  # 共用活动中心快捷键
             state = self._wait_state({"activity"})  # 验证入口已打开
         for _ in range(12):  # 两轮最多十二个页面阶段，异常循环有界
             self.log_info(f"百趣演武阶段: {state}")  # 留下可复核的状态轨迹

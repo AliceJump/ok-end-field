@@ -6,18 +6,15 @@ from src.tasks.mixin.search_mixin import SearchMixin  # 提供触碰点搜索
 CHALLENGE_BUTTON_REGION = (0.934, 0.881, 0.977, 0.965)  # 详情和编队页共用的右下角图标区域
 
 
-class ActivityBattleError(Exception):
+class ActivityBattleError(RuntimeError):
     """活动或挑战未达到预期状态。"""
 
 
 class ActivityBattleTask(SearchMixin, BattleMixin):
     """活动战斗的任务入口、活动中心导航与副本流程。"""
 
-    MAIN_TIMEOUT = 90
-
     def run(self):
         try:
-            self.ensure_main(time_out=self.MAIN_TIMEOUT)
             return self.run_activity_battle()
         except ActivityBattleError as error:
             self.mark_task_failure(str(error))
@@ -27,10 +24,16 @@ class ActivityBattleTask(SearchMixin, BattleMixin):
         """由活动任务处理入口后的关卡选择、进度和奖励。"""
         raise NotImplementedError
 
-    def _select_activity(self, matcher, time_out=8):
-        """在活动中心左侧列表查找可能换位的活动入口。"""
+    def _ensure_activity_main(self):
+        self.ensure_main(time_out=400)
+
+    def _open_activity_center(self):
         self.press_key("f7")
-        return self.wait_click_ocr(match=matcher, box=self.box.left, time_out=time_out)
+
+    def _select_activity(self, matcher):
+        """在活动中心左侧列表查找可能换位的活动入口。"""
+        self._open_activity_center()
+        return self.wait_click_ocr(match=matcher, box=self.box.left, time_out=5)
 
     def _click_challenge_and_enter(self):
         if not self._click_challenge_button(fL.to_max_produce_num):
@@ -52,25 +55,30 @@ class ActivityBattleTask(SearchMixin, BattleMixin):
             self.log_info("挑战入场按钮仍在，重试入场")
             self.click(button, after_sleep=0.5)
 
-    def battle_and_exit(
-        self, transition_recovery=None, *, entry_timeout=300, on_enter=None,
-        exit_feature=fL.left_battle, exit_box=None, exit_timeout=10,
-    ):
+    def battle_and_exit(self, transition_recovery=None):
         """等待入场、触碰开战、自动战斗并点击该副本的结算按钮。"""
-        if not self.wait_battle_space(transition_recovery=transition_recovery, time_out=entry_timeout):
+        if not self.wait_battle_space(transition_recovery=transition_recovery):
             return False
-        if on_enter is not None:  # 可清除已进入战场但仍覆盖 HUD 的弹窗
-            on_enter()
-        if not self.start_touch_challenge() or not self.auto_battle():
+        try:
+            self._fight_in_battle_space()
+        except ActivityBattleError:
             return False
-        if not self.wait_click_feature(
-            feature=exit_feature,
-            box=exit_box,
-            vertical_variance=0.1 if exit_box is None else 0,
-            time_out=exit_timeout,
-            settle_time=0.5,
-            raise_if_not_found=False,
-        ):
+        if not self._exit_activity_battle():
             self.log_info("未能退出按钮")
             return False
         return True
+
+    def _fight_in_battle_space(self):
+        if not self.start_touch_challenge():
+            raise ActivityBattleError("未能找到触碰点或启动挑战")
+        if not self.auto_battle():
+            raise ActivityBattleError("未确认战斗结算")
+
+    def _exit_activity_battle(self):
+        return self.wait_click_feature(
+            feature=fL.left_battle,
+            vertical_variance=0.1,
+            time_out=10,
+            settle_time=0.5,
+            raise_if_not_found=False,
+        )

@@ -17,6 +17,7 @@ class WarEchoTask(ActivityBattleTask):  # 独立运行当轮战争回响
         self.icon = Icons.Battle  # 使用通用战斗图标
 
     def run_activity_battle(self):  # 从活动中心逐关处理本轮挑战
+        self._ensure_activity_main()  # 与影拓共用主界面恢复
         if not self._select_activity(self.lang.war_echo.activity_name):  # 定位可能换位的活动条目
             raise ActivityBattleError("未找到战争回响活动入口")  # 活动不可用时停止
         if not self._click_challenge_button(fL.to_max_produce_num):  # 通过圆形箭头进入当轮关卡总览
@@ -35,7 +36,7 @@ class WarEchoTask(ActivityBattleTask):  # 独立运行当轮战争回响
                 raise ActivityBattleError("未能选中困难难度")  # 避免误开其他难度
             if not self._challenge():  # 进入并完成困难挑战
                 raise ActivityBattleError("困难挑战未完成")  # 保留已完成关卡的游戏进度
-            if not self._wait_stage(index, time_out=90) or not self.wait_until(  # 等待结算退回同一个详情页
+            if not self._wait_stage(index, time_out=60) or not self.wait_until(  # 沿用影拓结算返回详情的超时
                 self._hard_cleared, time_out=8, settle_time=0.3, raise_if_not_found=False  # 验证通关星已保存
             ):  # 只有实际写回进度才继续
                 raise ActivityBattleError("未确认困难通关")  # 下次执行重新读取星数
@@ -66,9 +67,15 @@ class WarEchoTask(ActivityBattleTask):  # 独立运行当轮战争回响
 
     def _challenge(self):  # 从详情页启动战斗并处理成功结算
         self._click_challenge_and_enter()  # 共用详情按钮与编队确认
-        finish_box = self.box_of_screen(0.844, 0.873, 0.875, 0.923)  # 「完成」按钮左侧的白色对勾
-        return self.battle_and_exit(  # 复用入场、触碰、自动战斗和退出结算
-            transition_recovery=self._dismiss_stage_info, entry_timeout=90,  # 加载期间也能关闭说明
-            on_enter=self._dismiss_stage_info,  # 战场 HUD 出现后再检查一次遮挡
-            exit_feature=fL.select_confirm, exit_box=finish_box, exit_timeout=25,  # 保留战争回响的结算条件
-        )  # 退出后由调用方确认通关星
+        return self.battle_and_exit(transition_recovery=self._dismiss_stage_info)  # 加载期间也能关闭说明
+
+    def _fight_in_battle_space(self):  # 战场 HUD 已出现时仍可能有说明弹窗
+        self._dismiss_stage_info()  # 确认弹窗关闭后再尝试触碰开战
+        super()._fight_in_battle_space()  # 共用光点和自动战斗
+
+    def _exit_activity_battle(self):  # 战争回响的结算采用白色对勾
+        return self.wait_click_feature(
+            feature=fL.select_confirm,
+            box=self.box_of_screen(0.844, 0.873, 0.875, 0.923),
+            time_out=10, settle_time=0.5, raise_if_not_found=False,
+        )

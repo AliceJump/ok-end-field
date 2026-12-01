@@ -210,6 +210,7 @@ class TestBaiQuArenaTask(unittest.TestCase):
         task = Mock()
         task.start_touch_challenge.side_effect = lambda: BattleMixin.start_touch_challenge(task)
         task._mechanics_close_button.return_value = None
+        task._fight_in_battle_space.side_effect = lambda: BaiQuArenaTask._fight_in_battle_space(task)
         task.strafe_search.return_value = [object()]
         BaiQuArenaTask._fight(task)
         task.strafe_search.assert_called_once()
@@ -233,6 +234,7 @@ class TestBaiQuArenaTask(unittest.TestCase):
         task = Mock()
         task.start_touch_challenge.side_effect = lambda: BattleMixin.start_touch_challenge(task)
         task._mechanics_close_button.return_value = None
+        task._fight_in_battle_space.side_effect = lambda: BaiQuArenaTask._fight_in_battle_space(task)
         task.strafe_search.return_value = None
         with self.assertRaisesRegex(RuntimeError, "触碰点"):
             BaiQuArenaTask._fight(task)
@@ -243,6 +245,7 @@ class TestBaiQuArenaTask(unittest.TestCase):
         task = Mock()
         task.start_touch_challenge.side_effect = lambda: BattleMixin.start_touch_challenge(task)
         task._mechanics_close_button.return_value = None
+        task._fight_in_battle_space.side_effect = lambda: BaiQuArenaTask._fight_in_battle_space(task)
         task.strafe_search.return_value = "combat"
         task._wait_state.return_value = None
         with self.assertRaisesRegex(RuntimeError, "战斗结算"):

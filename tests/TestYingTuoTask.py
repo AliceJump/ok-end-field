@@ -14,6 +14,7 @@ from src.image.yingtuo_poster_template import (
     poster_view_changed,
 )
 from src.tasks.mixin.battle_mixin import BattleMixin
+from src.tasks.onetime.WarEchoTask import WarEchoTask
 from src.tasks.onetime.YingTuoTask import YingTuoError, YingTuoTask, _settled
 
 
@@ -101,28 +102,22 @@ class TestYingTuoTask(unittest.TestCase):
                 task.strafe_search.return_value = "combat"
                 recovery = Mock()
 
+                task._fight_in_battle_space.side_effect = lambda: YingTuoTask._fight_in_battle_space(task)
+                task._exit_activity_battle.side_effect = lambda: YingTuoTask._exit_activity_battle(task)
                 self.assertEqual(YingTuoTask.battle_and_exit(task, transition_recovery=recovery), entered)
 
-                task.wait_battle_space.assert_called_once_with(transition_recovery=recovery, time_out=300)
+                task.wait_battle_space.assert_called_once_with(transition_recovery=recovery)
                 self.assertEqual(task.auto_battle.call_count, int(entered))
                 self.assertEqual(task.wait_click_feature.call_count, int(entered))
 
-    def test_shared_battle_flow_uses_activity_settlement_and_entry_hook(self):
+    def test_war_echo_reuses_yingtuo_settlement_timeout(self):
         task = Mock()
-        activity_exit = object()
-        entry_hook = task.dismiss_stage_info
 
-        self.assertTrue(YingTuoTask.battle_and_exit(
-            task, transition_recovery=entry_hook, entry_timeout=90, on_enter=entry_hook,
-            exit_feature=fL.select_confirm, exit_box=activity_exit, exit_timeout=25,
-        ))
+        self.assertTrue(WarEchoTask._exit_activity_battle(task))
 
-        self.assertEqual([call[0] for call in task.mock_calls], [
-            "wait_battle_space", "dismiss_stage_info", "start_touch_challenge", "auto_battle", "wait_click_feature",
-        ])
         task.wait_click_feature.assert_called_once_with(
-            feature=fL.select_confirm, box=activity_exit, vertical_variance=0,
-            time_out=25, settle_time=0.5, raise_if_not_found=False,
+            feature=fL.select_confirm, box=task.box_of_screen.return_value,
+            time_out=10, settle_time=0.5, raise_if_not_found=False,
         )
 
     def test_challenge_moves_to_touch_prompt_before_combat(self):
@@ -140,6 +135,8 @@ class TestYingTuoTask(unittest.TestCase):
             return check()
 
         task.strafe_search.side_effect = search
+        task._fight_in_battle_space.side_effect = lambda: YingTuoTask._fight_in_battle_space(task)
+        task._exit_activity_battle.side_effect = lambda: YingTuoTask._exit_activity_battle(task)
         self.assertTrue(YingTuoTask.battle_and_exit(task))
         task.wait_ocr.assert_called_with(
             match=task.lang.daily_battle_mixin.k_4cc61900, time_out=1, box=task.box.bottom_right, log=True
@@ -156,6 +153,8 @@ class TestYingTuoTask(unittest.TestCase):
         task.start_touch_challenge.side_effect = lambda: BattleMixin.start_touch_challenge(task)
         task.in_combat.return_value = True
         task.strafe_search.side_effect = lambda check, **kwargs: check()
+        task._fight_in_battle_space.side_effect = lambda: YingTuoTask._fight_in_battle_space(task)
+        task._exit_activity_battle.side_effect = lambda: YingTuoTask._exit_activity_battle(task)
         self.assertTrue(YingTuoTask.battle_and_exit(task))
         task.wait_ocr.assert_called_once()
         task.move_keys.assert_not_called()
@@ -165,6 +164,8 @@ class TestYingTuoTask(unittest.TestCase):
         task = Mock()
         task.start_touch_challenge.side_effect = lambda: BattleMixin.start_touch_challenge(task)
         task.strafe_search.return_value = None
+        task._fight_in_battle_space.side_effect = lambda: YingTuoTask._fight_in_battle_space(task)
+        task._exit_activity_battle.side_effect = lambda: YingTuoTask._exit_activity_battle(task)
         self.assertFalse(YingTuoTask.battle_and_exit(task))
         task.press_key.assert_not_called()
         task.auto_battle.assert_not_called()
@@ -175,6 +176,8 @@ class TestYingTuoTask(unittest.TestCase):
         task.start_touch_challenge.side_effect = lambda: BattleMixin.start_touch_challenge(task)
         task.strafe_search.return_value = "combat"
         task.auto_battle.return_value = False
+        task._fight_in_battle_space.side_effect = lambda: YingTuoTask._fight_in_battle_space(task)
+        task._exit_activity_battle.side_effect = lambda: YingTuoTask._exit_activity_battle(task)
         self.assertFalse(YingTuoTask.battle_and_exit(task))
         task.wait_click_feature.assert_not_called()
 
@@ -784,6 +787,8 @@ class TestYingTuoTask(unittest.TestCase):
         task.wait_battle_space.return_value = True
         task.strafe_search.return_value = "combat"
         task.auto_battle.return_value = False
+        task._fight_in_battle_space.side_effect = lambda: YingTuoTask._fight_in_battle_space(task)
+        task._exit_activity_battle.side_effect = lambda: YingTuoTask._exit_activity_battle(task)
         self.assertFalse(YingTuoTask.battle_and_exit(task))
         self.assertEqual(len(task._entered_poster_templates), 1)
         self.assertTrue(np.array_equal(task._entered_poster_templates[0], template))
