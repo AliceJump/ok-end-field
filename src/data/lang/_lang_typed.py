@@ -502,27 +502,6 @@ class WarEchoModule(_LangModuleBaseT):
     activity_name: re.Pattern[str]
     """战争回响"""
 
-    season_history: re.Pattern[str]
-    """战绩回顾"""
-
-    current_stars: re.Pattern[str]
-    """当前星数"""
-
-    start_challenge: re.Pattern[str]
-    """开始挑战"""
-
-    quick_formation: re.Pattern[str]
-    """快捷编队"""
-
-    stage_info: re.Pattern[str]
-    """关卡说明"""
-
-    challenge_success: re.Pattern[str]
-    """挑战成功"""
-
-    finish: re.Pattern[str]
-    """^完成$"""
-
 
 class WarehouseTransferTaskModule(_LangModuleBaseT):
     """WarehouseTransferTask — OCR 语言节点（值取自 zh_CN）"""
