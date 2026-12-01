@@ -111,6 +111,26 @@ class TestYingTuoTask(unittest.TestCase):
                 self.assertEqual(task.auto_battle.call_count, int(entered))
                 self.assertEqual(task.wait_click_feature.call_count, int(entered))
 
+    def test_activity_base_runs_battle_steps_in_order_and_skips_cleared_stages(self):
+        task = Mock()
+        task._activity_stages.return_value = (1, 2)
+        task._select_stage_for_battle.side_effect = [False, True]
+
+        self.assertTrue(WarEchoTask.run_activity_battle(task))
+
+        call = unittest.mock.call
+        self.assertEqual(task.mock_calls, [
+            call._enter_activity(),
+            call._activity_stages(),
+            call._select_stage_for_battle(1),
+            call._select_stage_for_battle(2),
+            call._open_team_selection(),
+            call._confirm_team(),
+            call._wait_and_fight(transition_recovery=task._dismiss_battle_dialog),
+            call._handle_battle_result(2),
+            call._on_activity_completed(),
+        ])
+
     def test_activity_closes_only_a_matched_dialog_before_combat(self):
         for close in (None, object()):
             with self.subTest(close=close):

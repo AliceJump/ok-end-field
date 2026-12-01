@@ -17,21 +17,19 @@ class WarEchoTask(ActivityBattleTask):  # 独立运行当轮战争回响
         self.group_name = "战斗"  # 放入战斗分组
         self.icon = Icons.Battle  # 使用通用战斗图标
 
-    def run_activity_battle(self):  # 从活动中心逐关处理本轮挑战
-        self._enter_activity()  # 进入本轮关卡总览
-        for index in range(1, len(self.STAGE_TABS) + 1):  # 按位置遍历轮换关卡
-            if not self._select_stage(index):  # 进入并确认指定关卡
-                raise ActivityBattleError("未能进入关卡详情")  # 无法确认关卡时停止
-            if self._is_hard_cleared():  # 跳过已通过困难的关卡
-                continue  # 检查下一关
-            self._select_hard_difficulty()  # 只打困难
-            self._open_team_selection()  # 打开编队页
-            self._confirm_team()  # 确认当前编队
-            if not self._wait_and_fight(transition_recovery=self._dismiss_battle_dialog):  # 等入场并完成战斗
-                raise ActivityBattleError("困难挑战未完成")  # 保留已完成关卡的游戏进度
-            self._handle_battle_result(index)  # 退出结算并复查该关星数
+    def _activity_stages(self):  # 按位置遍历轮换关卡
+        return range(1, len(self.STAGE_TABS) + 1)  # 兼容关卡名轮换
+
+    def _select_stage_for_battle(self, index):  # 选择该关的困难难度
+        if not self._select_stage(index):  # 进入并确认指定关卡
+            raise ActivityBattleError("未能进入关卡详情")  # 无法确认关卡时停止
+        if self._is_hard_cleared():  # 查看第二颗星的内部填充色
+            return False  # 跳过已通过困难的关卡
+        self._select_hard_difficulty()  # 只打困难
+        return True  # 可以进入编队页
+
+    def _on_activity_completed(self):  # 本轮关卡已逐个确认
         self.log_info("本轮战争回响困难关卡已通关", notify=True)  # 三关都已确认
-        return True  # 正常完成独立任务
 
     def _enter_activity(self):  # 从主界面进入本轮关卡总览
         self.ensure_main(time_out=400)  # 沿用影拓的主界面恢复超时
