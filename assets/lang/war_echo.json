@@ -1,0 +1,162 @@
+{
+  "activity_name": {
+    "zh_CN": {
+      "pattern": "战争回响"
+    },
+    "zh_TW": {
+      "pattern": "戰爭回響"
+    },
+    "en_US": {
+      "pattern": "War Echoes"
+    },
+    "ja_JP": {
+      "pattern": "戦争の残響"
+    },
+    "ko_KR": {
+      "pattern": "전쟁의 메아리"
+    },
+    "es_ES": {
+      "pattern": "Ecos de guerra"
+    }
+  },
+  "season_history": {
+    "zh_CN": {
+      "pattern": "战绩回顾"
+    },
+    "zh_TW": {
+      "pattern": "戰績回顧"
+    },
+    "en_US": {
+      "pattern": "Battle Records"
+    },
+    "ja_JP": {
+      "pattern": "戦績回顧"
+    },
+    "ko_KR": {
+      "pattern": "전적 기록"
+    },
+    "es_ES": {
+      "pattern": "Historial de combate"
+    }
+  },
+  "current_stars": {
+    "zh_CN": {
+      "pattern": "当前星数"
+    },
+    "zh_TW": {
+      "pattern": "目前星數|當前星數"
+    },
+    "en_US": {
+      "pattern": "Current Stars"
+    },
+    "ja_JP": {
+      "pattern": "現在の星数"
+    },
+    "ko_KR": {
+      "pattern": "현재 별 개수"
+    },
+    "es_ES": {
+      "pattern": "Estrellas actuales"
+    }
+  },
+  "start_challenge": {
+    "zh_CN": {
+      "pattern": "开始挑战"
+    },
+    "zh_TW": {
+      "pattern": "開始挑戰"
+    },
+    "en_US": {
+      "pattern": "Start Challenge"
+    },
+    "ja_JP": {
+      "pattern": "挑戦開始"
+    },
+    "ko_KR": {
+      "pattern": "도전 시작"
+    },
+    "es_ES": {
+      "pattern": "Iniciar desafío"
+    }
+  },
+  "quick_formation": {
+    "zh_CN": {
+      "pattern": "快捷编队"
+    },
+    "zh_TW": {
+      "pattern": "快捷編隊"
+    },
+    "en_US": {
+      "pattern": "Quick Formation"
+    },
+    "ja_JP": {
+      "pattern": "クイック編成"
+    },
+    "ko_KR": {
+      "pattern": "빠른 편성"
+    },
+    "es_ES": {
+      "pattern": "Formación rápida"
+    }
+  },
+  "stage_info": {
+    "zh_CN": {
+      "pattern": "关卡说明"
+    },
+    "zh_TW": {
+      "pattern": "關卡說明"
+    },
+    "en_US": {
+      "pattern": "Stage Info"
+    },
+    "ja_JP": {
+      "pattern": "ステージ説明"
+    },
+    "ko_KR": {
+      "pattern": "스테이지 설명"
+    },
+    "es_ES": {
+      "pattern": "Información de la fase"
+    }
+  },
+  "challenge_success": {
+    "zh_CN": {
+      "pattern": "挑战成功"
+    },
+    "zh_TW": {
+      "pattern": "挑戰成功"
+    },
+    "en_US": {
+      "pattern": "Challenge Successful"
+    },
+    "ja_JP": {
+      "pattern": "挑戦成功"
+    },
+    "ko_KR": {
+      "pattern": "도전 성공"
+    },
+    "es_ES": {
+      "pattern": "Desafío completado"
+    }
+  },
+  "finish": {
+    "zh_CN": {
+      "pattern": "^完成$"
+    },
+    "zh_TW": {
+      "pattern": "^完成$"
+    },
+    "en_US": {
+      "pattern": "^Finish$"
+    },
+    "ja_JP": {
+      "pattern": "^完了$"
+    },
+    "ko_KR": {
+      "pattern": "^완료$"
+    },
+    "es_ES": {
+      "pattern": "^Finalizar$"
+    }
+  }
+}
