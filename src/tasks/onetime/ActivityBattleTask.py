@@ -20,20 +20,29 @@ class ActivityBattleTask(SearchMixin, BattleMixin):
             self.mark_task_failure(str(error))
             return False
 
-    def run_activity_battle(self):
-        """进入活动，逐个选择并完成需要挑战的关卡。"""
-        self.ensure_main(time_out=400)
-        if not self._select_activity(self._activity_entry_matcher()):
-            raise ActivityBattleError("未找到活动入口")
-        self._enter_activity()
-        for stage in self._activity_stages():
+    def run_activity_battle(self, *, stages=None, transition_recovery=None):
+        """运行完整活动，或处理调用方已进入的一批关卡。"""
+        open_activity = stages is None
+        if open_activity:
+            self.ensure_main(time_out=400)
+            if not self._select_activity(self._activity_entry_matcher()):
+                raise ActivityBattleError("未找到活动入口")
+            self._enter_activity()
+            stages = self._activity_stages()
+            transition_recovery = self._dismiss_battle_dialog
+        for stage in stages:
             if not self._select_stage_for_battle(stage):
                 continue
-            if not self.run_stage_battle(transition_recovery=self._dismiss_battle_dialog):
-                raise ActivityBattleError("挑战未完成")
-            self._confirm_stage_result(stage)
-        self._on_activity_completed()
+            if not self.run_stage_battle(transition_recovery=transition_recovery):
+                return self._handle_stage_failure("战斗未正常完成")
+            if self._confirm_stage_result(stage) is False:
+                return self._handle_stage_failure("未能返回关卡详情页")
+        if open_activity:
+            self._on_activity_completed()
         return True
+
+    def _handle_stage_failure(self, reason):
+        raise ActivityBattleError(reason)
 
     def _activity_entry_matcher(self):
         """提供活动中心条目的 OCR 匹配词。"""

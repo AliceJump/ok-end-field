@@ -91,7 +91,9 @@ class YingTuoTask(ActivityBattleTask):
             "在「活动中心」领取影拓丰碑的活动奖励。\n关闭后只跳过领奖，关卡和苦难任务照常完成。"
         )
 
-    def run_activity_battle(self):
+    def run_activity_battle(self, *, stages=None, transition_recovery=None):
+        if stages is not None:
+            return super().run_activity_battle(stages=stages, transition_recovery=transition_recovery)
         return self.run_yingtuo()
 
     def run_yingtuo(self):
@@ -190,33 +192,35 @@ class YingTuoTask(ActivityBattleTask):
                     self.log_info("关卡详情页连续两次没有未通关图标，结束挑战")
                     return False
                 self.log_info("关卡详情页没有未通关图标，返回海报页")
-            abandoned_poster = False
-            for result in results:
-                self.click(result, after_sleep=0.25)
-                # 实录中打完普通关卡后，游戏把详情页切到了苦难模式；苦难任务撤离后也可能停在苦难模式。
-                if not self._set_hardship_mode(False):
-                    self.log_info("未能关闭苦难模式，结束挑战")
-                    raise YingTuoError("未能关闭苦难模式")
-                self.log_info("进入挑战页面，开始挑战")
-                if not self.run_stage_battle(transition_recovery=self._retry_entry):
-                    self._recover_entered_normal_challenge("战斗未正常完成")
-                    abandoned_poster = True
-                    break
-                if not self.wait_feature(
-                    feature=fL.to_max_produce_num,
-                    box=self.box_of_screen(*self.CHALLENGE_BUTTON_REGION),
-                    time_out=60,
-                    settle_time=0.5,
-                    raise_if_not_found=False,
-                ):
-                    self._recover_entered_normal_challenge("未能返回关卡详情页")
-                    abandoned_poster = True
-                    break
-                self.log_info("挑战完成，继续寻找下一个普通关卡")
-            if not abandoned_poster and not self.return_to_monument():
+            finished = not results or self.run_activity_battle(stages=results, transition_recovery=self._retry_entry)
+            if finished and not self.return_to_monument():
                 self._recover_entered_normal_challenge("未能返回海报页")
         self.log_info("最左侧海报的普通关卡已全部打完" if leftmost_only else "影拓丰碑普通关卡已全部打完")
         return True
+
+    def _select_stage_for_battle(self, stage):
+        self.click(stage, after_sleep=0.25)
+        if not self._set_hardship_mode(False):
+            self.log_info("未能关闭苦难模式，结束挑战")
+            raise YingTuoError("未能关闭苦难模式")
+        self.log_info("进入挑战页面，开始挑战")
+        return True
+
+    def _confirm_stage_result(self, stage):
+        if not self.wait_feature(
+            feature=fL.to_max_produce_num,
+            box=self.box_of_screen(*self.CHALLENGE_BUTTON_REGION),
+            time_out=60,
+            settle_time=0.5,
+            raise_if_not_found=False,
+        ):
+            return False
+        self.log_info("挑战完成，继续寻找下一个普通关卡")
+        return True
+
+    def _handle_stage_failure(self, reason):
+        self._recover_entered_normal_challenge(reason)
+        return False
 
     def _recover_entered_normal_challenge(self, reason):
         """失败后恢复海报页，跳过本轮已选择过的灰条组合。

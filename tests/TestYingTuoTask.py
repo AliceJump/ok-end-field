@@ -14,6 +14,7 @@ from src.image.yingtuo_poster_template import (
     poster_view_changed,
 )
 from src.tasks.mixin.battle_mixin import BattleMixin
+from src.tasks.onetime.ActivityBattleTask import ActivityBattleTask
 from src.tasks.onetime.WarEchoTask import WarEchoTask
 from src.tasks.onetime.YingTuoTask import YingTuoError, YingTuoTask, _settled
 
@@ -261,6 +262,9 @@ class TestYingTuoTask(unittest.TestCase):
 
     def test_challenge_passes_entry_retry_to_battle(self):
         task = Mock(CHALLENGE_BUTTON_REGION=YingTuoTask.CHALLENGE_BUTTON_REGION)
+        task.run_activity_battle.side_effect = lambda **kwargs: ActivityBattleTask.run_activity_battle(task, **kwargs)
+        task._select_stage_for_battle.side_effect = lambda stage: YingTuoTask._select_stage_for_battle(task, stage)
+        task._handle_stage_failure.side_effect = lambda reason: YingTuoTask._handle_stage_failure(task, reason)
         task.run_stage_battle.side_effect = lambda **kwargs: YingTuoTask.run_stage_battle(task, **kwargs)
         task.find_normal_challenge.side_effect = [True, False]
         task.wait_until.return_value = [object()]
@@ -272,6 +276,9 @@ class TestYingTuoTask(unittest.TestCase):
     def test_normal_stage_turns_hardship_off_before_entering(self):
         # 实录中打完普通关卡后，游戏把详情页切到了苦难模式
         task = Mock(CHALLENGE_BUTTON_REGION=YingTuoTask.CHALLENGE_BUTTON_REGION)
+        task.run_activity_battle.side_effect = lambda **kwargs: ActivityBattleTask.run_activity_battle(task, **kwargs)
+        task._select_stage_for_battle.side_effect = lambda stage: YingTuoTask._select_stage_for_battle(task, stage)
+        task._handle_stage_failure.side_effect = lambda reason: YingTuoTask._handle_stage_failure(task, reason)
         task.run_stage_battle.side_effect = lambda **kwargs: YingTuoTask.run_stage_battle(task, **kwargs)
         task.find_normal_challenge.side_effect = [True, False]
         task.wait_until.return_value = [object()]
@@ -285,6 +292,9 @@ class TestYingTuoTask(unittest.TestCase):
 
     def test_normal_stage_raises_when_hardship_stays_on(self):
         task = Mock()
+        task.run_activity_battle.side_effect = lambda **kwargs: ActivityBattleTask.run_activity_battle(task, **kwargs)
+        task._select_stage_for_battle.side_effect = lambda stage: YingTuoTask._select_stage_for_battle(task, stage)
+        task._handle_stage_failure.side_effect = lambda reason: YingTuoTask._handle_stage_failure(task, reason)
         task.find_normal_challenge.return_value = True
         task.wait_until.return_value = [object()]
         task._set_hardship_mode.return_value = False
@@ -900,6 +910,9 @@ class TestYingTuoTask(unittest.TestCase):
 
     def test_failed_entered_poster_resumes_other_poster(self):
         task = Mock()
+        task.run_activity_battle.side_effect = lambda **kwargs: ActivityBattleTask.run_activity_battle(task, **kwargs)
+        task._select_stage_for_battle.side_effect = lambda stage: YingTuoTask._select_stage_for_battle(task, stage)
+        task._handle_stage_failure.side_effect = lambda reason: YingTuoTask._handle_stage_failure(task, reason)
         task.run_stage_battle.side_effect = lambda **kwargs: YingTuoTask.run_stage_battle(task, **kwargs)
         task.find_normal_challenge.side_effect = [True, False]
         task.wait_until.return_value = [object()]
@@ -912,6 +925,9 @@ class TestYingTuoTask(unittest.TestCase):
 
     def test_failed_unentered_poster_still_raises(self):
         task = Mock()
+        task.run_activity_battle.side_effect = lambda **kwargs: ActivityBattleTask.run_activity_battle(task, **kwargs)
+        task._select_stage_for_battle.side_effect = lambda stage: YingTuoTask._select_stage_for_battle(task, stage)
+        task._handle_stage_failure.side_effect = lambda reason: YingTuoTask._handle_stage_failure(task, reason)
         task.run_stage_battle.side_effect = lambda **kwargs: YingTuoTask.run_stage_battle(task, **kwargs)
         task._last_normal_attempt_recorded = False
         task.find_normal_challenge.return_value = True
