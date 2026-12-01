@@ -202,7 +202,7 @@ class SerenityGardenTianshiPillarRoute(EnvironmentMonitoringRoute):
 
 class IndoorCropsRoute(EnvironmentMonitoringRoute):
     search_entries: ClassVar[dict[str, tuple[str, ...]]] = {"map02": ("__main__",)}
-    photo_direction = "right"
+    photo_direction = "left"
     goal = (-1405.78, -571.45)
     name = "室内作物"
 
