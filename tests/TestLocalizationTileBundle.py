@@ -807,8 +807,9 @@ class TestLocalizationTileBundle(LocalizationBundleFixture, unittest.TestCase):
 
     def test_prepared_bundle_accepts_crlf_expansion_and_rejects_content_changes(self):
         original_dumps = json.dumps
-        with patch("tests.localization_bundle_fixture.json.dumps",
-                   side_effect=lambda value: original_dumps(value, indent=2)):
+        with patch(
+            "tests.localization_bundle_fixture.json.dumps", side_effect=lambda value: original_dumps(value, indent=2)
+        ):
             self.setUp()
             self.write_floor((1.0, 1.0))
             self.write_prepared()
