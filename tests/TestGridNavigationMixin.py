@@ -1427,12 +1427,12 @@ class TestGridNavigationMixin(unittest.TestCase):
         )
         self.task._set_grid_walking(True)
         self.task._wait_for_minimap_sync = mock.Mock(side_effect=AssertionError("unnecessary sync"))
-        self.task.pose_turn_to_bearing = mock.Mock(return_value={"ok": True})
+        self.task.pose_aim_view_to_bearing = mock.Mock(return_value={"ok": True})
         self.task._grid_nav_state_waypoint_arrived(ctx)
-        self.assertFalse(self.task.w_down)
-        self.task.pose_turn_to_bearing.assert_called_once()
-        self.assertEqual(self.task.pose_turn_to_bearing.call_args.kwargs["max_rounds"], 1)
-        self.assertEqual(self.task.t, 0)
+        self.assertTrue(self.task.w_down)
+        self.task.pose_aim_view_to_bearing.assert_called_once()
+        self.assertEqual(self.task.pose_aim_view_to_bearing.call_args.kwargs["max_rounds"], 1)
+        self.assertEqual(self.task.t, ctx.tick)
 
     def test_blocking_plan_does_not_execute_from_old_pose(self):
         ctx = self._control_tick()
@@ -1536,9 +1536,9 @@ class TestGridNavigationMixin(unittest.TestCase):
         self.assertEqual(self.task._grid_follower_config().heading_tolerance, 8)
         ctx = self._control_tick()
         ctx.step = FollowerStep(TURN, target_bearing=90, heading_error=90, distance_to_waypoint=3)
-        self.task.pose_turn_to_bearing = mock.Mock(return_value={"ok": True})
+        self.task.pose_aim_view_to_bearing = mock.Mock(return_value={"ok": True})
         self.task._grid_nav_state_turn(ctx)
-        self.assertEqual(self.task.pose_turn_to_bearing.call_args.kwargs["tolerance"], 6)
+        self.assertEqual(self.task.pose_aim_view_to_bearing.call_args.kwargs["tolerance"], 6)
         self.task.config.update({"行走朝向容差(度)": float("nan"), "转向到位容差(度)": float("inf")})
         self.assertEqual(self.task._grid_heading_tolerance(), 4)
         self.assertEqual(self.task._grid_turn_tolerance(), 4)
@@ -1592,16 +1592,19 @@ class TestGridNavigationMixin(unittest.TestCase):
         ctx.pose.update(tier_trusted=True, tier_id="layer_a")
         self.assertFalse(self.task._grid_nav_segment_tier_changed(ctx))
 
-    def test_corner_turn_probe_uses_distance_budget_at_recorded_overshoot_points(self):
+    def test_corner_approach_uses_distance_budget_at_recorded_overshoot_points(self):
         for distance in (0.85, 1.16, 2.58):
             with self.subTest(distance=distance):
                 ctx = self._control_tick(sync_supported=False)
                 ctx.session.walk_speed_m_s = 8
+                ctx.session.poll_duration_s = 0.4
+                self.task.t = 0
                 ctx.step = FollowerStep(TURN, target_bearing=90, heading_error=90, distance_to_waypoint=distance)
-                self.task.pose_turn_to_bearing = mock.Mock(return_value={"ok": True, "rounds": 1})
+                self.task.pose_aim_view_to_bearing = mock.Mock(return_value={"ok": True, "rounds": 1})
                 self.task._grid_nav_state_turn(ctx)
-                duration = self.task.pose_turn_to_bearing.call_args.kwargs["max_probe_s"]
-                self.assertLessEqual(duration * 8, distance * 0.5)
+                self.assertFalse(self.task.pose_aim_view_to_bearing.call_args.kwargs["verify_heading"])
+                duration = self.task.t
+                self.assertLessEqual(duration * 8, distance)
                 self.assertFalse(self.task.w_down)
 
     def test_stale_moving_corner_pose_releases_w_and_refreshes_before_turn(self):
@@ -1610,11 +1613,11 @@ class TestGridNavigationMixin(unittest.TestCase):
         ctx.session.poll_duration_s = 0.4
         ctx.session.walk_speed_m_s = 8
         ctx.step = FollowerStep(TURN, target_bearing=90, heading_error=90, distance_to_waypoint=1.16)
-        self.task.pose_turn_to_bearing = mock.Mock()
+        self.task.pose_aim_view_to_bearing = mock.Mock()
         self.task._set_grid_walking(True)
         self.task._grid_nav_state_turn(ctx)
         self.assertFalse(self.task.w_down)
-        self.task.pose_turn_to_bearing.assert_not_called()
+        self.task.pose_aim_view_to_bearing.assert_not_called()
 
     def test_corner_with_blocked_shortcut_can_keep_approaching_inside_arrival_radius(self):
         ctx = self._control_tick(sync_supported=False)
@@ -1686,19 +1689,19 @@ class TestGridNavigationMixin(unittest.TestCase):
 
         def turn(target, **kwargs):
             self.assertEqual(kwargs["max_rounds"], 1)
-            self.assertEqual(len(sample_positions), len(self.task.turns) + 2)
-            self.task.turns.append(target)
-            # Each W tap moves the character. The next decision must see it.
-            self.task.x += 0.1
+            self.assertEqual(len(sample_positions), len(self.task.aims) + 2)
+            self.task.aims.append(target)
+            self.assertFalse(kwargs["verify_heading"])
+            self.assertFalse(self.task.w_down)
             self.task.t += 1.0
             self.task.heading = min(target, self.task.heading + 30)
-            return {"ok": self.task.heading == target, "heading": self.task.heading}
+            return {"ok": True, "verified_heading": False}
 
         self.task.sample_world_pose = sample
-        self.task.turn_to_bearing = turn
+        self.task.aim_view_to_bearing = turn
         self.assertTrue(self.task.navigate_grid_to((4.5, 0.5), map_id="test"))
-        self.assertEqual(len(self.task.turns), 3)
-        self.assertEqual(sample_positions[:4], [0.5, 0.5, 0.6, 0.7])
+        self.assertEqual(len(self.task.aims), 3)
+        self.assertEqual(sample_positions[:4], [0.5, 0.5, 1.5, 2.5])
 
     def test_pause_releases_held_w(self):
         """暂停必须立刻松开 ``W``：框架的暂停不会替任务释放长按键。"""
@@ -2231,7 +2234,8 @@ class TestGridNavigationMixin(unittest.TestCase):
         self.task.heading = 0.0
         result = self.task.navigate_grid_to((4.5, 0.5), map_id="test")
         self.assertTrue(result)
-        self.assertTrue(self.task.turns)
+        self.assertTrue(self.task.aims)
+        self.assertFalse(self.task.turns)
         self.assertFalse(self.task.rotations)
 
     def test_close_waypoint_uses_stationary_turn(self):
@@ -2282,9 +2286,9 @@ class TestGridNavigationMixin(unittest.TestCase):
                     "speed": self.speed if self.w_down else 0,
                 }
 
-            def turn_to_bearing(self, target_deg, **kwargs):
+            def aim_view_to_bearing(self, target_deg, **kwargs):
                 self.sleep(0.3)
-                return super().turn_to_bearing(target_deg, **kwargs)
+                return super().aim_view_to_bearing(target_deg, **kwargs)
 
             def _create_grid_route(self, *args, **kwargs):
                 follower = GridRouteFollower(
@@ -2321,7 +2325,7 @@ class TestGridNavigationMixin(unittest.TestCase):
                     tasks.append(task)
                 old, new = tasks
                 self.assertLess(len(new.key_up_events), len(old.key_up_events))
-                self.assertLess(len(new.turns), len(old.turns))
+                self.assertLess(len(new.aims), len(old.aims))
                 self.assertLess(new.t, old.t)
 
     def test_near_correction_stops_for_slow_sampling_or_large_error(self):
@@ -2331,25 +2335,27 @@ class TestGridNavigationMixin(unittest.TestCase):
                 ctx.session.poll_duration_s = cost
                 ctx.step = FollowerStep(TURN, target_bearing=90, heading_error=error, distance_to_waypoint=4.5)
                 self.task._set_grid_walking(True)
-                self.task.pose_turn_to_bearing = mock.Mock(return_value={"ok": True, "rounds": 1})
+                self.task.pose_aim_view_to_bearing = mock.Mock(return_value={"ok": True, "rounds": 1})
                 self.task._grid_nav_state_turn(ctx)
-                self.assertFalse(self.task.w_down)
-                self.task.pose_turn_to_bearing.assert_called_once()
+                self.assertEqual(self.task.w_down, 4.5 / ctx.session.walk_speed_m_s > ctx.tick + cost)
+                self.task.pose_aim_view_to_bearing.assert_called_once()
 
-    def test_short_feedback_probe_still_counts_as_turn_movement(self):
+    def test_view_turn_failure_does_not_start_walking(self):
         ctx = self._control_tick(sync_supported=False)
         ctx.step = FollowerStep(TURN, target_bearing=90, heading_error=90, distance_to_waypoint=3)
         self.task._grid_nav_note_turn_movement = mock.Mock()
-        self.task.pose_turn_to_bearing = mock.Mock(return_value={"rounds": 0, "probe_only": True, "ok": False})
+        self.task.pose_aim_view_to_bearing = mock.Mock(return_value={"ok": False})
         self.task._grid_nav_state_turn(ctx)
-        self.task._grid_nav_note_turn_movement.assert_called_once()
+        self.task._grid_nav_note_turn_movement.assert_not_called()
+        self.assertFalse(self.task.w_down)
 
     def test_navigate_can_fall_back_to_stationary_turn(self):
         self.task.config["航点移动转向"] = False
         self.task.heading = 0.0
         result = self.task.navigate_grid_to((4.5, 0.5), map_id="test")
         self.assertTrue(result)
-        self.assertTrue(self.task.turns)
+        self.assertTrue(self.task.aims)
+        self.assertFalse(self.task.turns)
         self.assertFalse(self.task.rotations)
 
     def test_each_run_reuses_shared_position_service(self):

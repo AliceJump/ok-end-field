@@ -1855,7 +1855,6 @@ class GridNavigationMixin(RuntimeStateMixin):
                 and session.pivot_waypoint == step.waypoint_index
                 and step.heading_error is not None
                 and abs(step.heading_error) <= 15
-                and not session.turn_control.get("pending_feedback")
                 and isinstance(follower, GridRouteFollower)
                 and follower.can_resume_after_pivot(ctx.position, ctx.heading)
             ):
@@ -4473,28 +4472,28 @@ class GridNavigationMixin(RuntimeStateMixin):
             remaining -= speed * self._grid_nav_moving_age(ctx)
             if remaining <= 0:
                 return None
-        # A turn's W pulse is movement too: spend at most half the remaining
-        # distance, with only a two-frame tap floor (at 60 FPS) near a corner.
-        probe_s = None if remaining is None else max(1 / 30, 0.5 * remaining / speed)
         bearing = step.target_bearing
         if step.heading_error is not None:
             bearing = session.pivot_bearing(step.waypoint_index, bearing, ctx.heading, step.heading_error)
-        turn = self.pose_turn_to_bearing(
+        # With W released the character arrow can lag the camera. Issue just
+        # the view rotation; normal walking supplies the next heading sample.
+        turn = self.pose_aim_view_to_bearing(
             bearing,
             tolerance=self._grid_turn_tolerance(),
             max_rounds=1,
-            frame=ctx.frame,
+            frame=None if session.turn_control.pop("moving_prediction", None) else ctx.frame,
             min_score=ctx.min_score,
-            control_state=session.turn_control,
-            max_probe_s=probe_s,
+            verify_heading=False,
         )
-        if turn.get("rounds", 0) > 0 or turn.get("probe_only"):
-            self._grid_nav_forward.intervals.extend(turn.get("probe_intervals", ()))
-            self._grid_nav_note_turn_movement(ctx, action_started)
-        if not turn.get("ok"):
-            self.log_debug(
-                f"单轮转向后重新取位置：目标={step.target_bearing:.1f}°，实测={turn.get('heading')}，误差={turn.get('error')}"
-            )
-        # Turning already waits for a fresh, stable heading. Another tick
-        # sleep here only lengthens the interval between position samples.
-        return False if self._grid_navigation_timed_out(session.deadline, session.limit) else None
+        if self._grid_navigation_timed_out(session.deadline, session.limit):
+            return False
+        if turn.get("ok"):
+            self._set_grid_walking(True)
+            if self._grid_nav_w_held:
+                self._grid_nav_note_turn_movement(ctx, self.active_time())
+                travel_s = math.inf if remaining is None else remaining / speed
+                self.sleep(min(ctx.tick, travel_s))
+                # Brake only when the next synchronous fix could overshoot.
+                if travel_s <= ctx.tick + session.poll_duration_s:
+                    self._set_grid_walking(False)
+        return None
