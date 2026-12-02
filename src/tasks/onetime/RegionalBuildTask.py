@@ -763,19 +763,23 @@ class RegionalBuildTask(RegionScopeMixin, Common, MapMixin, ZipLineMixin):
                 self.wait_ui_stable(refresh_interval=1)
                 try:
                     c_y = sell_good.friend_name_box.y + sell_good.friend_name_box.height // 2
-                    c_x = sell_good.friend_name_box.x - int((808 - 737) / 1920 * self.width)
+                    # 好友备注会改变名字 OCR 框的位置，头像列的横坐标固定。
+                    c_x = round(742 / 1920 * self.width)
                 except AttributeError:
                     self.log_info("未找到好友价格，无法出售")
                     continue
-                self.click(c_x, c_y)
                 visit_epoch = learning_epoch()
-                go_friend_deadline = self.active_time() + 20
-                while not self.wait_click_ocr(match=self.lang.daily_trade_mixin.k_23926d61, box=self.box.center):
-                    if self.active_time() > go_friend_deadline:
-                        self.log_info("等待 '前往' 按钮超时，跳过该货物出售")
-                        break
-                    self.click(c_x, c_y, move_back=False)
-                if self.active_time() > go_friend_deadline:
+                if not self.wait_until(
+                    lambda: self.wait_click_ocr(
+                        match=self.lang.daily_trade_mixin.k_23926d61,
+                        box=self.box.center,
+                        time_out=3,
+                    ),
+                    pre_action=lambda x=c_x, y=c_y: self.click(x, y),
+                    time_out=20,
+                    settle_time=0,
+                ):
+                    self.log_info("等待 '前往' 按钮超时，跳过该货物出售")
                     continue
                 if not self.ensure_in_friend_boat():
                     self.log_info("未进入好友船")
