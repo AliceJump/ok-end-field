@@ -24,7 +24,11 @@
   },
   "seven_color_scale": {
     "zh_CN": {"string": "七彩鳞"},
-    "zh_TW": {"string": "七彩鱗"}
+    "zh_TW": {"string": "七彩鱗"},
+    "en_US": {"string": "Seven-Color Scale"},
+    "ja_JP": {"string": "七色の鱗"},
+    "ko_KR": {"string": "일곱 빛깔 비늘"},
+    "es_ES": {"string": "Escama de siete colores"}
   },
   "hanging_vines": {
     "zh_CN": {"string": "垂藤"},
