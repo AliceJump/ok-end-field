@@ -77,7 +77,6 @@ class DailyTask(Common, EndCommandMixin, AccountMixin):
         "收信用",
         "买信用商店",
     ]
-    # 影拓界面改版，暂时从一键日常中隐藏。
     BATTLE_TASKS: ClassVar[list[str]] = ["刷体力", "演算"]
     REWARD_TASKS: ClassVar[list[str]] = ["活动奖励", "日常奖励"]
     FARM_TASKS: ClassVar[list[str]] = ["农牧相关"]
