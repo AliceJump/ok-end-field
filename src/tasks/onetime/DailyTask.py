@@ -96,7 +96,6 @@ class DailyTask(Common, EndCommandMixin, AccountMixin):
         "买信用商店": "⭐买信用商店",
         "刷体力": "⭐刷体力",
         "演算": "⭐演算",
-        "影拓丰碑": "⭐影拓丰碑",
         "活动奖励": "⭐活动奖励",
         "日常奖励": "⭐日常奖励",
         "农牧相关": "⭐农牧相关",
@@ -106,7 +105,6 @@ class DailyTask(Common, EndCommandMixin, AccountMixin):
 
     _LEGACY_DEFAULTS: ClassVar[dict[str, bool]] = {
         **dict.fromkeys(BOAT_TASKS + OTHER_TASKS + BATTLE_TASKS + REWARD_TASKS + FARM_TASKS, True),
-        "影拓丰碑": True,
         # 清理基质会分解库存，默认关闭，仅用户主动勾选后执行
         "清理基质": False,
         "环境监测": False,
@@ -136,7 +134,7 @@ class DailyTask(Common, EndCommandMixin, AccountMixin):
             _LEGACY_DEFAULTS,
         ),
         CFG_BATTLE_TASKS: _legacy_daily_task_list(
-            [("刷体力", "⭐刷体力"), ("演算", "⭐演算"), ("影拓丰碑", "⭐影拓丰碑")],
+            [("刷体力", "⭐刷体力"), ("演算", "⭐演算")],
             _LEGACY_DEFAULTS,
         ),
         CFG_REWARD_TASKS: _legacy_daily_task_list(
