@@ -257,8 +257,6 @@ uv run python main_debug.py
 
 ### 6.1 新增任务
 
-通过 MCP 开发时，常用模板、战斗流程和识别选择见 [MCP 任务开发](MCP任务开发.md)。`WarEchoTask` 是业务与战斗「副本」页的独立任务，按轮换挑战尚未通关的困难关卡。
-
 一次性任务通常直接继承 `BaseEfTask` 或业务 Mixin：
 
 ```python
