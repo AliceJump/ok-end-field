@@ -173,6 +173,12 @@ class WaterTemperatureControllerRoute(EnvironmentMonitoringRoute):
     name = "净水温控装置"
 
 
+class SevenColorScaleRoute(EnvironmentMonitoringRoute):
+    search_entries: ClassVar[dict[str, tuple[str, ...]]] = {"map02": ("__main__",)}
+    goal = (-1102.26, -1765.04)
+    name = "七彩鳞"
+
+
 class HangingVinesRoute(EnvironmentMonitoringRoute):  # 垂藤的地图传送入口
     search_entries: ClassVar[dict[str, tuple[str, ...]]] = {"map02": ("__main__",)}
     photo_direction = "right"  # 向右搜索垂藤

@@ -380,6 +380,9 @@ class EnvironmentMonitoringModule(_LangModuleBaseT):
     serenity_garden_tianshi_pillar: str
     """安思园的天师桩"""
 
+    seven_color_scale: str
+    """七彩鳞"""
+
     hanging_vines: str
     """垂藤"""
 
