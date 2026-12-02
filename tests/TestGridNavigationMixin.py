@@ -1335,7 +1335,33 @@ class TestGridNavigationMixin(unittest.TestCase):
             self.assertFalse(self.task._post_stop_frame_confirmed(ctx))
         self.assertFalse(self.task._post_stop_frame_confirmed(ctx))
         ctx.pose["frame_t"] = 101.1
+        self.assertFalse(self.task._post_stop_frame_confirmed(ctx))
+        ctx.x += 0.5
+        ctx.pose["frame_t"] = 101.45
+        self.assertFalse(self.task._post_stop_frame_confirmed(ctx))
+        self.assertFalse(self.task._post_stop_frame_confirmed(ctx))
+        ctx.pose["frame_t"] = 101.8
         self.assertTrue(self.task._post_stop_frame_confirmed(ctx))
+
+    def test_pivot_keeps_its_direction_across_wrap_only_for_this_waypoint(self):
+        session = self._control_tick().session
+        self.assertEqual(session.pivot_bearing(2, 175, 0, 175), 175)
+        self.assertEqual(session.pivot_bearing(2, 185, 0, -175), 90)
+        self.assertEqual(session.pivot_bearing(3, 185, 0, -175), 185)
+        self.assertEqual(session.pivot_bearing(3, 100, 0, 100), 100)
+
+    def test_small_residual_after_pivot_resumes_only_on_a_verified_path(self):
+        ctx = self._control_tick()
+        ctx.step = FollowerStep(TURN, target_bearing=98, heading_error=8, distance_to_waypoint=2, waypoint_index=2)
+        follower = mock.Mock(spec=GridRouteFollower)
+        self.task._grid_nav_follower = follower
+        for safe in (False, True):
+            ctx.session.pivot_waypoint = 2
+            follower.can_resume_after_pivot.return_value = safe
+            with mock.patch.object(self.task, "_grid_nav_turn_in_place") as stopped_turn:
+                self.task._grid_nav_state_turn(ctx)
+                self.assertEqual(stopped_turn.called, not safe)
+                self.assertEqual(self.task.w_down, safe)
 
     def test_cancellation_does_not_intercept_backend_key_release(self):
         self.task._set_grid_walking(True)

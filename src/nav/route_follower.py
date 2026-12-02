@@ -389,6 +389,14 @@ class GridRouteFollower:
             target_bearing = bearing_to_point(pos[0], pos[1], waypoint[0], waypoint[1])
         if self.waypoint_index == len(waypoints) - 1:
             waypoint, waypoint_distance = final, goal_distance
+            # Aim inside the snapped cell on the requested side. Both original
+            # arrival checks above still apply, including the unreachable case.
+            if self.goal is not None and 0 < distance_xz(final, self.goal) <= self.config.goal_radius:
+                dx, dz = self.goal[0] - final[0], self.goal[1] - final[1]
+                scale = min(1.0, 0.4 * self.grid.meta.cell_size / max(abs(dx), abs(dz)))
+                aim = final[0] + scale * dx, final[1] + scale * dz
+                if self.grid.index_of_world(*aim) == self.grid.index_of_world(*final):
+                    waypoint, waypoint_distance = aim, distance_xz(pos, aim)
             target_bearing = bearing_to_point(*pos, *waypoint)
 
         off_route_distance = self._confirmed_off_route_distance(pos, now)
@@ -508,16 +516,30 @@ class GridRouteFollower:
             return target, self.coast_horizon
         return target, horizon
 
-    def _motion_guide(self, position, heading):
-        """Authorize this heading through ordinary waypoints up to the next decision."""
-        if self.config.shortcut_radius <= 0 or not 0 < self.coast_horizon <= 32:
-            return None, 0.0
+    def _walk_prefix(self, position, horizon):
         result = self.plan_result
         limit = self._waypoint_limit(len(result.waypoints))
         for index in result.narrow_entries:
             if index >= self.waypoint_index and index not in self._narrow_calibrated:
                 limit = min(limit, index)
-        prefix = route_prefix(position, result.waypoints, self.waypoint_index, limit, self.coast_horizon)
+        return limit, route_prefix(position, result.waypoints, self.waypoint_index, limit, horizon)
+
+    def can_resume_after_pivot(self, position, heading):
+        """Check the current heading for one measured control interval before releasing the brake."""
+        if self.input_sample is None or self.config.shortcut_radius <= 0:
+            return False
+        horizon = self.input_sample[2]
+        if not 0 < horizon <= 32:
+            return False
+        _, prefix = self._walk_prefix(position, horizon)
+        width = min(self.config.waypoint_tolerance, self.config.off_route_radius)
+        return can_coast(self.planner, position, heading, prefix, horizon, width)
+
+    def _motion_guide(self, position, heading):
+        """Authorize this heading through ordinary waypoints up to the next decision."""
+        if self.config.shortcut_radius <= 0 or not 0 < self.coast_horizon <= 32:
+            return None, 0.0
+        limit, prefix = self._walk_prefix(position, self.coast_horizon)
         width = min(self.config.waypoint_tolerance, self.config.off_route_radius)
         self.corner_travel = self._corner_exit_distance(position, heading, width, limit)
         if self.corner_travel:

@@ -179,6 +179,8 @@ class NavSession:
     last_sync_seq: int = 0
     #: 单轮转向之间保留有效反馈；只在当前会话中使用，不写入配置。
     turn_control: dict = field(default_factory=dict)
+    pivot_waypoint: int | None = None
+    pivot_direction: int = 0
     #: 下一次采样的耗时预留；当前画面的年龄另按捕获时间计算。
     poll_duration_s: float = 0.0
     poll_latest_duration_s: float = 0.0
@@ -189,6 +191,7 @@ class NavSession:
     had_plan: bool = False
     history_map_id: str | None = None
     confirmation_after: float | None = None
+    stopped_fix: tuple[float, tuple[float, float]] | None = None
     last_walk_frame: float | None = None
     recovery: RecoveryEpisode | None = None
     trail: MeasuredTrail = field(default_factory=MeasuredTrail)
@@ -234,6 +237,18 @@ class NavSession:
     def layered(self) -> bool:
         """本次导航是否在走分层路线。"""
         return self.route is not None
+
+    def pivot_bearing(self, waypoint: int, target: float, heading: float, error: float) -> float:
+        """Keep a near U-turn on the same side of the +/-180° discontinuity."""
+        if self.pivot_waypoint != waypoint or abs(error) < 120:
+            self.pivot_direction = 0
+        self.pivot_waypoint = waypoint
+        if not self.pivot_direction and abs(error) >= 150:
+            self.pivot_direction = 1 if error > 0 else -1
+        if self.pivot_direction * error < 0:
+            # Aim partway around; the next fix supplies the remaining angle.
+            return (heading + self.pivot_direction * 90) % 360
+        return target
 
     def note_progress(self, distance_to_goal: float) -> bool:
         """目标距离明显刷新时归还重规划与脱困额度，返回是否有进展。"""

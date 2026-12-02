@@ -132,6 +132,15 @@ class TestGridRouteFollower(unittest.TestCase):
         follower.moving_steer = (0.8, 25, 45)
         return follower
 
+    def test_restored_forward_hold_requires_clearance_for_the_next_sample(self):
+        follower = self._coasting_route()
+        position = (5.5, 10.5)
+        self.assertFalse(follower.can_resume_after_pivot(position, 90))
+        follower.input_sample = (1, 0, 4)
+        self.assertTrue(follower.can_resume_after_pivot(position, 90))
+        follower.grid.cells[10, 8] = CELL_BLOCKED
+        self.assertFalse(follower.can_resume_after_pivot(position, 90))
+
     def test_heading_can_coast_past_a_bend_without_a_small_correction(self):
         follower = self._coasting_route()
         step = follower.update((5.5, 10.5), 90, 0)
@@ -543,6 +552,20 @@ class TestGridRouteFollower(unittest.TestCase):
         self.assertEqual(step.action, FAILED)
         self.assertIn("吸附", step.reason)
         self.assertAlmostEqual(step.distance_to_goal, 7.0)
+
+    def test_aim_inside_snapped_cell_toward_requested_goal(self):
+        follower = GridRouteFollower(_line_grid(), FollowerConfig(goal_radius=2, margin=0))
+        follower.grid.cells[3, 5] = CELL_BLOCKED
+        follower.adopt(
+            PlanResult(ok=True, waypoints=[(1.5, 3.5), (4.5, 3.5)]),
+            start=(1.5, 3.5),
+            goal=(5.5, 3.5),
+        )
+        follower.waypoint_index = 1
+        step = follower.update((3.0, 3.5), 90, 0)
+        self.assertEqual(step.waypoint, (4.9, 3.5))
+        self.assertNotEqual(step.action, DONE)
+        self.assertEqual(follower.update(step.waypoint, 90, 1).action, DONE)
 
     def test_snapped_goal_within_radius_still_reports_arrival(self):
         """吸附偏移仍在到达半径内时保持原行为：报到达而不是失败。"""

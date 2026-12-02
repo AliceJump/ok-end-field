@@ -1098,8 +1098,12 @@ class GridNavigationMixin(RuntimeStateMixin):
         """执行状态处理器；返回值直接作为主循环的终止结果。"""
         if state not in (NavState.TURN, NavState.WALK, NavState.WAYPOINT_ARRIVED):
             ctx.session.turn_control.clear()
+        if state not in (NavState.TURN, NavState.WAYPOINT_ARRIVED):
+            ctx.session.pivot_waypoint = None
+            ctx.session.pivot_direction = 0
         if state not in (NavState.DONE, NavState.STOP_REACHED):
             ctx.session.confirmation_after = None
+            ctx.session.stopped_fix = None
         return getattr(self, _GRID_NAV_HANDLERS[state])(ctx)
 
     def _grid_nav_sync(self, ctx: NavTick, reason: SyncReason) -> SyncWait:
@@ -1573,16 +1577,24 @@ class GridNavigationMixin(RuntimeStateMixin):
 
     @staticmethod
     def _post_stop_frame_confirmed(ctx):
-        """Confirm streamed video arrival on a presented frame after key-up."""
+        """Require fresh post-release frames to agree before accepting a video arrival."""
         pose = ctx.pose or {}
         if pose.get("frame_time_source") != "wgc_system_relative_time":
             return True
         if ctx.session.confirmation_after is None:
             ctx.session.confirmation_after = time.time()
             return False
-        if (pose.get("frame_t") or 0) < ctx.session.confirmation_after:
+        stamp = pose.get("frame_t") or 0
+        if stamp < ctx.session.confirmation_after:
+            return False
+        previous = ctx.session.stopped_fix
+        if previous is None or math.dist(previous[1], ctx.position) > 0.35:
+            ctx.session.stopped_fix = stamp, ctx.position
+            return False
+        if stamp - previous[0] < 0.30:
             return False
         ctx.session.confirmation_after = None
+        ctx.session.stopped_fix = None
         return True
 
     def _grid_nav_match_recovery(self, ctx, follower, leg):
@@ -1816,10 +1828,13 @@ class GridNavigationMixin(RuntimeStateMixin):
         session = ctx.session
         step = ctx.step
         action_started = self.active_time()
-        if self._grid_cfg_bool(CONFIG_GRID_TURN_WHILE_MOVING, True) and not self._should_turn_grid_in_place(
+        moving_turns = self._grid_cfg_bool(CONFIG_GRID_TURN_WHILE_MOVING, True)
+        if moving_turns and not self._should_turn_grid_in_place(
             replace(step, distance_to_waypoint=step.coast_distance) if step.coast_distance else step,
             stop_distance=self._grid_turn_stop_distance(ctx),
         ):
+            session.pivot_waypoint = None
+            session.pivot_direction = 0
             session.turn_control.clear()
             prediction = self._turn_grid_while_moving(step)
             if prediction is not None:
@@ -1834,6 +1849,23 @@ class GridNavigationMixin(RuntimeStateMixin):
             if self._grid_nav_w_held:
                 self._grid_nav_note_turn_movement(ctx, action_started)
         else:
+            follower = self._grid_nav_follower
+            if (
+                moving_turns
+                and session.pivot_waypoint == step.waypoint_index
+                and step.heading_error is not None
+                and abs(step.heading_error) <= 15
+                and not session.turn_control.get("pending_feedback")
+                and isinstance(follower, GridRouteFollower)
+                and follower.can_resume_after_pivot(ctx.position, ctx.heading)
+            ):
+                session.turn_control.clear()
+                session.pivot_waypoint = None
+                session.pivot_direction = 0
+                self._set_grid_walking(True)
+                self._grid_nav_note_turn_movement(ctx, action_started)
+                self.sleep(ctx.tick)
+                return None
             return self._grid_nav_turn_in_place(ctx, action_started)
         if self._grid_navigation_timed_out(session.deadline, session.limit):
             return False
@@ -4444,8 +4476,11 @@ class GridNavigationMixin(RuntimeStateMixin):
         # A turn's W pulse is movement too: spend at most half the remaining
         # distance, with only a two-frame tap floor (at 60 FPS) near a corner.
         probe_s = None if remaining is None else max(1 / 30, 0.5 * remaining / speed)
+        bearing = step.target_bearing
+        if step.heading_error is not None:
+            bearing = session.pivot_bearing(step.waypoint_index, bearing, ctx.heading, step.heading_error)
         turn = self.pose_turn_to_bearing(
-            step.target_bearing,
+            bearing,
             tolerance=self._grid_turn_tolerance(),
             max_rounds=1,
             frame=ctx.frame,
