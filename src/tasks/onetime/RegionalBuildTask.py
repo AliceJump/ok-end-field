@@ -763,7 +763,8 @@ class RegionalBuildTask(RegionScopeMixin, Common, MapMixin, ZipLineMixin):
                 self.wait_ui_stable(refresh_interval=1)
                 try:
                     c_y = sell_good.friend_name_box.y + sell_good.friend_name_box.height // 2
-                    c_x = sell_good.friend_name_box.x - int((808 - 737) / 1920 * self.width)
+                    # 好友备注会改变名字 OCR 框的位置，头像列的横坐标固定。
+                    c_x = round(742 / 1920 * self.width)
                 except AttributeError:
                     self.log_info("未找到好友价格，无法出售")
                     continue
