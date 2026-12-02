@@ -756,26 +756,37 @@ class RegionalBuildTask(RegionScopeMixin, Common, MapMixin, ZipLineMixin):
                     self.log_info("未找到卖出货物，无法出售")
                     continue
                 self.wait_ui_stable(refresh_interval=1)
-                self.wait_click_ocr(
+                if not sell_good.friend_name_box or not self.wait_click_ocr(
                     match=self.lang.daily_trade_mixin.k_cd3a269a,
                     box=self.box.bottom_right,
-                )
-                self.wait_ui_stable(refresh_interval=1)
-                try:
-                    c_y = sell_good.friend_name_box.y + sell_good.friend_name_box.height // 2
-                    c_x = sell_good.friend_name_box.x - int((808 - 737) / 1920 * self.width)
-                except AttributeError:
+                ):
                     self.log_info("未找到好友价格，无法出售")
                     continue
-                self.click(c_x, c_y)
+                # 在重新打开的价格页定位报价好友，避免沿用比价时的旧行坐标。
+                friend_list = self.box_of_screen(795 / 1920, 410 / 1080, 1120 / 1920, 815 / 1080)
+                isolate_friend_name = self.make_hsv_isolator(hR.DARK_GRAY_TEXT)
+                friend_matches = self.wait_until(
+                    lambda: self.ocr(
+                        match=sell_good.friend_name_box.name,
+                        box=friend_list,
+                        frame_processor=isolate_friend_name,
+                    ),
+                    time_out=5,
+                )
+                if not friend_matches:
+                    self.log_info("好友价格列表中未重新识别到报价好友，跳过该货物出售")
+                    continue
+                friend_row = friend_matches[0]
+                avatar_x = round(742 / 1920 * self.width)  # 按截图估算头像列中心
+                avatar_y = friend_row.y + friend_row.height // 2
+                self.click(avatar_x, avatar_y, name="好友头像")
                 visit_epoch = learning_epoch()
-                go_friend_deadline = self.active_time() + 20
-                while not self.wait_click_ocr(match=self.lang.daily_trade_mixin.k_23926d61, box=self.box.center):
-                    if self.active_time() > go_friend_deadline:
-                        self.log_info("等待 '前往' 按钮超时，跳过该货物出售")
-                        break
-                    self.click(c_x, c_y, move_back=False)
-                if self.active_time() > go_friend_deadline:
+                if not self.wait_click_ocr(
+                    match=self.lang.daily_trade_mixin.k_23926d61,
+                    box=self.box.center,
+                    time_out=20,
+                ):
+                    self.log_info("等待 '前往' 按钮超时，跳过该货物出售")
                     continue
                 if not self.ensure_in_friend_boat():
                     self.log_info("未进入好友船")
