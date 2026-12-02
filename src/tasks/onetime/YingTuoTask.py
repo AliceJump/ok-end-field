@@ -91,7 +91,7 @@ class YingTuoTask(ActivityBattleTask):
             "在「活动中心」领取影拓丰碑的活动奖励。\n关闭后只跳过领奖，关卡和苦难任务照常完成。"
         )
 
-    def _select_activity_for_battle(self):
+    def _open_activity_entry(self):
         # 仅在新任务开始时清空，活动与其余海报、退出重进期间保持本轮记录。
         self._entered_poster_templates.clear()
         self._last_normal_attempt_recorded = False
@@ -115,7 +115,7 @@ class YingTuoTask(ActivityBattleTask):
         else:
             # 先把活动任务做完并领奖，再打与活动无关的其余海报。
             finished, state = self.run_activity_stages(hardship_pending, claim_enabled)
-            if finished and claim_enabled and not self._enter_activity():
+            if finished and claim_enabled and not self._open_stage_selection():
                 return
         if finished:
             finished = self.challenge_normal_stages()
@@ -231,7 +231,7 @@ class YingTuoTask(ActivityBattleTask):
         if self._wait_monument(time_out=3):
             return
         self.ensure_main(time_out=180)
-        if not self._enter_activity():
+        if not self._open_stage_selection():
             raise YingTuoError("退出已进入的关卡后无法恢复影拓丰碑海报页")
 
     def challenge_hardship(self):
@@ -331,7 +331,7 @@ class YingTuoTask(ActivityBattleTask):
         活动任务已全部完成）、``CARD_UNFINISHED``（黑底，还有没做完的任务）或
         ``CARD_CLAIMABLE``（红底但找不到可点位置，奖励未领）。
 
-        领完必须退回主界面再交给 _enter_activity：停在活动中心时按 F8 唤不出地图。
+        领完必须退回主界面再交给 _open_stage_selection：停在活动中心时按 F8 唤不出地图。
         """
         self.log_info("开始领取影拓丰碑活动奖励" if claim else "开始读取影拓丰碑活动任务")
 
@@ -345,7 +345,7 @@ class YingTuoTask(ActivityBattleTask):
             self.log_info("苦难任务未完成")
 
         # 活动中心可能叠了多层弹窗，先按一次 Esc 再交给 ensure_main 的两段稳定检查；
-        # 停在活动页时 F8 唤不出地图，_enter_activity 会直接找不到入口。
+        # 停在活动页时 F8 唤不出地图，_open_stage_selection 会直接找不到入口。
         self.press_esc()
         self.ensure_main()
         return state, hardship_pending
@@ -510,7 +510,7 @@ class YingTuoTask(ActivityBattleTask):
         """关卡详情页右下角的「挑战影拓丰碑」按钮可见时，说明仍停在详情页。"""
         return self.find_one(feature=fL.to_max_produce_num, box=self.box_of_screen(*self.CHALLENGE_BUTTON_REGION))
 
-    def _enter_activity(self):
+    def _open_stage_selection(self):
         self.log_info("开始影拓丰碑任务", notify=True)
         self.press_key("f8")
         find_yingtuo_entrance = False

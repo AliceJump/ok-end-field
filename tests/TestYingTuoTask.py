@@ -113,7 +113,7 @@ class TestYingTuoTask(unittest.TestCase):
 
     def test_activity_base_runs_battle_steps_in_order_and_skips_cleared_stages(self):
         task = Mock()
-        task._select_activity_for_battle.side_effect = lambda: ActivityBattleTask._select_activity_for_battle(task)
+        task._open_activity_entry.side_effect = lambda: ActivityBattleTask._open_activity_entry(task)
         task._run_activity_stages.side_effect = lambda: ActivityBattleTask._run_activity_stages(task)
         task.run_activity_battle.side_effect = lambda **kwargs: ActivityBattleTask.run_activity_battle(task, **kwargs)
         task._activity_stages.return_value = (1, 2)
@@ -124,10 +124,10 @@ class TestYingTuoTask(unittest.TestCase):
         call = unittest.mock.call
         self.assertEqual(task.mock_calls, [
             call.ensure_main(time_out=400),
-            call._select_activity_for_battle(),
+            call._open_activity_entry(),
             call._activity_entry_matcher(),
             call._select_activity(task._activity_entry_matcher.return_value),
-            call._enter_activity(),
+            call._open_stage_selection(),
             call._run_activity_stages(),
             call._activity_stages(),
             call.run_activity_battle(stages=(1, 2), transition_recovery=task._dismiss_battle_dialog),
@@ -140,7 +140,7 @@ class TestYingTuoTask(unittest.TestCase):
 
     def test_activity_does_not_enter_when_menu_item_cannot_be_selected(self):
         task = Mock()
-        task._select_activity_for_battle.side_effect = lambda: ActivityBattleTask._select_activity_for_battle(task)
+        task._open_activity_entry.side_effect = lambda: ActivityBattleTask._open_activity_entry(task)
         task._run_activity_stages.side_effect = lambda: ActivityBattleTask._run_activity_stages(task)
         task.run_activity_battle.side_effect = lambda **kwargs: ActivityBattleTask.run_activity_battle(task, **kwargs)
         task._select_activity.return_value = False
@@ -148,7 +148,7 @@ class TestYingTuoTask(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "未找到活动入口"):
             WarEchoTask.run_activity_battle(task)
 
-        task._enter_activity.assert_not_called()
+        task._open_stage_selection.assert_not_called()
         task._activity_stages.assert_not_called()
 
     def test_activity_closes_only_a_matched_dialog_before_combat(self):
@@ -955,13 +955,13 @@ class TestYingTuoTask(unittest.TestCase):
         task._last_normal_attempt_recorded = True
         task._abandoned_normal_challenges = 0
         task._wait_monument.return_value = False
-        task._enter_activity.return_value = True
+        task._open_stage_selection.return_value = True
 
         YingTuoTask._recover_entered_normal_challenge(task, "挑战退出到主界面")
 
         self.assertEqual(task._abandoned_normal_challenges, 1)
         task.ensure_main.assert_called_once_with(time_out=180)
-        task._enter_activity.assert_called_once_with()
+        task._open_stage_selection.assert_called_once_with()
 
     def test_debug_overlay_draws_gray_bar_boxes(self):
         task = _FakeYingTuoTask()

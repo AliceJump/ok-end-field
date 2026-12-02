@@ -8,9 +8,20 @@ class ActivityBattleError(RuntimeError):
 
 
 class ActivityBattleTask(SearchMixin, BattleMixin):
-    """活动层：进入活动 → 安排关卡与批次 → 领奖或继续下一批
+    """活动战斗流程。
 
-    关卡层：选择关卡 → 确认配队 → 等待入场 → 执行挑战 → 处理结算
+    run_activity_battle()
+    ├─ ensure_main()                         恢复主界面
+    ├─ _open_activity_entry()                打开活动入口并检查状态
+    ├─ _open_stage_selection()               打开关卡选择页
+    └─ _run_activity_stages()                安排关卡与活动收尾
+       └─ 遍历 stages
+          ├─ _select_stage_for_battle(stage) 选择目标或跳过
+          ├─ run_stage_battle()              配队、入场、战斗、退出结算
+          └─ _confirm_stage_result(stage)    核对同一目标的结果
+
+    stage 由子类定义，可以是关卡编号、界面定位结果或包含难度的元组。
+    基类将同一个 stage 传给选关和结果检查。传入 stages 时直接执行关卡循环。
     """
 
     CHALLENGE_BUTTON_REGION = (0.934, 0.881, 0.977, 0.965)  # 详情和编队页共用的右下角图标区域
@@ -27,7 +38,7 @@ class ActivityBattleTask(SearchMixin, BattleMixin):
         """运行完整活动，或处理调用方已进入的一批关卡。"""
         if stages is None:
             self.ensure_main(time_out=400)
-            if self._select_activity_for_battle() is False or self._enter_activity() is False:
+            if self._open_activity_entry() is False or self._open_stage_selection() is False:
                 return None
             return self._run_activity_stages()
         for stage in stages:
@@ -39,7 +50,7 @@ class ActivityBattleTask(SearchMixin, BattleMixin):
                 return self._handle_stage_failure("未能返回关卡详情页")
         return True
 
-    def _select_activity_for_battle(self):
+    def _open_activity_entry(self):
         if not self._select_activity(self._activity_entry_matcher()):
             raise ActivityBattleError("未找到活动入口")
 
@@ -58,7 +69,7 @@ class ActivityBattleTask(SearchMixin, BattleMixin):
         """提供活动中心条目的 OCR 匹配词。"""
         raise NotImplementedError
 
-    def _enter_activity(self):
+    def _open_stage_selection(self):
         """进入可选关的活动页面。"""
         raise NotImplementedError
 
