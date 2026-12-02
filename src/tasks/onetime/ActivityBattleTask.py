@@ -18,7 +18,7 @@ class ActivityBattleTask(SearchMixin, BattleMixin):
        └─ 遍历 stages
           ├─ _select_stage_for_battle(stage) 选择目标或跳过
           ├─ run_stage_battle()              配队、入场、战斗、退出结算
-          └─ _confirm_stage_result(stage)    核对同一目标的结果
+          └─ _confirm_stage_result(stage)    执行活动需要的结算后检查
 
     stage 由子类定义，可以是关卡编号、界面定位结果或包含难度的元组。
     基类将同一个 stage 传给选关和结果检查。传入 stages 时直接执行关卡循环。
@@ -82,8 +82,7 @@ class ActivityBattleTask(SearchMixin, BattleMixin):
         raise NotImplementedError
 
     def _confirm_stage_result(self, stage):
-        """退出结算后验证该关的进度。"""
-        raise NotImplementedError
+        """退出结算后执行活动专属检查，返回 False 表示检查失败。"""
 
     def _on_activity_completed(self):
         """所有关卡处理后执行活动专属收尾。"""

@@ -14,8 +14,6 @@ from src.image.yingtuo_poster_template import (
     poster_view_changed,
 )
 from src.tasks.mixin.battle_mixin import BattleMixin
-from src.tasks.onetime.ActivityBattleTask import ActivityBattleTask
-from src.tasks.onetime.WarEchoTask import WarEchoTask
 from src.tasks.onetime.YingTuoTask import YingTuoError, YingTuoTask, _settled
 
 
@@ -103,114 +101,14 @@ class TestYingTuoTask(unittest.TestCase):
                 task.strafe_search.return_value = "combat"
                 recovery = Mock()
 
-                task._fight_in_battle_space.side_effect = lambda: YingTuoTask._fight_in_battle_space(task)
-                task._exit_activity_battle.side_effect = lambda: YingTuoTask._exit_activity_battle(task)
                 self.assertEqual(YingTuoTask.battle_and_exit(task, transition_recovery=recovery), entered)
 
                 task.wait_battle_space.assert_called_once_with(transition_recovery=recovery)
                 self.assertEqual(task.auto_battle.call_count, int(entered))
                 self.assertEqual(task.wait_click_feature.call_count, int(entered))
 
-    def test_activity_base_runs_battle_steps_in_order_and_skips_cleared_stages(self):
-        task = Mock()
-        task._open_activity_entry.side_effect = lambda: ActivityBattleTask._open_activity_entry(task)
-        task._run_activity_stages.side_effect = lambda: ActivityBattleTask._run_activity_stages(task)
-        task.run_activity_battle.side_effect = lambda **kwargs: ActivityBattleTask.run_activity_battle(task, **kwargs)
-        task._activity_stages.return_value = (1, 2)
-        task._select_stage_for_battle.side_effect = [False, True]
-
-        self.assertTrue(WarEchoTask.run_activity_battle(task))
-
-        call = unittest.mock.call
-        self.assertEqual(task.mock_calls, [
-            call.ensure_main(time_out=400),
-            call._open_activity_entry(),
-            call._activity_entry_matcher(),
-            call._select_activity(task._activity_entry_matcher.return_value),
-            call._open_stage_selection(),
-            call._run_activity_stages(),
-            call._activity_stages(),
-            call.run_activity_battle(stages=(1, 2), transition_recovery=task._dismiss_battle_dialog),
-            call._select_stage_for_battle(1),
-            call._select_stage_for_battle(2),
-            call.run_stage_battle(transition_recovery=task._dismiss_battle_dialog),
-            call._confirm_stage_result(2),
-            call._on_activity_completed(),
-        ])
-
-    def test_activity_does_not_enter_when_menu_item_cannot_be_selected(self):
-        task = Mock()
-        task._open_activity_entry.side_effect = lambda: ActivityBattleTask._open_activity_entry(task)
-        task._run_activity_stages.side_effect = lambda: ActivityBattleTask._run_activity_stages(task)
-        task.run_activity_battle.side_effect = lambda **kwargs: ActivityBattleTask.run_activity_battle(task, **kwargs)
-        task._select_activity.return_value = False
-
-        with self.assertRaisesRegex(RuntimeError, "未找到活动入口"):
-            WarEchoTask.run_activity_battle(task)
-
-        task._open_stage_selection.assert_not_called()
-        task._activity_stages.assert_not_called()
-
-    def test_activity_closes_only_a_matched_dialog_before_combat(self):
-        for close in (None, object()):
-            with self.subTest(close=close):
-                task = Mock()
-                task.BATTLE_DIALOG_CLOSE_REGION = WarEchoTask.BATTLE_DIALOG_CLOSE_REGION
-                task.wait_feature.return_value = close
-                task._find_battle_dialog_close.side_effect = lambda **kwargs: WarEchoTask._find_battle_dialog_close(task, **kwargs)
-                task._dismiss_battle_dialog.side_effect = lambda **kwargs: WarEchoTask._dismiss_battle_dialog(task, **kwargs)
-
-                WarEchoTask._fight_in_battle_space(task)
-
-                task.start_touch_challenge.assert_called_once_with()
-                task.auto_battle.assert_called_once_with()
-                self.assertEqual(task.wait_feature.call_args.args, (fL.close,))
-                self.assertEqual(task.wait_feature.call_args.kwargs["time_out"], 2)
-                self.assertEqual(task.wait_feature.call_args.kwargs["settle_time"], 0.2)
-                self.assertFalse(task.wait_feature.call_args.kwargs["raise_if_not_found"])
-                if close is None:
-                    task.click.assert_not_called()
-                else:
-                    task.click.assert_called_once_with(close, after_sleep=0.2)
-                    self.assertLess(
-                        task.mock_calls.index(unittest.mock.call.click(close, after_sleep=0.2)),
-                        task.mock_calls.index(unittest.mock.call.start_touch_challenge()),
-                    )
-
-    def test_war_echo_reuses_yingtuo_settlement_timeout(self):
-        task = Mock()
-        task._click_until_transition.side_effect = (
-            lambda locate, wait_target, **kwargs: WarEchoTask._click_until_transition(task, locate, wait_target, **kwargs)
-        )
-        task.wait_until.side_effect = [None, "overview"]
-
-        self.assertTrue(WarEchoTask._exit_activity_battle(task))
-
-        call = unittest.mock.call
-        self.assertEqual(task.wait_feature.call_args_list, [
-            call(fL.select_confirm, box=task.box_of_screen.return_value, time_out=10,
-                 settle_time=0.5, raise_if_not_found=False),
-            *[call(fL.select_confirm, box=task.box_of_screen.return_value, time_out=0.5,
-                   settle_time=0.2, raise_if_not_found=False)] * 2,
-        ])
-        self.assertEqual(task.click_relative.call_args_list, [unittest.mock.call(0.906, 0.898)] * 2)
-
-    def test_war_echo_reopens_requested_stage_after_overview_return(self):
-        task = Mock(
-            CHALLENGE_BUTTON_REGION=WarEchoTask.CHALLENGE_BUTTON_REGION,
-            STAGE_TABS=WarEchoTask.STAGE_TABS,
-            STAGE_CARDS=WarEchoTask.STAGE_CARDS,
-        )
-        task.wait_until.return_value = "overview"
-
-        self.assertTrue(WarEchoTask._select_stage(task, 2))
-
-        self.assertEqual(task.click_relative.call_args_list, [
-            unittest.mock.call(0.50, 0.60), unittest.mock.call(0.21, 0.04),
-        ])
-
     def test_challenge_moves_to_touch_prompt_before_combat(self):
-        task = Mock(BATTLE_DIALOG_CLOSE_REGION=None)
+        task = Mock()
         task.start_touch_challenge.side_effect = lambda: BattleMixin.start_touch_challenge(task)
         prompt = [object()]
         task.in_combat.side_effect = [False, False]
@@ -224,8 +122,6 @@ class TestYingTuoTask(unittest.TestCase):
             return check()
 
         task.strafe_search.side_effect = search
-        task._fight_in_battle_space.side_effect = lambda: YingTuoTask._fight_in_battle_space(task)
-        task._exit_activity_battle.side_effect = lambda: YingTuoTask._exit_activity_battle(task)
         self.assertTrue(YingTuoTask.battle_and_exit(task))
         task.wait_ocr.assert_called_with(
             match=task.lang.daily_battle_mixin.k_4cc61900, time_out=1, box=task.box.bottom_right, log=True
@@ -242,8 +138,6 @@ class TestYingTuoTask(unittest.TestCase):
         task.start_touch_challenge.side_effect = lambda: BattleMixin.start_touch_challenge(task)
         task.in_combat.return_value = True
         task.strafe_search.side_effect = lambda check, **kwargs: check()
-        task._fight_in_battle_space.side_effect = lambda: YingTuoTask._fight_in_battle_space(task)
-        task._exit_activity_battle.side_effect = lambda: YingTuoTask._exit_activity_battle(task)
         self.assertTrue(YingTuoTask.battle_and_exit(task))
         task.wait_ocr.assert_called_once()
         task.move_keys.assert_not_called()
@@ -253,8 +147,6 @@ class TestYingTuoTask(unittest.TestCase):
         task = Mock()
         task.start_touch_challenge.side_effect = lambda: BattleMixin.start_touch_challenge(task)
         task.strafe_search.return_value = None
-        task._fight_in_battle_space.side_effect = lambda: YingTuoTask._fight_in_battle_space(task)
-        task._exit_activity_battle.side_effect = lambda: YingTuoTask._exit_activity_battle(task)
         self.assertFalse(YingTuoTask.battle_and_exit(task))
         task.press_key.assert_not_called()
         task.auto_battle.assert_not_called()
@@ -265,17 +157,11 @@ class TestYingTuoTask(unittest.TestCase):
         task.start_touch_challenge.side_effect = lambda: BattleMixin.start_touch_challenge(task)
         task.strafe_search.return_value = "combat"
         task.auto_battle.return_value = False
-        task._fight_in_battle_space.side_effect = lambda: YingTuoTask._fight_in_battle_space(task)
-        task._exit_activity_battle.side_effect = lambda: YingTuoTask._exit_activity_battle(task)
         self.assertFalse(YingTuoTask.battle_and_exit(task))
         task.wait_click_feature.assert_not_called()
 
     def test_challenge_passes_entry_retry_to_battle(self):
-        task = Mock(CHALLENGE_BUTTON_REGION=YingTuoTask.CHALLENGE_BUTTON_REGION)
-        task.run_activity_battle.side_effect = lambda **kwargs: ActivityBattleTask.run_activity_battle(task, **kwargs)
-        task._select_stage_for_battle.side_effect = lambda stage: YingTuoTask._select_stage_for_battle(task, stage)
-        task._handle_stage_failure.side_effect = lambda reason: YingTuoTask._handle_stage_failure(task, reason)
-        task.run_stage_battle.side_effect = lambda **kwargs: YingTuoTask.run_stage_battle(task, **kwargs)
+        task = Mock()
         task.find_normal_challenge.side_effect = [True, False]
         task.wait_until.return_value = [object()]
 
@@ -285,26 +171,18 @@ class TestYingTuoTask(unittest.TestCase):
 
     def test_normal_stage_turns_hardship_off_before_entering(self):
         # 实录中打完普通关卡后，游戏把详情页切到了苦难模式
-        task = Mock(CHALLENGE_BUTTON_REGION=YingTuoTask.CHALLENGE_BUTTON_REGION)
-        task.run_activity_battle.side_effect = lambda **kwargs: ActivityBattleTask.run_activity_battle(task, **kwargs)
-        task._select_stage_for_battle.side_effect = lambda stage: YingTuoTask._select_stage_for_battle(task, stage)
-        task._handle_stage_failure.side_effect = lambda reason: YingTuoTask._handle_stage_failure(task, reason)
-        task.run_stage_battle.side_effect = lambda **kwargs: YingTuoTask.run_stage_battle(task, **kwargs)
+        task = Mock()
         task.find_normal_challenge.side_effect = [True, False]
         task.wait_until.return_value = [object()]
 
         self.assertTrue(YingTuoTask.challenge_normal_stages(task))
 
         names = [name for name, *_ in task.mock_calls]
-        self.assertLess(names.index("_set_hardship_mode"), names.index("_open_team_selection"))
-        self.assertLess(names.index("_open_team_selection"), names.index("_confirm_team"))
+        self.assertLess(names.index("_set_hardship_mode"), names.index("_click_challenge_and_enter"))
         task._set_hardship_mode.assert_called_once_with(False)
 
     def test_normal_stage_raises_when_hardship_stays_on(self):
         task = Mock()
-        task.run_activity_battle.side_effect = lambda **kwargs: ActivityBattleTask.run_activity_battle(task, **kwargs)
-        task._select_stage_for_battle.side_effect = lambda stage: YingTuoTask._select_stage_for_battle(task, stage)
-        task._handle_stage_failure.side_effect = lambda reason: YingTuoTask._handle_stage_failure(task, reason)
         task.find_normal_challenge.return_value = True
         task.wait_until.return_value = [object()]
         task._set_hardship_mode.return_value = False
@@ -312,10 +190,10 @@ class TestYingTuoTask(unittest.TestCase):
         with self.assertRaisesRegex(YingTuoError, "未能关闭苦难模式"):
             YingTuoTask.challenge_normal_stages(task)
 
-        task.run_stage_battle.assert_not_called()
+        task._click_challenge_and_enter.assert_not_called()
 
     def test_retry_entry_only_clicks_visible_entry_button(self):
-        task = Mock(CHALLENGE_BUTTON_REGION=(0.9, 0.9, 0.98, 0.97))
+        task = Mock()
         button = object()
         task.find_one.side_effect = [None, button]
 
@@ -325,7 +203,6 @@ class TestYingTuoTask(unittest.TestCase):
 
         task.click.assert_called_once_with(button, after_sleep=0.5)
         task.find_one.assert_called_with(feature=fL.give_gift, box=task.box_of_screen.return_value)
-        task.box_of_screen.assert_called_with(*task.CHALLENGE_BUTTON_REGION)
 
     def test_hardship_enters_then_evacuates(self):
         """苦难任务入场即算完成：入场后点撤离，回详情页后关掉苦难模式。"""
@@ -335,8 +212,7 @@ class TestYingTuoTask(unittest.TestCase):
         YingTuoTask.challenge_hardship(task)
 
         task._open_leftmost_poster.assert_called_once_with()
-        task._open_team_selection.assert_called_once_with()
-        task._confirm_team.assert_called_once_with()
+        task._click_challenge_and_enter.assert_called_once_with()
         task._evacuate.assert_called_once_with()
         self.assertEqual(task._set_hardship_mode.call_args_list, [call(True), call(False)])
         task.return_to_monument.assert_called_once_with()
@@ -358,8 +234,7 @@ class TestYingTuoTask(unittest.TestCase):
 
         YingTuoTask.challenge_hardship(task)
 
-        task._open_team_selection.assert_not_called()
-        task._confirm_team.assert_not_called()
+        task._click_challenge_and_enter.assert_not_called()
         task.return_to_monument.assert_called_once_with()
 
     def test_hardship_raises_when_stuck_after_evacuating(self):
@@ -891,8 +766,6 @@ class TestYingTuoTask(unittest.TestCase):
         task.wait_battle_space.return_value = True
         task.strafe_search.return_value = "combat"
         task.auto_battle.return_value = False
-        task._fight_in_battle_space.side_effect = lambda: YingTuoTask._fight_in_battle_space(task)
-        task._exit_activity_battle.side_effect = lambda: YingTuoTask._exit_activity_battle(task)
         self.assertFalse(YingTuoTask.battle_and_exit(task))
         self.assertEqual(len(task._entered_poster_templates), 1)
         self.assertTrue(np.array_equal(task._entered_poster_templates[0], template))
@@ -920,10 +793,6 @@ class TestYingTuoTask(unittest.TestCase):
 
     def test_failed_entered_poster_resumes_other_poster(self):
         task = Mock()
-        task.run_activity_battle.side_effect = lambda **kwargs: ActivityBattleTask.run_activity_battle(task, **kwargs)
-        task._select_stage_for_battle.side_effect = lambda stage: YingTuoTask._select_stage_for_battle(task, stage)
-        task._handle_stage_failure.side_effect = lambda reason: YingTuoTask._handle_stage_failure(task, reason)
-        task.run_stage_battle.side_effect = lambda **kwargs: YingTuoTask.run_stage_battle(task, **kwargs)
         task.find_normal_challenge.side_effect = [True, False]
         task.wait_until.return_value = [object()]
         task._last_normal_attempt_recorded = True
@@ -935,10 +804,6 @@ class TestYingTuoTask(unittest.TestCase):
 
     def test_failed_unentered_poster_still_raises(self):
         task = Mock()
-        task.run_activity_battle.side_effect = lambda **kwargs: ActivityBattleTask.run_activity_battle(task, **kwargs)
-        task._select_stage_for_battle.side_effect = lambda stage: YingTuoTask._select_stage_for_battle(task, stage)
-        task._handle_stage_failure.side_effect = lambda reason: YingTuoTask._handle_stage_failure(task, reason)
-        task.run_stage_battle.side_effect = lambda **kwargs: YingTuoTask.run_stage_battle(task, **kwargs)
         task._last_normal_attempt_recorded = False
         task.find_normal_challenge.return_value = True
         task.wait_until.return_value = [object()]
@@ -955,13 +820,13 @@ class TestYingTuoTask(unittest.TestCase):
         task._last_normal_attempt_recorded = True
         task._abandoned_normal_challenges = 0
         task._wait_monument.return_value = False
-        task._open_stage_selection.return_value = True
+        task.enter_yingtuo.return_value = True
 
         YingTuoTask._recover_entered_normal_challenge(task, "挑战退出到主界面")
 
         self.assertEqual(task._abandoned_normal_challenges, 1)
         task.ensure_main.assert_called_once_with(time_out=180)
-        task._open_stage_selection.assert_called_once_with()
+        task.enter_yingtuo.assert_called_once_with()
 
     def test_debug_overlay_draws_gray_bar_boxes(self):
         task = _FakeYingTuoTask()

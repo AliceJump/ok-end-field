@@ -28,8 +28,8 @@ class WarEchoTask(ActivityBattleTask):  # 独立运行当轮战争回响
         self._select_hard_difficulty()  # 只打困难
         return True  # 可以进入编队页
 
-    def _on_activity_completed(self):  # 本轮关卡已逐个确认
-        self.log_info("本轮战争回响困难关卡已通关", notify=True)  # 三关都已确认
+    def _on_activity_completed(self):  # 本轮关卡已逐个处理
+        self.log_info("本轮战争回响困难关卡已处理", notify=True)
 
     def _activity_entry_matcher(self):  # 提供活动中心列表的本地化匹配词
         return self.lang.war_echo.activity_name  # 活动条目可能随轮换换位
@@ -81,12 +81,6 @@ class WarEchoTask(ActivityBattleTask):  # 独立运行当轮战争回响
     def _is_hard_cleared(self):  # 用第二颗星判断困难通关
         center = self.box_of_screen(0.154, 0.161, 0.159, 0.170)  # 1920×1080 下约为第二颗星中心 10×10 像素
         return self.find_color(self.WHITE, center)  # 空心星轮廓留在采样区外
-
-    def _confirm_stage_result(self, index):  # 退出结算后确认困难进度
-        if not self._select_stage(index, time_out=60) or not self.wait_until(  # 重开该关详情
-            self._is_hard_cleared, time_out=8, settle_time=0.3, raise_if_not_found=False,  # 等待星数写回
-        ):  # 确认进度后才继续
-            raise ActivityBattleError("未确认困难通关")  # 下次运行重新读取进度
 
     def _exit_activity_battle(self):  # 战争回响的结算采用白色对勾
         box = self.box_of_screen(0.844, 0.873, 0.875, 0.923)  # 对勾只用于定位「完成」
