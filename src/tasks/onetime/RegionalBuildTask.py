@@ -775,7 +775,7 @@ class RegionalBuildTask(RegionScopeMixin, Common, MapMixin, ZipLineMixin):
                         box=self.box.center,
                         time_out=3,
                     ),
-                    pre_action=lambda x=c_x, y=c_y: self.click(x, y, after_sleep=0.5),
+                    pre_action=lambda x=c_x, y=c_y: self.click(x, y),
                     time_out=20,
                     settle_time=0,
                 ):
