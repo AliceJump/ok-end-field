@@ -325,7 +325,7 @@ class DailyTask(Common, EndCommandMixin, AccountMixin):
         self.war_echo_feature = DailyFeature(
             self,
             DailyWarEchoTask,
-            switch_key="战争回响",
+            switch_key="⭐战争回响",
             predicate=lambda: self._task_selected(self.CFG_BATTLE_TASKS, "战争回响"),
         )
         self.home_point_feature = DailyFeature(

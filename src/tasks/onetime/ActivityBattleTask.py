@@ -56,7 +56,7 @@ class ActivityBattleTask(SearchMixin, BattleMixin):
 
     def _run_activity_stages(self):
         if not self.run_activity_battle(
-            stages=self._activity_stages(), transition_recovery=self._dismiss_battle_dialog,
+            stages=self._activity_stages(), transition_recovery=self._recover_battle_entry,
         ):
             return False
         self._on_activity_completed()
@@ -134,6 +134,10 @@ class ActivityBattleTask(SearchMixin, BattleMixin):
             feature=feature, box=self.box_of_screen(*self.CHALLENGE_BUTTON_REGION),
             time_out=10, settle_time=0.5, raise_if_not_found=False,
         )
+
+    def _recover_battle_entry(self):
+        self._retry_entry()
+        self._dismiss_battle_dialog()
 
     def _retry_entry(self):  # 加载等待期间只重试仍在画面上的编队按钮
         button = self.find_one(feature=fL.give_gift, box=self.box_of_screen(*self.CHALLENGE_BUTTON_REGION))

@@ -4005,3 +4005,6 @@ msgstr "Daily War Echoes"
 
 msgid "选择一键日常执行的战斗任务。"
 msgstr "Select the combat tasks to run in Daily Routine."
+
+msgid "⭐战争回响"
+msgstr "⭐War Echoes"

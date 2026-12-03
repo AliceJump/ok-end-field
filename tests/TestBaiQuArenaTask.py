@@ -378,10 +378,10 @@ class TestActivityBattleFlow(unittest.TestCase):
             call._open_stage_selection(),
             call._run_activity_stages(),
             call._activity_stages(),
-            call.run_activity_battle(stages=(1, 2), transition_recovery=task._dismiss_battle_dialog),
+            call.run_activity_battle(stages=(1, 2), transition_recovery=task._recover_battle_entry),
             call._select_stage_for_battle(1),
             call._select_stage_for_battle(2),
-            call.run_stage_battle(transition_recovery=task._dismiss_battle_dialog),
+            call.run_stage_battle(transition_recovery=task._recover_battle_entry),
             call._confirm_stage_result(2),
             call._on_activity_completed(),
         ])

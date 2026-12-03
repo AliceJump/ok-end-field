@@ -4143,3 +4143,6 @@ msgstr "Ecos de guerra diarios"
 
 msgid "选择一键日常执行的战斗任务。"
 msgstr "Selecciona las tareas de combate de la rutina diaria."
+
+msgid "⭐战争回响"
+msgstr "⭐Ecos de guerra"
