@@ -103,7 +103,7 @@ jobs:
       - name: Generate GitHub App token for tag creation
         id: app-token
         if: steps.check.outputs.changed == 'true'
-        uses: actions/create-github-app-token@v1
+        uses: actions/create-github-app-token@v3
         with:
           # App ID 是公开信息，放明文 variable 即可（Settings → Variables）
           app-id: ${{ vars.RELEASE_APP_ID }}

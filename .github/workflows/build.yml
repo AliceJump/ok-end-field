@@ -493,14 +493,15 @@ jobs:
           "safe_tag=$safe" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
 
       - name: Download build artifacts
-        uses: actions/download-artifact@v6
+        uses: actions/download-artifact@v8
         with:
           # 与 build job 上传的 safe_tag 名保持一致，避免 tag 含 / 时下载失败
           name: pyappify_dist-${{ steps.tag.outputs.safe_tag }}
           path: pyappify_dist
+          digest-mismatch: warn
 
       - name: Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3
         with:
           tag_name: ${{ steps.tag.outputs.tag }}
           draft: false
