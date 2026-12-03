@@ -16,6 +16,8 @@ class WarEchoTask(ActivityBattleTask):  # 独立运行当轮战争回响
         self.description = "挑战本轮尚未通关的战争回响困难关卡"  # 每轮处理三个关卡
         self.group_name = "战斗"  # 放入战斗分组
         self.icon = Icons.Battle  # 使用通用战斗图标
+        self.stage_skip_checks = [self._is_hard_cleared, self._has_difficulty_medal]  # 按顺序检查跳过条件
+        self.stage_result_handlers = [self._handle_failed_result, self._handle_challenge_result]  # 各结算自行退出并核对落点
 
     def _activity_stages(self):  # 按位置遍历轮换关卡
         return range(1, len(self.STAGE_TABS) + 1)  # 兼容关卡名轮换
@@ -23,8 +25,6 @@ class WarEchoTask(ActivityBattleTask):  # 独立运行当轮战争回响
     def _select_stage_for_battle(self, index):  # 选择该关的困难难度
         if not self._select_stage(index):  # 进入并确认指定关卡
             raise ActivityBattleError("未能进入关卡详情")  # 无法确认关卡时停止
-        if self._is_hard_cleared():  # 查看第二颗星的内部填充色
-            return False  # 跳过已通过困难的关卡
         self._select_hard_difficulty()  # 只打困难
         return True  # 可以进入编队页
 
@@ -78,16 +78,16 @@ class WarEchoTask(ActivityBattleTask):  # 独立运行当轮战争回响
             return "detail"  # 可以切换顶部关卡标签
         return None  # 转场期间继续等待
 
-    def _is_hard_cleared(self):  # 用第二颗星判断困难通关
+    def _is_hard_cleared(self, stage):  # 用第二颗星判断困难通关
         center = self.box_of_screen(0.154, 0.161, 0.159, 0.170)  # 1920×1080 下约为第二颗星中心 10×10 像素
         return self.find_color(self.WHITE, center)  # 空心星轮廓留在采样区外
 
-    def _exit_activity_battle(self):  # 战争回响的结算采用白色对勾
+    def _handle_challenge_result(self, stage):  # 战争回响的结算采用白色对勾
         box = self.box_of_screen(0.844, 0.873, 0.875, 0.923)  # 对勾只用于定位「完成」
         if not self.wait_feature(  # 先确认结算按钮已稳定
-            fL.select_confirm, box=box, time_out=10, settle_time=0.5, raise_if_not_found=False,
+            fL.select_confirm, box=box, time_out=0.5, settle_time=0.2, raise_if_not_found=False,
         ):  # 等待白色对勾
-            return False  # 未确认结算按钮
+            return None  # 未匹配，让基类尝试后续结算处理器
         return self._click_until_transition(  # 共用演武的点击、重试和页面验证
             lambda: self.wait_feature(  # 每次点击前确认结算按钮仍稳定可见
                 fL.select_confirm, box=box, time_out=0.5, settle_time=0.2, raise_if_not_found=False,
@@ -95,3 +95,30 @@ class WarEchoTask(ActivityBattleTask):  # 独立运行当轮战争回响
             lambda wait: self.wait_until(self._stage_page, time_out=wait, settle_time=0.3, raise_if_not_found=False),
             point=(0.906, 0.898), timeout=60,  # 点按钮主体并确认返回
         )
+
+    def _failed_leave_button(self):  # 复用取消叉号，限制在截图中的失败离开按钮
+        return self.wait_feature(  # 深色圆底与模板反色，局部阈值兼容图标描边差异
+            fL.skip_dialog_cancel, box=self.box_of_screen(0.68, 0.90, 0.71, 0.94),
+            use_gray_scale=True, frame_processor=lambda crop: 255 - crop, threshold=0.7,
+            time_out=0.5, settle_time=0.2, raise_if_not_found=False,
+        )
+
+    def is_battle_settlement(self):  # 失败也属于结算，及时结束自动战斗等待
+        return bool(self._failed_leave_button()) or super().is_battle_settlement()  # 保留已有成功结算检测
+
+    def _handle_failed_result(self, stage):  # 失败结算负责离开和核对返回页面
+        if not self._failed_leave_button():  # 未出现离开叉号时交给后续处理器
+            return None  # 尚未匹配失败结算
+        returned = self._click_until_transition(  # 复用有界点击重试与转场确认
+            self._failed_leave_button,
+            lambda wait: self.wait_until(self._stage_page, time_out=wait, settle_time=0.3, raise_if_not_found=False),
+            point=(0.63, 0.918), timeout=60,  # 根据截图估算离开按钮主体，避开重新挑战
+        )
+        if not returned:  # 未确认返回时明确停止，不尝试其他结算按钮
+            raise ActivityBattleError("未能返回关卡详情页")  # 避免在未知页面继续选关
+        return True  # 结算已处理并确认返回，继续下一关，不表示本关通关
+
+    def _has_difficulty_medal(self, stage):  # 已领取当前难度奖牌时也跳过
+        inside = self.box_of_screen(0.603, 0.907, 0.619, 0.926)  # 根据截图取奖牌内部，避开轮廓和下方文字
+        gray = {channel: (155, 210) for channel in ("r", "g", "b")}  # 奖牌内部浅灰填充
+        return self.find_color(gray, inside, threshold=0.8)  # 大部分采样区为浅灰时才确认奖牌

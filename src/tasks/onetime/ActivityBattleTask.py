@@ -16,16 +16,23 @@ class ActivityBattleTask(SearchMixin, BattleMixin):
     ├─ _open_stage_selection()               打开关卡选择页
     └─ _run_activity_stages()                安排关卡与活动收尾
        └─ 遍历 stages
-          ├─ _select_stage_for_battle(stage) 选择目标或跳过
-          ├─ run_stage_battle()              配队、入场、战斗、退出结算
-          └─ _confirm_stage_result(stage)    执行活动需要的结算后检查
+          ├─ _select_stage_for_battle(stage) 选择关卡和难度
+          ├─ stage_skip_checks              顺序检查，任一满足则跳过
+          └─ run_stage_battle(stage)         配队、入场、战斗
+             └─ stage_result_handlers       首个匹配者退出结算并核对返回页面
 
     stage 由子类定义，可以是关卡编号、界面定位结果或包含难度的元组。
-    基类将同一个 stage 传给选关和结果检查。传入 stages 时直接执行关卡循环。
+    两个列表由子类初始化赋值，回调均接收 stage。
+    结算处理器返回 None 表示未匹配，True/False 表示结算处理成功/失败，不代表挑战胜负。
     """
 
     CHALLENGE_BUTTON_REGION = (0.934, 0.881, 0.977, 0.965)  # 详情和编队页共用的右下角图标区域
     BATTLE_DIALOG_CLOSE_REGION = None
+
+    def __init__(self, *args, **kwargs):  # 为每个任务实例独立保存处理顺序
+        super().__init__(*args, **kwargs)  # 初始化任务和战斗配置
+        self.stage_skip_checks = []  # 子类提供接收 stage 的跳过条件
+        self.stage_result_handlers = []  # 子类提供识别、退出和核对页面的处理器
 
     def run(self):
         try:
@@ -44,10 +51,10 @@ class ActivityBattleTask(SearchMixin, BattleMixin):
         for stage in stages:
             if not self._select_stage_for_battle(stage):
                 continue
-            if not self.run_stage_battle(transition_recovery=transition_recovery):
+            if any(check(stage) for check in self.stage_skip_checks):  # 首个满足的条件跳过当前关卡
+                continue  # 后续条件无需执行
+            if not self.run_stage_battle(stage, transition_recovery=transition_recovery):
                 return self._handle_stage_failure("战斗未正常完成")
-            if self._confirm_stage_result(stage) is False:
-                return self._handle_stage_failure("未能返回关卡详情页")
         return True
 
     def _open_activity_entry(self):
@@ -78,20 +85,17 @@ class ActivityBattleTask(SearchMixin, BattleMixin):
         raise NotImplementedError
 
     def _select_stage_for_battle(self, stage):
-        """选择关卡和难度。返回 False 跳过已完成的关卡。"""
+        """选择关卡和难度，无法选择时抛出异常。"""
         raise NotImplementedError
-
-    def _confirm_stage_result(self, stage):
-        """退出结算后执行活动专属检查，返回 False 表示检查失败。"""
 
     def _on_activity_completed(self):
         """所有关卡处理后执行活动专属收尾。"""
 
-    def run_stage_battle(self, transition_recovery=None):
+    def run_stage_battle(self, stage, transition_recovery=None):
         """从已选关卡确认编队，等待入场、战斗并退出结算。"""
         self._open_team_selection()
         self._confirm_team()
-        return self.battle_and_exit(transition_recovery=transition_recovery)
+        return self.battle_and_exit(stage, transition_recovery=transition_recovery)
 
     def _select_activity(self, matcher):
         """在活动中心左侧列表查找可能换位的活动入口。"""
@@ -160,7 +164,7 @@ class ActivityBattleTask(SearchMixin, BattleMixin):
                 return state
         return wait_target(timeout)
 
-    def battle_and_exit(self, transition_recovery=None):
+    def battle_and_exit(self, stage, transition_recovery=None):
         """等待入场、触碰开战、自动战斗并点击该副本的结算按钮。"""
         if not self.wait_battle_space(transition_recovery=transition_recovery):
             return False
@@ -168,10 +172,7 @@ class ActivityBattleTask(SearchMixin, BattleMixin):
             self._fight_in_battle_space()
         except ActivityBattleError:
             return False
-        if not self._exit_activity_battle():
-            self.log_info("未能退出按钮")
-            return False
-        return True
+        return self._handle_stage_result(stage)  # 结算处理器同时负责退出和核对落点
 
     def _fight_in_battle_space(self):
         # HUD 可能先于说明弹窗出现，短暂等待可选的关闭图标。
@@ -181,11 +182,13 @@ class ActivityBattleTask(SearchMixin, BattleMixin):
         if not self.auto_battle():
             raise ActivityBattleError("未确认战斗结算")
 
-    def _exit_activity_battle(self):
-        return self.wait_click_feature(
-            feature=fL.left_battle,
-            vertical_variance=0.1,
-            time_out=10,
-            settle_time=0.5,
-            raise_if_not_found=False,
-        )
+    def _handle_stage_result(self, stage):  # 等待首个匹配的结算处理器
+        def dispatch():  # 每轮按子类配置的顺序匹配
+            for handler in self.stage_result_handlers:  # 同一结算只交给首个匹配者
+                result = handler(stage)  # 处理器负责退出并确认对应返回页面
+                if result is not None:  # False 也表示已匹配，不能继续尝试其他处理器
+                    return (result,)  # 包装失败结果，让等待立即结束
+            return None  # 尚无结算条件匹配，刷新画面后继续等待
+
+        result = self.wait_until(dispatch, time_out=10, raise_if_not_found=False)  # 保留原结算等待上限
+        return bool(result and result[0])  # 未匹配超时或退出核对失败均停止当前活动

@@ -365,7 +365,8 @@ class TestActivityBattleFlow(unittest.TestCase):
         task._run_activity_stages.side_effect = lambda: ActivityBattleTask._run_activity_stages(task)
         task.run_activity_battle.side_effect = lambda **kwargs: ActivityBattleTask.run_activity_battle(task, **kwargs)
         task._activity_stages.return_value = (1, 2)
-        task._select_stage_for_battle.side_effect = [False, True]
+        task._select_stage_for_battle.return_value = True
+        task.stage_skip_checks = [lambda stage: stage == 1]
 
         self.assertTrue(WarEchoTask.run_activity_battle(task))
 
@@ -381,8 +382,7 @@ class TestActivityBattleFlow(unittest.TestCase):
             call.run_activity_battle(stages=(1, 2), transition_recovery=task._recover_battle_entry),
             call._select_stage_for_battle(1),
             call._select_stage_for_battle(2),
-            call.run_stage_battle(transition_recovery=task._recover_battle_entry),
-            call._confirm_stage_result(2),
+            call.run_stage_battle(2, transition_recovery=task._recover_battle_entry),
             call._on_activity_completed(),
         ])
 
@@ -432,12 +432,12 @@ class TestActivityBattleFlow(unittest.TestCase):
         )
         task.wait_until.side_effect = [None, "overview"]
 
-        self.assertTrue(WarEchoTask._exit_activity_battle(task))
+        self.assertTrue(WarEchoTask._handle_challenge_result(task, 1))
 
         call = unittest.mock.call
         self.assertEqual(task.wait_feature.call_args_list, [
-            call(fL.select_confirm, box=task.box_of_screen.return_value, time_out=10,
-                 settle_time=0.5, raise_if_not_found=False),
+            call(fL.select_confirm, box=task.box_of_screen.return_value, time_out=0.5,
+                 settle_time=0.2, raise_if_not_found=False),
             *[call(fL.select_confirm, box=task.box_of_screen.return_value, time_out=0.5,
                    settle_time=0.2, raise_if_not_found=False)] * 2,
         ])
@@ -456,3 +456,75 @@ class TestActivityBattleFlow(unittest.TestCase):
         self.assertEqual(task.click_relative.call_args_list, [
             unittest.mock.call(0.50, 0.60), unittest.mock.call(0.21, 0.04),
         ])
+
+    def test_skip_checks_stop_at_first_matching_condition(self):
+        task = Mock()
+        first, second, last = Mock(return_value=False), Mock(return_value=True), Mock()
+        task.stage_skip_checks = [first, second, last]
+        self.assertTrue(ActivityBattleTask.run_activity_battle(task, stages=[(2, "hard")]))
+        first.assert_called_once_with((2, "hard"))
+        second.assert_called_once_with((2, "hard"))
+        last.assert_not_called()
+        task.run_stage_battle.assert_not_called()
+
+    def test_result_handlers_retry_unmatched_and_stop_on_success_or_failure(self):
+        for outcome in (True, False):
+            with self.subTest(outcome=outcome):
+                task = Mock()
+                first = Mock(side_effect=[None, None])
+                matched = Mock(side_effect=[None, outcome])
+                last = Mock(return_value=None)
+                task.stage_result_handlers = [first, matched, last]
+                def wait_until(dispatch, **kwargs):
+                    self.assertIsNone(dispatch())
+                    return dispatch()
+                task.wait_until.side_effect = wait_until
+                self.assertEqual(ActivityBattleTask._handle_stage_result(task, (2, "hard")), outcome)
+                self.assertEqual(first.call_count, 2)
+                matched.assert_called_with((2, "hard"))
+                last.assert_called_once_with((2, "hard"))
+
+    def test_unmatched_result_timeout_is_failure(self):
+        task = Mock(stage_result_handlers=[Mock(return_value=None)])
+        task.wait_until.side_effect = lambda dispatch, **kwargs: dispatch()
+        self.assertFalse(ActivityBattleTask._handle_stage_result(task, 1))
+
+    def test_selected_stage_reaches_result_handler_after_battle(self):
+        task = Mock()
+        task.battle_and_exit.side_effect = lambda stage, **kwargs: ActivityBattleTask.battle_and_exit(task, stage, **kwargs)
+        self.assertTrue(ActivityBattleTask.run_stage_battle(task, (2, "hard")))
+        task._handle_stage_result.assert_called_once_with((2, "hard"))
+        self.assertLess(task.mock_calls.index(unittest.mock.call._fight_in_battle_space()),
+                        task.mock_calls.index(unittest.mock.call._handle_stage_result((2, "hard"))))
+
+    def test_failed_result_is_unmatched_without_cross(self):
+        task = Mock()
+        task._failed_leave_button.return_value = None
+        self.assertIsNone(WarEchoTask._handle_failed_result(task, 1))
+        task._click_until_transition.assert_not_called()
+
+    def test_failed_result_returns_to_detail_and_continues_remaining_stages(self):
+        task = Mock()
+        task._click_until_transition.side_effect = lambda locate, wait, **kwargs: wait(3)
+        task.wait_until.return_value = "detail"
+        task.stage_skip_checks = []
+        task.run_stage_battle.side_effect = lambda stage, **kwargs: WarEchoTask._handle_failed_result(task, stage)
+        self.assertTrue(ActivityBattleTask.run_activity_battle(task, stages=[1, 2]))
+        self.assertIs(task.wait_until.call_args.args[0], task._stage_page)
+        self.assertEqual(task._click_until_transition.call_args.kwargs["point"], (0.63, 0.918))
+        self.assertEqual(task._select_stage_for_battle.call_args_list,
+                         [unittest.mock.call(1), unittest.mock.call(2)])
+        self.assertEqual(task.run_stage_battle.call_count, 2)
+        task._handle_stage_failure.assert_not_called()
+
+    def test_failed_result_requires_confirmed_return(self):
+        task = Mock()
+        task._click_until_transition.return_value = None
+        with self.assertRaisesRegex(RuntimeError, "未能返回"):
+            WarEchoTask._handle_failed_result(task, 1)
+
+    def test_failure_cross_ends_combat_without_generic_settlement_detection(self):
+        task = Mock()
+        with patch.object(BattleMixin, "is_battle_settlement") as generic:
+            self.assertTrue(WarEchoTask.is_battle_settlement(task))
+            generic.assert_not_called()
