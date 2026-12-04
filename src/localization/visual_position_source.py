@@ -161,8 +161,11 @@ class VisualPositionSource:
             hint.failures = 0
             hint.stage_started = time.monotonic()
             return False
-        waiting = self.tracker._is_waiting_reason(match.reason)
-        hint.failures += not waiting
+        if self.tracker._is_waiting_reason(match.reason):
+            # Resource waits are not search failures; the hint's overall
+            # expiry bounds how long a stuck scan may hold the stage.
+            return False
+        hint.failures += 1
         if hint.failures < 2 and time.monotonic() - hint.stage_started < 0.8:
             return False
         radius = {12.0: 35.0, 35.0: 80.0}.get(hint.search.radius)

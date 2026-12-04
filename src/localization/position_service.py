@@ -207,7 +207,9 @@ class WorldPoseService(MinimapHeadingMixin, RuntimeStateMixin, CapturePoseMixin,
                 locator = source.locator
                 previous = locator.search_entries
                 if locator.set_search_entries(entries):
-                    selection = (locator, previous, self.active_time() + _VISUAL_PRESELECTION_TIMEOUT_S)
+                    # Sampling continues during executor pauses (ignore_pause
+                    # jobs), so this window must advance on wall time.
+                    selection = (locator, previous, time.monotonic() + _VISUAL_PRESELECTION_TIMEOUT_S)
                     self._visual_preselection = selection
         try:
             yield
@@ -331,7 +333,7 @@ class WorldPoseService(MinimapHeadingMixin, RuntimeStateMixin, CapturePoseMixin,
                 "sync_supported": False,
                 "sync_needed": False,
             }
-        if self._visual_preselection is not None and self.active_time() >= self._visual_preselection[2]:
+        if self._visual_preselection is not None and time.monotonic() >= self._visual_preselection[2]:
             self._finish_visual_preselection()
         if frame is None:
             frame = self.next_frame()

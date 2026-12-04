@@ -131,6 +131,36 @@ class TestVisualPositionSource(unittest.TestCase):
             clock.return_value = 60
             self.assertIsNone(source._transition_search())
 
+    def test_waiting_transition_match_does_not_expand_search_or_reset_chain(self):
+        self.task.log_info = Mock()
+        source = VisualPositionSource(self.task, self.locator, "map02")
+        self.addCleanup(source.close)
+        source._initialize_shape((self.height, self.width))
+        source._last_state = {"position_trusted": True, "map_id": "map02", "frame_t": 100, "x": 12, "z": 34}
+        waiting = TrackResult("waiting", False, "layer_scan_pending", None, None, 0, True)
+        rejected = TrackResult("lost", False, "weak_transition_match", None, None, 0, True)
+        with (
+            patch("src.localization.visual_position_source.time.time", return_value=100),
+            patch("src.localization.visual_position_source.time.monotonic", return_value=50) as clock,
+            patch.object(source.locator, "locate_on_map", create=True),
+            patch.object(source.locator, "reset_tracking", create=True) as reset,
+        ):
+            hint = source.begin_layer_transition("map02", "floor")
+            source._lose_tracking(rejected)
+            self.assertIs(source._layer_transition, hint)
+            reset.reset_mock()
+            for step in range(9):
+                clock.return_value = 50 + step
+                self.assertFalse(source._observe_transition_match(waiting))
+                self.assertEqual(source._transition_search().radius, 12.0)
+            reset.assert_not_called()
+            clock.return_value = 50
+            source._observe_transition_match(rejected)
+            source._observe_transition_match(rejected)
+            self.assertEqual(source._transition_search().radius, 35.0)
+            clock.return_value = 60
+            self.assertIsNone(source._transition_search())
+
     def test_color_locator_accepts_grayscale_frame_with_identical_template(self):
         locator = MinimapMapLocator(cv2.cvtColor(self.image, cv2.COLOR_GRAY2BGR), self.cal, scale_override=1)
         geometry = MinimapGeometry.from_frame(self.width, self.height)
@@ -1301,8 +1331,12 @@ class TestMapAssetsAndSourceService(LocalizationBundleFixture, unittest.TestCase
                 ):
                     self.assertEqual(locator.search_map_ids, ("map02",))
                     if not confirmed:
-                        service.active_time = lambda: 15.0
-                    service._sample_visual_pose(frame, capture=None, timing=None)
+                        with patch(
+                            "src.localization.position_service.time.monotonic", return_value=10**9
+                        ):
+                            service._sample_visual_pose(frame, capture=None, timing=None)
+                    else:
+                        service._sample_visual_pose(frame, capture=None, timing=None)
                     self.assertIsNone(locator.search_entries)
                     self.assertEqual(locator.search_map_ids, ("map01", "map02"))
                     self.assertEqual(locator._active, "map02" if confirmed else None)
