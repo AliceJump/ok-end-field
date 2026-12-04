@@ -316,12 +316,15 @@ class EnvironmentMonitoringPhotoTask(ZipLineMixin, GridNavigationMixin, MapMixin
         ):  # 复用现有前台输入接口并有界等待
             raise RuntimeError("游戏窗口未获得输入焦点")  # 不把未送达的按键当成完成
 
-    def _camera_open(self, frame=None):  # 同帧双模板确认相机布局，不依赖退出提示文字
-        frame = self.frame if frame is None else frame  # 固定本次识别所用截图
+    def _wait_camera_open(self, time_out=5, settle_time=0):
+        return bool(self.wait_until(self._check_camera_open, time_out=time_out, settle_time=settle_time))
+
+    def _check_camera_open(self, frame=None):
+        frame = self.frame if frame is None else frame
         return bool(
             self.find_one(fL.esc, box=self.box_of_screen(0.90, 0.55, 0.96, 0.61), frame=frame)
             and self.find_one(fL.plus_button, box=self.box_of_screen(0.59, 0.90, 0.64, 0.96), frame=frame)
-        )  # 右侧退出键与底部焦距加号必须同时命中默认阈值
+        )
 
     def _camera_wheel_selected(self):  # 左上指针和亮弧同时出现表示选中相机
         white = {"r": (220, 255), "g": (220, 255), "b": (220, 255)}  # 截图中的白色指针和亮弧
@@ -340,8 +343,7 @@ class EnvironmentMonitoringPhotoTask(ZipLineMixin, GridNavigationMixin, MapMixin
         )
 
     def open_camera(self):  # 选择工具与进入拍照分开验证
-        self.next_frame()  # 入口判断使用当前页面，不沿用上一动作的旧帧
-        if self._camera_open():  # 已在相机时不再按 R 切换视角
+        if self._wait_camera_open():  # 已在相机时不再按 R 切换视角
             return  # 保持当前取景状态
         self._require_input_focus()  # 轮盘悬停使用真实光标
         tool_key = self._resolve_config_key("r", "common")  # 遵循快捷工具键设置
@@ -361,17 +363,14 @@ class EnvironmentMonitoringPhotoTask(ZipLineMixin, GridNavigationMixin, MapMixin
                 raise RuntimeError("工具轮盘未选中相机")  # 选中失败不按拍照键
         finally:  # 不留下长按状态
             self.send_key_up(tool_key)  # 松开确认工具选择
-        if not self.wait_until(
-            self._camera_open, time_out=2, raise_if_not_found=False
-        ):  # 松键后逐帧验证是否直接进入相机
+        if not self._wait_camera_open():  # 松键后逐帧验证是否直接进入相机
             self._require_input_focus()  # 确认短按可送达
             self.press_key("r", down_time=0.15)  # 装备完成后再短按进入相机
-            if not self.wait_until(self._camera_open, time_out=5, raise_if_not_found=False):  # 短按后验证相机双模板
+            if not self._wait_camera_open():  # 短按后验证相机双模板
                 raise RuntimeError("未进入拍照界面")  # 不将固定输入当作成功打开相机
 
     def photo_condition_met(self, frame=None):  # 仅检查相机界面与条件圆勾
-        frame = self.frame if frame is None else frame  # 固定相机布局和圆勾所用截图
-        if not self._camera_open(frame=frame):  # 排除大世界或轮盘
+        if not self._check_camera_open(frame):  # 排除大世界或轮盘
             return False  # 非相机界面不能报告条件满足
         marker = self.find_one(  # 识别相机目标行的圆勾模板
             fL.photo_target_checked, box=self.box_of_screen(0.02, 0.655, 0.055, 0.715), frame=frame
@@ -382,8 +381,7 @@ class EnvironmentMonitoringPhotoTask(ZipLineMixin, GridNavigationMixin, MapMixin
         if direction not in ("left", "right", "up", "down"):  # 仅支持已注册的取景方向
             raise ValueError(f"不支持的取景方向：{direction}")  # 禁止静默执行未知方向
         self._require_input_focus()  # 旋转视角需要实际光标移动
-        self.next_frame()  # 手势前重新确认当前布局
-        if not self._camera_open():  # 手势前确认仍在相机
+        if not self._wait_camera_open():  # 手势前确认仍在相机
             raise RuntimeError("调整视角前相机界面已关闭")  # 禁止在大世界发出鼠标手势
         start, end = (0.5, 0.45), (0.625, 0.45)  # 画面中央横向一小段，远离快门和左下目标
         if direction == "left":  # 普通源石虫向左搜索
@@ -400,9 +398,7 @@ class EnvironmentMonitoringPhotoTask(ZipLineMixin, GridNavigationMixin, MapMixin
 
     def adjust_photo_view(self):  # 有界寻找满足条件的朝向，不移动角色
         direction = self.navigation.photo_direction  # 使用当前观察点路线的取景方向
-        if not self.wait_until(
-            self._camera_open, time_out=3, settle_time=0.5, raise_if_not_found=False
-        ):  # 确认相机界面已就绪
+        if not self._wait_camera_open(settle_time=0.5):  # 确认相机界面已就绪
             raise RuntimeError("相机界面未就绪")  # 不在过渡画面判断或转动
         max_steps = 8  # 各点位共用最大调整次数
         self.next_frame()  # 先检查初始角度的新画面
@@ -423,8 +419,7 @@ class EnvironmentMonitoringPhotoTask(ZipLineMixin, GridNavigationMixin, MapMixin
         name = (self.selected_observation or {}).get("name", "")  # 返回实际观察点名称，不绑定小池荷
         self.open_camera()  # 装备并进入相机
         self.adjust_photo_view()  # 先检查条件，必要时小步转动镜头
-        frame = self.next_frame()  # 检查最后一次调整后实际保留的界面
-        if not self._camera_open(frame=frame):  # 不能沿用打开时的状态
+        if not self._wait_camera_open():  # 检查最后一次调整后实际保留的界面
             raise RuntimeError("取景结束时相机界面已关闭")  # 不返回与现场不符的 camera_open=True
         ready = bool(
             self.wait_until(  # 等待圆勾恢复，避免用过渡帧直接判失败
@@ -443,20 +438,25 @@ class EnvironmentMonitoringPhotoTask(ZipLineMixin, GridNavigationMixin, MapMixin
 
     def take_photo(self):  # 已取景后拍照并关闭照片预览，不返回终端确认收录
         self._require_input_focus()  # 快门点击前确认焦点
+        white = {"r": (220, 255), "g": (220, 255), "b": (220, 255)}
+        shutter_icon = self.box_of_screen(1612 / 1920, 851 / 1080, 1622 / 1920, 883 / 1080)
+        if not self.wait_color(white, shutter_icon, time_out=2, raise_if_not_found=False):
+            raise RuntimeError("拍照前未识别到快门图标")
         if not self.wait_until(
             self.photo_condition_met, time_out=2, settle_time=0, raise_if_not_found=False
         ):  # 等待相机与目标黄勾
             raise RuntimeError("拍照前目标条件已失效")  # 不根据旧取景结果盲拍
         self.click_relative(0.856, 0.803)  # 相机布局已确认，点击固定快门位置
-        close_area = self.box_of_screen(0.94, 0, 0.98, 0.08)  # 限定照片预览右上角关闭按钮
-        close = self.wait_feature(
-            fL.close, box=close_area, use_gray_scale=True, time_out=8, raise_if_not_found=False
-        )  # 复用已验证关闭模板
-        if not close:  # 按快门后必须观察到照片预览
+        if not self.wait_click_feature(
+            fL.close,
+            box=self.box_of_screen(0.94, 0, 0.98, 0.08),
+            use_gray_scale=True,
+            time_out=8,
+            raise_if_not_found=False,
+        ):
             raise RuntimeError("拍照后未出现照片预览关闭按钮")  # 不将输入发送成功当作拍照成功
-        self.click(close)  # 用户要求拍照后点击关闭，不另外确认已收录
         if not self.wait_until(
-            lambda: self._camera_open() or self.in_world(), time_out=5, raise_if_not_found=False
+            lambda: self._check_camera_open() or self.in_world(), time_out=5, raise_if_not_found=False
         ):  # 等待离开照片预览
             raise RuntimeError("拍照后照片预览未关闭")  # 关闭失败须如实报告
 
