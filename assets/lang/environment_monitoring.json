@@ -22,6 +22,13 @@
     "ko_KR": {"string": "안사원의 천사장"},
     "es_ES": {"string": "Pilar de Tianshi del Jardín de la Serenidad"}
   },
+  "seven_color_scale": {
+    "zh_CN": {"string": "七彩鳞"},
+    "zh_TW": {"string": "七彩鱗"},
+    "en_US": {"string": "Rainbow Fin"},
+    "ja_JP": {"string": "七色鱗獣"},
+    "ko_KR": {"string": "무지개 린수"}
+  },
   "hanging_vines": {
     "zh_CN": {"string": "垂藤"},
     "zh_TW": {"string": "垂藤"},

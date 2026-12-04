@@ -17,6 +17,7 @@ from src.tasks.onetime.EnvironmentMonitoringRoute import (  # 各观察点导航
     EternalSunsetRoute,  # 栖霞驻影网格路线
     GlowingLankybeastRoute,  # 吐虫长股兽短路线
     HangingVinesRoute,  # 垂藤右下区域传送与网格路线
+    SevenColorScaleRoute,
     IndoorCropsRoute,
     MiniShellbeastRoute,  # 小壳兽网格路线
     MysteriousGraffitiRoute,  # 谜之生物涂鸦短路线
@@ -38,6 +39,7 @@ class EnvironmentMonitoringPhotoTask(ZipLineMixin, GridNavigationMixin, MapMixin
         "serenity_garden_tianshi_pillar": (SerenityGardenTianshiPillarRoute, "edit_distance"),
         "indoor_crops": (IndoorCropsRoute, "edit_distance"),
         "hanging_vines": (HangingVinesRoute, "edit_distance"),  # 垂藤向左取景
+        "seven_color_scale": (SevenColorScaleRoute, "edit_distance"),
         "autumn_gold": (AutumnGoldRoute, "edit_distance"),  # 金秋时向右取景
         "ancient_tree": (AncientTreeRoute, "contains"),  # 古树向上取景
         "pool_lotus": (PoolLotusRoute, "edit_distance"),  # 小池荷向右取景
