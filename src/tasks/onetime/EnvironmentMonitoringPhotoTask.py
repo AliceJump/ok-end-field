@@ -314,7 +314,7 @@ class EnvironmentMonitoringPhotoTask(ZipLineMixin, GridNavigationMixin, MapMixin
         ):  # 复用现有前台输入接口并有界等待
             raise RuntimeError("游戏窗口未获得输入焦点")  # 不把未送达的按键当成完成
 
-    def _camera_open(self, frame=None, *, time_out=5, settle_time=0):
+    def _camera_open(self, frame=None, time_out=5, settle_time=0):
         def matches(image):
             return bool(
                 self.find_one(fL.esc, box=self.box_of_screen(0.90, 0.55, 0.96, 0.61), frame=image)
@@ -342,8 +342,7 @@ class EnvironmentMonitoringPhotoTask(ZipLineMixin, GridNavigationMixin, MapMixin
         )
 
     def open_camera(self):  # 选择工具与进入拍照分开验证
-        frame = self.next_frame()  # 入口判断使用当前页面，不沿用上一动作的旧帧
-        if self._camera_open(frame=frame):  # 已在相机时不再按 R 切换视角
+        if self._camera_open():  # 已在相机时不再按 R 切换视角
             return  # 保持当前取景状态
         self._require_input_focus()  # 轮盘悬停使用真实光标
         tool_key = self._resolve_config_key("r", "common")  # 遵循快捷工具键设置
@@ -363,7 +362,7 @@ class EnvironmentMonitoringPhotoTask(ZipLineMixin, GridNavigationMixin, MapMixin
                 raise RuntimeError("工具轮盘未选中相机")  # 选中失败不按拍照键
         finally:  # 不留下长按状态
             self.send_key_up(tool_key)  # 松开确认工具选择
-        if not self._camera_open(time_out=2):  # 松键后逐帧验证是否直接进入相机
+        if not self._camera_open():  # 松键后逐帧验证是否直接进入相机
             self._require_input_focus()  # 确认短按可送达
             self.press_key("r", down_time=0.15)  # 装备完成后再短按进入相机
             if not self._camera_open():  # 短按后验证相机双模板

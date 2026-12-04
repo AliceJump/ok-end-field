@@ -376,7 +376,7 @@ class TestEnvironmentMonitoringPhotoFlow(unittest.TestCase):
         EnvironmentMonitoringPhotoTask.open_camera(task)
         tail = events.mock_calls[1:]
         self.assertEqual(tail[0], call.release("f6"))
-        self.assertEqual(tail[1], call.observe(time_out=2))
+        self.assertEqual(tail[1], call.observe())
         self.assertEqual(tail[2], call.press("r", down_time=0.15))
         self.assertEqual(tail[3], call.observe())
         task.press_key.assert_called_once_with("r", down_time=0.15)
