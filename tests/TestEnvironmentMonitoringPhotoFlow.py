@@ -41,7 +41,7 @@ class TestEnvironmentMonitoringPhotoFlow(unittest.TestCase):
             (MysteriousGraffitiRoute, "edit_distance"),
         )
         self.assertEqual(MysteriousGraffitiRoute.photo_direction, "down")
-        task._camera_open.return_value = True
+        task._wait_camera_open.return_value = True
         EnvironmentMonitoringPhotoTask.rotate_photo_view(task, direction="down")
         start, end = task.smooth_drag.call_args.args
         self.assertEqual(start[0], end[0])
@@ -316,7 +316,7 @@ class TestEnvironmentMonitoringPhotoFlow(unittest.TestCase):
         task._resolve_config_key.side_effect = lambda key, category: {"r": "f6", "w": "up", "d": "right"}.get(key, key)
         task.frame = np.zeros((1080, 1920, 3), dtype=np.uint8)
         task.next_frame.side_effect = lambda: task.frame
-        task._camera_open.return_value = False
+        task._wait_camera_open.return_value = False
         task.screenshot = Mock()
         task.normalize_pos.side_effect = lambda point: (round(1920 * point[0]), round(1080 * point[1]))
         return task
@@ -368,10 +368,10 @@ class TestEnvironmentMonitoringPhotoFlow(unittest.TestCase):
     def test_selecting_camera_waits_after_tool_release_before_short_press(self):
         task = self.task()
         task.wait_until.return_value = True
-        task._camera_open.side_effect = [False, False, True]
+        task._wait_camera_open.side_effect = [False, False, True]
         events = Mock()
         events.attach_mock(task.send_key_up, "release")
-        events.attach_mock(task._camera_open, "observe")
+        events.attach_mock(task._wait_camera_open, "observe")
         events.attach_mock(task.press_key, "press")
         EnvironmentMonitoringPhotoTask.open_camera(task)
         tail = events.mock_calls[1:]
@@ -384,7 +384,7 @@ class TestEnvironmentMonitoringPhotoFlow(unittest.TestCase):
 
     def test_existing_camera_ui_never_reopens_tool_wheel_or_presses_r(self):
         task = self.task()
-        task._camera_open.return_value = True
+        task._wait_camera_open.return_value = True
         EnvironmentMonitoringPhotoTask.open_camera(task)
         task._require_input_focus.assert_not_called()
         task.send_key_down.assert_not_called()
@@ -394,7 +394,7 @@ class TestEnvironmentMonitoringPhotoFlow(unittest.TestCase):
     def test_camera_ui_appearing_after_selection_does_not_press_r_again(self):
         task = self.task()
         task.wait_until.return_value = True
-        task._camera_open.side_effect = [False, True]
+        task._wait_camera_open.side_effect = [False, True]
         EnvironmentMonitoringPhotoTask.open_camera(task)
         task.send_key_up.assert_called_once_with("f6")
         task.press_key.assert_not_called()
@@ -407,7 +407,7 @@ class TestEnvironmentMonitoringPhotoFlow(unittest.TestCase):
                 present = {fL.esc: escape_present, fL.plus_button: zoom_present}
                 task.find_one.side_effect = lambda feature, present=present, **kwargs: present[feature]
                 self.assertEqual(
-                    EnvironmentMonitoringPhotoTask._camera_open(task, frame=supplied_frame),
+                    EnvironmentMonitoringPhotoTask._check_camera_open(task, frame=supplied_frame),
                     escape_present and zoom_present,
                 )
                 for detection in task.find_one.call_args_list:
@@ -428,7 +428,8 @@ class TestEnvironmentMonitoringPhotoFlow(unittest.TestCase):
             return condition()
 
         task.wait_until.side_effect = wait
-        self.assertTrue(EnvironmentMonitoringPhotoTask._camera_open(task, settle_time=0.5))
+        task._check_camera_open.side_effect = lambda frame: EnvironmentMonitoringPhotoTask._check_camera_open(task, frame)
+        self.assertTrue(EnvironmentMonitoringPhotoTask._wait_camera_open(task, settle_time=0.5))
         self.assertEqual(task.wait_until.call_args.kwargs, {"time_out": 5, "settle_time": 0.5})
 
     def test_failed_camera_entry_is_not_reported_as_open(self):
@@ -441,7 +442,7 @@ class TestEnvironmentMonitoringPhotoFlow(unittest.TestCase):
 
     def test_camera_ui_is_required_before_checking_the_marker(self):
         task = self.task()
-        task._camera_open.return_value = False
+        task._check_camera_open.return_value = False
         self.assertFalse(EnvironmentMonitoringPhotoTask.photo_condition_met(task))
         task.find_one.assert_not_called()
         task.ocr.assert_not_called()
@@ -450,7 +451,7 @@ class TestEnvironmentMonitoringPhotoFlow(unittest.TestCase):
         for marker_found in (False, True):
             with self.subTest(marker=marker_found):
                 task = self.task()
-                task._camera_open.return_value = True
+                task._check_camera_open.return_value = True
                 task.find_one.return_value = Box(52, 726, 26, 24) if marker_found else None
                 self.assertEqual(EnvironmentMonitoringPhotoTask.photo_condition_met(task), marker_found)
                 self.assertEqual(task.find_one.call_args.args[0], fL.photo_target_checked)
@@ -460,12 +461,12 @@ class TestEnvironmentMonitoringPhotoFlow(unittest.TestCase):
         task = self.task()
         original_frame = task.frame
 
-        def camera_detected(**kwargs):
-            self.assertIs(kwargs["frame"], original_frame)
+        def camera_detected(frame):
+            self.assertIs(frame, original_frame)
             task.frame = np.full_like(original_frame, 255)
             return True
 
-        task._camera_open.side_effect = camera_detected
+        task._check_camera_open.side_effect = camera_detected
         task.find_one.return_value = Box(52, 726, 26, 24)
         self.assertTrue(EnvironmentMonitoringPhotoTask.photo_condition_met(task))
         self.assertIs(task.find_one.call_args.kwargs["frame"], original_frame)
@@ -521,7 +522,7 @@ class TestEnvironmentMonitoringPhotoFlow(unittest.TestCase):
         for method, error in (("smooth_drag", TaskDisabledException()), ("smooth_drag", RuntimeError("drag failed"))):
             with self.subTest(method=method):
                 task = self.task()
-                task._camera_open.return_value = True
+                task._wait_camera_open.return_value = True
                 getattr(task, method).side_effect = error
                 with self.assertRaises(type(error)):
                     EnvironmentMonitoringPhotoTask.rotate_photo_view(task)
@@ -530,7 +531,7 @@ class TestEnvironmentMonitoringPhotoFlow(unittest.TestCase):
 
     def test_slug_photo_adjustments_are_bounded_and_keep_observation_name(self):
         task = self.task()
-        task._camera_open.return_value = True
+        task._wait_camera_open.return_value = True
         task.lang.environment_monitoring.cistern_originium_slugs = "蓄水源石虫"
         task.selected_observation = {"name": "蓄水源石虫"}
         task.navigation = CisternOriginiumSlugsRoute(task)
@@ -538,7 +539,7 @@ class TestEnvironmentMonitoringPhotoFlow(unittest.TestCase):
         task.wait_until.side_effect = lambda condition, **kwargs: condition()
         self.assertFalse(EnvironmentMonitoringPhotoTask.adjust_photo_view(task))
         self.assertEqual(task.rotate_photo_view.call_args_list, [call(direction="left")] * 8)
-        task._camera_open.return_value = True
+        task._wait_camera_open.return_value = True
         result = EnvironmentMonitoringPhotoTask.prepare_photo(task)
         self.assertEqual(result["name"], "蓄水源石虫")
         self.assertFalse(result["photo_taken"])
@@ -547,7 +548,7 @@ class TestEnvironmentMonitoringPhotoFlow(unittest.TestCase):
 
     def test_leftward_rotation_keeps_height_and_releases_mouse(self):
         task = self.task()
-        task._camera_open.return_value = True
+        task._wait_camera_open.return_value = True
         EnvironmentMonitoringPhotoTask.rotate_photo_view(task, direction="left")
         start, end = task.smooth_drag.call_args.args
         self.assertLess(end[0], start[0])
@@ -562,7 +563,7 @@ class TestEnvironmentMonitoringPhotoFlow(unittest.TestCase):
         self.assertEqual(task.sleep.call_args_list, [call(0.5), call(5), call(2), call(1)])
         self.assertEqual(task.send_key_down.call_args_list, [call("a"), call("up"), call("right"), call("up")])
         self.assertEqual(task.press_key.call_count, 3)
-        task._camera_open.return_value = True
+        task._wait_camera_open.return_value = True
         EnvironmentMonitoringPhotoTask.rotate_photo_view(task, direction="up")
         start, end = task.smooth_drag.call_args.args
         self.assertEqual(start[0], end[0])
@@ -571,7 +572,7 @@ class TestEnvironmentMonitoringPhotoFlow(unittest.TestCase):
 
     def test_waterfall_uses_upward_search(self):
         task = self.task()
-        task._camera_open.return_value = True
+        task._wait_camera_open.return_value = True
         task.lang.environment_monitoring.annular_waterfall = "环形瀑布"
         task.selected_observation = {"name": "环形瀑布"}
         task.navigation = AnnularWaterfallRoute(task)
@@ -626,7 +627,7 @@ class TestEnvironmentMonitoringPhotoFlow(unittest.TestCase):
         for failed_attempts in (0, 2):
             with self.subTest(failed_attempts=failed_attempts):
                 task = self.task()
-                task._camera_open.return_value = True
+                task._wait_camera_open.return_value = True
                 task.photo_condition_met.side_effect = [False] * failed_attempts + [True]
                 task.wait_until.side_effect = lambda condition, **kwargs: condition()
                 self.assertTrue(EnvironmentMonitoringPhotoTask.adjust_photo_view(task))
@@ -634,7 +635,7 @@ class TestEnvironmentMonitoringPhotoFlow(unittest.TestCase):
 
     def test_unsatisfied_condition_has_at_most_eight_rotations(self):
         task = self.task()
-        task._camera_open.return_value = True
+        task._wait_camera_open.return_value = True
         task.photo_condition_met.return_value = False
         task.wait_until.side_effect = lambda condition, **kwargs: condition()
         self.assertFalse(EnvironmentMonitoringPhotoTask.adjust_photo_view(task))
@@ -645,10 +646,10 @@ class TestEnvironmentMonitoringPhotoFlow(unittest.TestCase):
 
     def test_initial_condition_wait_avoids_rotation(self):
         task = self.task()
-        task._camera_open.return_value = True
+        task._wait_camera_open.return_value = True
         task.photo_condition_met.return_value = True
         events = Mock()
-        events.attach_mock(task._camera_open, "wait")
+        events.attach_mock(task._wait_camera_open, "wait")
         events.attach_mock(task.photo_condition_met, "condition")
         self.assertTrue(EnvironmentMonitoringPhotoTask.adjust_photo_view(task))
         self.assertEqual([item[0] for item in events.mock_calls], ["wait", "condition"])
@@ -656,7 +657,7 @@ class TestEnvironmentMonitoringPhotoFlow(unittest.TestCase):
 
     def test_camera_not_ready_prevents_rotation(self):
         task = self.task()
-        task._camera_open.return_value = False
+        task._wait_camera_open.return_value = False
         with self.assertRaisesRegex(RuntimeError, "相机界面未就绪"):
             EnvironmentMonitoringPhotoTask.adjust_photo_view(task)
         task.rotate_photo_view.assert_not_called()
@@ -667,7 +668,7 @@ class TestEnvironmentMonitoringPhotoFlow(unittest.TestCase):
                 task = self.task()
                 task.prepare_observation.side_effect = [{"name": "“小池荷”", "terminal": "outskirts"}, None]
                 task.adjust_photo_view.return_value = ready
-                task._camera_open.return_value = True
+                task._wait_camera_open.return_value = True
                 task.photo_condition_met.return_value = ready
                 task.wait_until.side_effect = lambda condition, **kwargs: condition()
                 task.prepare_photo.side_effect = lambda task=task: EnvironmentMonitoringPhotoTask.prepare_photo(task)
@@ -731,7 +732,7 @@ class TestEnvironmentMonitoringPhotoFlow(unittest.TestCase):
         task = self.task()
         task.photo_condition_met.side_effect = [False, True]
         task.wait_feature.return_value = Box(1835, 26, 28, 28)
-        task._camera_open.return_value = True
+        task._check_camera_open.return_value = True
 
         def wait_for_condition(condition, **kwargs):
             if condition == task.photo_condition_met:
@@ -752,7 +753,7 @@ class TestEnvironmentMonitoringPhotoFlow(unittest.TestCase):
                 task = self.task()
                 close = Box(1835, 26, 28, 28)
                 task.wait_feature.return_value = close
-                task._camera_open.return_value = camera
+                task._check_camera_open.return_value = camera
                 task.in_world.return_value = world
                 task.wait_until.side_effect = lambda condition, **kwargs: condition()
                 EnvironmentMonitoringPhotoTask.take_photo(task)
@@ -772,7 +773,7 @@ class TestEnvironmentMonitoringPhotoFlow(unittest.TestCase):
 
     def test_failure_to_close_photo_preview_is_reported(self):
         task = self.task()
-        task._camera_open.return_value = False
+        task._check_camera_open.return_value = False
         task.in_world.return_value = False
         task.wait_until.side_effect = lambda condition, **kwargs: condition()
         with self.assertRaisesRegex(RuntimeError, "照片预览未关闭"):
@@ -806,20 +807,20 @@ class TestEnvironmentMonitoringPhotoFlow(unittest.TestCase):
 
     def test_camera_lost_after_final_rotation_cannot_be_reported_as_open(self):
         task = self.task()
-        task._camera_open.side_effect = [True, False]
+        task._wait_camera_open.side_effect = [True, False]
         task.photo_condition_met.return_value = False
         task.wait_until.side_effect = lambda condition, **kwargs: condition()
         task.adjust_photo_view.side_effect = lambda: EnvironmentMonitoringPhotoTask.adjust_photo_view(task)
         with self.assertRaisesRegex(RuntimeError, "取景结束时相机界面已关闭"):
             EnvironmentMonitoringPhotoTask.prepare_photo(task)
         self.assertEqual(task.rotate_photo_view.call_count, 8)
-        self.assertEqual(task._camera_open.call_args_list, [call(settle_time=0.5), call()])
+        self.assertEqual(task._wait_camera_open.call_args_list, [call(settle_time=0.5), call()])
         task.ocr.assert_not_called()
         self.assertFalse(any("camera_open=True" in c.args[0] for c in task.log_info.call_args_list))
 
     def test_delayed_checked_marker_stops_before_another_rotation(self):
         task = self.task()
-        task._camera_open.return_value = True
+        task._wait_camera_open.return_value = True
         task.photo_condition_met.side_effect = [False, False, True]
         task.wait_until.side_effect = lambda condition, **kwargs: condition() or condition()
         self.assertTrue(EnvironmentMonitoringPhotoTask.adjust_photo_view(task))
@@ -831,12 +832,12 @@ class TestEnvironmentMonitoringPhotoFlow(unittest.TestCase):
             with self.subTest(search_ready=search_ready, final_ready=final_ready):
                 task = self.task()
                 task.adjust_photo_view.return_value = search_ready
-                task._camera_open.return_value = True
+                task._wait_camera_open.return_value = True
                 task.photo_condition_met.return_value = final_ready
                 task.wait_until.side_effect = lambda condition, **kwargs: condition()
                 result = EnvironmentMonitoringPhotoTask.prepare_photo(task)
                 self.assertEqual(result["photo_ready"], final_ready)
-                task._camera_open.assert_called_once_with()
+                task._wait_camera_open.assert_called_once_with()
                 task.wait_until.assert_called_once_with(
                     task.photo_condition_met, time_out=2, settle_time=0, raise_if_not_found=False
                 )
@@ -846,7 +847,7 @@ class TestEnvironmentMonitoringPhotoFlow(unittest.TestCase):
 
     def test_final_condition_can_recover_after_a_temporary_disappearance(self):
         task = self.task()
-        task._camera_open.return_value = True
+        task._wait_camera_open.return_value = True
         task.photo_condition_met.side_effect = [False, True]
         task.wait_until.side_effect = lambda condition, **kwargs: condition() or condition()
         result = EnvironmentMonitoringPhotoTask.prepare_photo(task)
