@@ -367,18 +367,18 @@ class TestEnvironmentMonitoringPhotoFlow(unittest.TestCase):
 
     def test_selecting_camera_waits_after_tool_release_before_short_press(self):
         task = self.task()
-        task.wait_until.side_effect = [True, False, True]
+        task.wait_until.return_value = True
+        task._camera_open.side_effect = [False, False, True]
         events = Mock()
         events.attach_mock(task.send_key_up, "release")
-        events.attach_mock(task.wait_until, "observe")
+        events.attach_mock(task._camera_open, "observe")
         events.attach_mock(task.press_key, "press")
         EnvironmentMonitoringPhotoTask.open_camera(task)
         tail = events.mock_calls[1:]
         self.assertEqual(tail[0], call.release("f6"))
-        self.assertIs(tail[1].args[0], task._camera_open)
-        self.assertGreater(tail[1].kwargs["time_out"], 0)
+        self.assertEqual(tail[1], call.observe(time_out=2))
         self.assertEqual(tail[2], call.press("r", down_time=0.15))
-        self.assertIs(tail[3].args[0], task._camera_open)
+        self.assertEqual(tail[3], call.observe())
         task.press_key.assert_called_once_with("r", down_time=0.15)
         task.click.assert_not_called()
 
@@ -394,6 +394,7 @@ class TestEnvironmentMonitoringPhotoFlow(unittest.TestCase):
     def test_camera_ui_appearing_after_selection_does_not_press_r_again(self):
         task = self.task()
         task.wait_until.return_value = True
+        task._camera_open.side_effect = [False, True]
         EnvironmentMonitoringPhotoTask.open_camera(task)
         task.send_key_up.assert_called_once_with("f6")
         task.press_key.assert_not_called()
@@ -413,6 +414,22 @@ class TestEnvironmentMonitoringPhotoFlow(unittest.TestCase):
                     self.assertIs(detection.kwargs["frame"], supplied_frame)
                     self.assertNotIn("threshold", detection.kwargs)
                 task.ocr.assert_not_called()
+                task.wait_until.assert_not_called()
+
+    def test_camera_layout_wait_retries_on_new_frames(self):
+        task = self.task()
+        first = task.frame
+        second = np.full_like(first, 170)
+        task.find_one.side_effect = lambda feature, *, frame, **kwargs: frame is second or feature == fL.esc
+
+        def wait(condition, **kwargs):
+            self.assertFalse(condition())
+            task.frame = second
+            return condition()
+
+        task.wait_until.side_effect = wait
+        self.assertTrue(EnvironmentMonitoringPhotoTask._camera_open(task, settle_time=0.5))
+        self.assertEqual(task.wait_until.call_args.kwargs, {"time_out": 5, "settle_time": 0.5})
 
     def test_failed_camera_entry_is_not_reported_as_open(self):
         task = self.task()
@@ -622,15 +639,16 @@ class TestEnvironmentMonitoringPhotoFlow(unittest.TestCase):
         task.wait_until.side_effect = lambda condition, **kwargs: condition()
         self.assertFalse(EnvironmentMonitoringPhotoTask.adjust_photo_view(task))
         self.assertEqual(task.rotate_photo_view.call_count, 8)
-        self.assertEqual(task.wait_until.call_count, 9)
+        self.assertEqual(task.wait_until.call_count, 8)
         task.press_key.assert_not_called()
         task.send_key_down.assert_not_called()
 
     def test_initial_condition_wait_avoids_rotation(self):
         task = self.task()
+        task._camera_open.return_value = True
         task.photo_condition_met.return_value = True
         events = Mock()
-        events.attach_mock(task.wait_until, "wait")
+        events.attach_mock(task._camera_open, "wait")
         events.attach_mock(task.photo_condition_met, "condition")
         self.assertTrue(EnvironmentMonitoringPhotoTask.adjust_photo_view(task))
         self.assertEqual([item[0] for item in events.mock_calls], ["wait", "condition"])
@@ -638,7 +656,7 @@ class TestEnvironmentMonitoringPhotoFlow(unittest.TestCase):
 
     def test_camera_not_ready_prevents_rotation(self):
         task = self.task()
-        task.wait_until.return_value = False
+        task._camera_open.return_value = False
         with self.assertRaisesRegex(RuntimeError, "相机界面未就绪"):
             EnvironmentMonitoringPhotoTask.adjust_photo_view(task)
         task.rotate_photo_view.assert_not_called()
@@ -795,8 +813,7 @@ class TestEnvironmentMonitoringPhotoFlow(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "取景结束时相机界面已关闭"):
             EnvironmentMonitoringPhotoTask.prepare_photo(task)
         self.assertEqual(task.rotate_photo_view.call_count, 8)
-        self.assertEqual(task.next_frame.call_count, 2)
-        task._camera_open.assert_any_call(frame=task.frame)
+        self.assertEqual(task._camera_open.call_args_list, [call(settle_time=0.5), call()])
         task.ocr.assert_not_called()
         self.assertFalse(any("camera_open=True" in c.args[0] for c in task.log_info.call_args_list))
 
@@ -819,7 +836,7 @@ class TestEnvironmentMonitoringPhotoFlow(unittest.TestCase):
                 task.wait_until.side_effect = lambda condition, **kwargs: condition()
                 result = EnvironmentMonitoringPhotoTask.prepare_photo(task)
                 self.assertEqual(result["photo_ready"], final_ready)
-                task._camera_open.assert_called_once_with(frame=task.frame)
+                task._camera_open.assert_called_once_with()
                 task.wait_until.assert_called_once_with(
                     task.photo_condition_met, time_out=2, settle_time=0, raise_if_not_found=False
                 )
