@@ -4,7 +4,7 @@ import tempfile
 import threading
 import unittest
 from types import SimpleNamespace
-from unittest.mock import Mock, call, patch
+from unittest.mock import ANY, Mock, call, patch
 
 import numpy as np
 from ok import Box, TaskDisabledException
@@ -731,7 +731,7 @@ class TestEnvironmentMonitoringPhotoFlow(unittest.TestCase):
     def test_photo_waits_for_condition_to_recover_before_shutter(self):
         task = self.task()
         task.photo_condition_met.side_effect = [False, True]
-        task.wait_feature.return_value = Box(1835, 26, 28, 28)
+        task.wait_click_feature.return_value = True
         task._check_camera_open.return_value = True
 
         def wait_for_condition(condition, **kwargs):
@@ -751,21 +751,22 @@ class TestEnvironmentMonitoringPhotoFlow(unittest.TestCase):
         for camera, world in ((True, False), (False, True)):
             with self.subTest(camera=camera, world=world):
                 task = self.task()
-                close = Box(1835, 26, 28, 28)
-                task.wait_feature.return_value = close
+                task.wait_click_feature.return_value = True
                 task._check_camera_open.return_value = camera
                 task.in_world.return_value = world
                 task.wait_until.side_effect = lambda condition, **kwargs: condition()
                 EnvironmentMonitoringPhotoTask.take_photo(task)
                 task.click_relative.assert_called_once()
-                task.click.assert_called_once_with(close)
+                task.wait_click_feature.assert_called_once_with(
+                    fL.close, box=ANY, use_gray_scale=True, time_out=8, raise_if_not_found=False
+                )
                 task.open_monitoring.assert_not_called()
                 task.ocr.assert_not_called()
                 task.ensure_main.assert_not_called()
 
     def test_missing_photo_preview_never_repeats_shutter_or_closes_another_page(self):
         task = self.task()
-        task.wait_feature.return_value = None
+        task.wait_click_feature.return_value = False
         with self.assertRaisesRegex(RuntimeError, "未出现照片预览"):
             EnvironmentMonitoringPhotoTask.take_photo(task)
         task.click_relative.assert_called_once()
