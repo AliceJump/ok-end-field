@@ -1,3 +1,7 @@
+from src.data.FeatureList import FeatureList as fL
+from src.tasks.onetime.ActivityBattleTask import ActivityBattleTask
+from src.tasks.onetime.WarEchoTask import WarEchoTask
+import unittest.mock
 import unittest
 from unittest.mock import Mock, patch
 
@@ -93,7 +97,7 @@ class TestBaiQuArenaTask(unittest.TestCase):
             ("next", "_next_round_button"),
             ("final", "_leave_button"),
             ("team", "_team_button"),
-            ("mechanics", "_mechanics_close_button"),
+            ("mechanics", "_find_battle_dialog_close"),
         ):
             with self.subTest(state=state):
                 task = Mock()
@@ -101,7 +105,7 @@ class TestBaiQuArenaTask(unittest.TestCase):
                     "_next_round_button",
                     "_leave_button",
                     "_team_button",
-                    "_mechanics_close_button",
+                    "_find_battle_dialog_close",
                     "_draw_page",
                 ):
                     getattr(task, name).return_value = None
@@ -111,7 +115,7 @@ class TestBaiQuArenaTask(unittest.TestCase):
 
     def test_battle_space_uses_template_without_round_ocr(self):
         task = Mock()
-        for name in ("_next_round_button", "_leave_button", "_draw_page", "_team_button", "_mechanics_close_button"):
+        for name in ("_next_round_button", "_leave_button", "_draw_page", "_team_button", "_find_battle_dialog_close"):
             getattr(task, name).return_value = None
         task.find_one.return_value = object()
         self.assertEqual(BaiQuArenaTask._state(task), "space")
@@ -160,6 +164,7 @@ class TestBaiQuArenaTask(unittest.TestCase):
 
     def test_transition_does_not_repeat_click_when_source_disappears(self):
         task = Mock()
+        task._click_until_transition.side_effect = lambda *args: BaiQuArenaTask._click_until_transition(task, *args)
         task._wait_state.return_value = None
         locate = Mock(side_effect=[object(), None])
         with self.assertRaises(RuntimeError):
@@ -168,6 +173,7 @@ class TestBaiQuArenaTask(unittest.TestCase):
 
     def test_failed_transition_has_bounded_retries(self):
         task = Mock()
+        task._click_until_transition.side_effect = lambda *args: BaiQuArenaTask._click_until_transition(task, *args)
         task._wait_state.return_value = None
         with self.assertRaises(RuntimeError):
             BaiQuArenaTask._click_transition(task, Mock(return_value=object()), {"draw"})
@@ -175,6 +181,7 @@ class TestBaiQuArenaTask(unittest.TestCase):
 
     def test_transition_allows_loading_after_source_disappears(self):
         task = Mock()
+        task._click_until_transition.side_effect = lambda *args: BaiQuArenaTask._click_until_transition(task, *args)
         task._wait_state.side_effect = [None, "activity"]
         locate = Mock(side_effect=[object(), None])
         self.assertEqual(BaiQuArenaTask._click_transition(task, locate, {"activity"}), "activity")
@@ -183,6 +190,7 @@ class TestBaiQuArenaTask(unittest.TestCase):
 
     def test_last_click_allows_loading_after_source_disappears(self):
         task = Mock()
+        task._click_until_transition.side_effect = lambda *args: BaiQuArenaTask._click_until_transition(task, *args)
         task._wait_state.side_effect = [None, None, None, "activity"]
         locate = Mock(side_effect=[object(), object(), object(), None])
         self.assertEqual(BaiQuArenaTask._click_transition(task, locate, {"activity"}, timeout=60), "activity")
@@ -191,6 +199,7 @@ class TestBaiQuArenaTask(unittest.TestCase):
 
     def test_last_click_waits_even_if_source_is_still_visible(self):
         task = Mock()
+        task._click_until_transition.side_effect = lambda *args: BaiQuArenaTask._click_until_transition(task, *args)
         task._wait_state.side_effect = [None, None, None, "activity"]
         locate = Mock(return_value=object())
         self.assertEqual(BaiQuArenaTask._click_transition(task, locate, {"activity"}, timeout=60), "activity")
@@ -209,7 +218,8 @@ class TestBaiQuArenaTask(unittest.TestCase):
     def test_light_search_uses_yingtuo_forward_steps(self):
         task = Mock()
         task.start_touch_challenge.side_effect = lambda: BattleMixin.start_touch_challenge(task)
-        task._mechanics_close_button.return_value = None
+        task._find_battle_dialog_close.return_value = None
+        task._fight_in_battle_space.side_effect = lambda: BaiQuArenaTask._fight_in_battle_space(task)
         task.strafe_search.return_value = [object()]
         BaiQuArenaTask._fight(task)
         task.strafe_search.assert_called_once()
@@ -232,7 +242,8 @@ class TestBaiQuArenaTask(unittest.TestCase):
     def test_missing_light_never_starts_auto_battle(self):
         task = Mock()
         task.start_touch_challenge.side_effect = lambda: BattleMixin.start_touch_challenge(task)
-        task._mechanics_close_button.return_value = None
+        task._find_battle_dialog_close.return_value = None
+        task._fight_in_battle_space.side_effect = lambda: BaiQuArenaTask._fight_in_battle_space(task)
         task.strafe_search.return_value = None
         with self.assertRaisesRegex(RuntimeError, "触碰点"):
             BaiQuArenaTask._fight(task)
@@ -242,7 +253,8 @@ class TestBaiQuArenaTask(unittest.TestCase):
     def test_no_settlement_is_not_treated_as_success(self):
         task = Mock()
         task.start_touch_challenge.side_effect = lambda: BattleMixin.start_touch_challenge(task)
-        task._mechanics_close_button.return_value = None
+        task._find_battle_dialog_close.return_value = None
+        task._fight_in_battle_space.side_effect = lambda: BaiQuArenaTask._fight_in_battle_space(task)
         task.strafe_search.return_value = "combat"
         task._wait_state.return_value = None
         with self.assertRaisesRegex(RuntimeError, "战斗结算"):
@@ -340,6 +352,177 @@ class TestBaiQuArenaTask(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     BaiQuArenaTask.run.__wrapped__(task)
                 task._run_once.assert_not_called()
+
+class TestActivityBattleFlow(unittest.TestCase):
+    def test_activity_base_runs_battle_steps_in_order_and_skips_cleared_stages(self):
+        task = Mock()
+        task._open_activity_entry.side_effect = lambda: ActivityBattleTask._open_activity_entry(task)
+        task._run_activity_stages.side_effect = lambda: ActivityBattleTask._run_activity_stages(task)
+        task.run_activity_battle.side_effect = lambda **kwargs: ActivityBattleTask.run_activity_battle(task, **kwargs)
+        task._activity_stages.return_value = (1, 2)
+        task._select_stage_for_battle.return_value = True
+        task.stage_skip_checks = [lambda stage: stage == 1]
+
+        self.assertTrue(WarEchoTask.run_activity_battle(task))
+
+        call = unittest.mock.call
+        self.assertEqual(task.mock_calls, [
+            call.ensure_main(time_out=400),
+            call._open_activity_entry(),
+            call._activity_entry_matcher(),
+            call._select_activity(task._activity_entry_matcher.return_value),
+            call._open_stage_selection(),
+            call._run_activity_stages(),
+            call._activity_stages(),
+            call.run_activity_battle(stages=(1, 2), transition_recovery=task._recover_battle_entry),
+            call._select_stage_for_battle(1),
+            call._select_stage_for_battle(2),
+            call.run_stage_battle(2, transition_recovery=task._recover_battle_entry),
+            call._on_activity_completed(),
+        ])
+
+    def test_activity_does_not_enter_when_menu_item_cannot_be_selected(self):
+        task = Mock()
+        task._open_activity_entry.side_effect = lambda: ActivityBattleTask._open_activity_entry(task)
+        task._run_activity_stages.side_effect = lambda: ActivityBattleTask._run_activity_stages(task)
+        task.run_activity_battle.side_effect = lambda **kwargs: ActivityBattleTask.run_activity_battle(task, **kwargs)
+        task._select_activity.return_value = False
+
+        with self.assertRaisesRegex(RuntimeError, "未找到活动入口"):
+            WarEchoTask.run_activity_battle(task)
+
+        task._open_stage_selection.assert_not_called()
+        task._activity_stages.assert_not_called()
+
+    def test_activity_closes_only_a_matched_dialog_before_combat(self):
+        for close in (None, object()):
+            with self.subTest(close=close):
+                task = Mock()
+                task.BATTLE_DIALOG_CLOSE_REGION = WarEchoTask.BATTLE_DIALOG_CLOSE_REGION
+                task.wait_feature.return_value = close
+                task._find_battle_dialog_close.side_effect = lambda **kwargs: WarEchoTask._find_battle_dialog_close(task, **kwargs)
+                task._dismiss_battle_dialog.side_effect = lambda **kwargs: WarEchoTask._dismiss_battle_dialog(task, **kwargs)
+
+                WarEchoTask._fight_in_battle_space(task)
+
+                task.start_touch_challenge.assert_called_once_with()
+                task.auto_battle.assert_called_once_with()
+                self.assertEqual(task.wait_feature.call_args.args, (fL.close,))
+                self.assertEqual(task.wait_feature.call_args.kwargs["time_out"], 2)
+                self.assertEqual(task.wait_feature.call_args.kwargs["settle_time"], 0.2)
+                self.assertFalse(task.wait_feature.call_args.kwargs["raise_if_not_found"])
+                if close is None:
+                    task.click.assert_not_called()
+                else:
+                    task.click.assert_called_once_with(close, after_sleep=0.2)
+                    self.assertLess(
+                        task.mock_calls.index(unittest.mock.call.click(close, after_sleep=0.2)),
+                        task.mock_calls.index(unittest.mock.call.start_touch_challenge()),
+                    )
+
+    def test_war_echo_reuses_yingtuo_settlement_timeout(self):
+        task = Mock()
+        task._click_until_transition.side_effect = (
+            lambda locate, wait_target, **kwargs: WarEchoTask._click_until_transition(task, locate, wait_target, **kwargs)
+        )
+        task.wait_until.side_effect = [None, "overview"]
+
+        self.assertTrue(WarEchoTask._handle_challenge_result(task, 1))
+
+        call = unittest.mock.call
+        self.assertEqual(task.wait_feature.call_args_list, [
+            call(fL.select_confirm, box=task.box_of_screen.return_value, time_out=0.5,
+                 settle_time=0.2, raise_if_not_found=False),
+            *[call(fL.select_confirm, box=task.box_of_screen.return_value, time_out=0.5,
+                   settle_time=0.2, raise_if_not_found=False)] * 2,
+        ])
+        self.assertEqual(task.click_relative.call_args_list, [unittest.mock.call(0.906, 0.898)] * 2)
+
+    def test_war_echo_reopens_requested_stage_after_overview_return(self):
+        task = Mock(
+            CHALLENGE_BUTTON_REGION=WarEchoTask.CHALLENGE_BUTTON_REGION,
+            STAGE_TABS=WarEchoTask.STAGE_TABS,
+            STAGE_CARDS=WarEchoTask.STAGE_CARDS,
+        )
+        task.wait_until.return_value = "overview"
+
+        self.assertTrue(WarEchoTask._select_stage(task, 2))
+
+        self.assertEqual(task.click_relative.call_args_list, [
+            unittest.mock.call(0.50, 0.60), unittest.mock.call(0.21, 0.04),
+        ])
+
+    def test_skip_checks_stop_at_first_matching_condition(self):
+        task = Mock()
+        first, second, last = Mock(return_value=False), Mock(return_value=True), Mock()
+        task.stage_skip_checks = [first, second, last]
+        self.assertTrue(ActivityBattleTask.run_activity_battle(task, stages=[(2, "hard")]))
+        first.assert_called_once_with((2, "hard"))
+        second.assert_called_once_with((2, "hard"))
+        last.assert_not_called()
+        task.run_stage_battle.assert_not_called()
+
+    def test_result_handlers_retry_unmatched_and_stop_on_success_or_failure(self):
+        for outcome in (True, False):
+            with self.subTest(outcome=outcome):
+                task = Mock()
+                first = Mock(side_effect=[None, None])
+                matched = Mock(side_effect=[None, outcome])
+                last = Mock(return_value=None)
+                task.stage_result_handlers = [first, matched, last]
+                def wait_until(dispatch, **kwargs):
+                    self.assertIsNone(dispatch())
+                    return dispatch()
+                task.wait_until.side_effect = wait_until
+                self.assertEqual(ActivityBattleTask._handle_stage_result(task, (2, "hard")), outcome)
+                self.assertEqual(first.call_count, 2)
+                matched.assert_called_with((2, "hard"))
+                last.assert_called_once_with((2, "hard"))
+
+    def test_unmatched_result_timeout_is_failure(self):
+        task = Mock(stage_result_handlers=[Mock(return_value=None)])
+        task.wait_until.side_effect = lambda dispatch, **kwargs: dispatch()
+        self.assertFalse(ActivityBattleTask._handle_stage_result(task, 1))
+
+    def test_selected_stage_reaches_result_handler_after_battle(self):
+        task = Mock()
+        task.battle_and_exit.side_effect = lambda stage, **kwargs: ActivityBattleTask.battle_and_exit(task, stage, **kwargs)
+        self.assertTrue(ActivityBattleTask.run_stage_battle(task, (2, "hard")))
+        task._handle_stage_result.assert_called_once_with((2, "hard"))
+        self.assertLess(task.mock_calls.index(unittest.mock.call._fight_in_battle_space()),
+                        task.mock_calls.index(unittest.mock.call._handle_stage_result((2, "hard"))))
+
+    def test_failed_result_is_unmatched_without_cross(self):
+        task = Mock()
+        task._failed_leave_button.return_value = None
+        self.assertIsNone(WarEchoTask._handle_failed_result(task, 1))
+        task._click_until_transition.assert_not_called()
+
+    def test_failed_result_returns_to_detail_and_continues_remaining_stages(self):
+        task = Mock()
+        task._click_until_transition.side_effect = lambda locate, wait, **kwargs: wait(3)
+        task.wait_until.return_value = "detail"
+        task.stage_skip_checks = []
+        task.run_stage_battle.side_effect = lambda stage, **kwargs: WarEchoTask._handle_failed_result(task, stage)
+        self.assertTrue(ActivityBattleTask.run_activity_battle(task, stages=[1, 2]))
+        self.assertIs(task.wait_until.call_args.args[0], task._stage_page)
+        self.assertEqual(task._click_until_transition.call_args.kwargs["point"], (0.63, 0.918))
+        self.assertEqual(task._select_stage_for_battle.call_args_list,
+                         [unittest.mock.call(1), unittest.mock.call(2)])
+        self.assertEqual(task.run_stage_battle.call_count, 2)
+        task._handle_stage_failure.assert_not_called()
+
+    def test_failed_result_requires_confirmed_return(self):
+        task = Mock()
+        task._click_until_transition.return_value = None
+        with self.assertRaisesRegex(RuntimeError, "未能返回"):
+            WarEchoTask._handle_failed_result(task, 1)
+
+    def test_failure_cross_ends_combat_without_generic_settlement_detection(self):
+        task = Mock()
+        with patch.object(BattleMixin, "is_battle_settlement") as generic:
+            self.assertTrue(WarEchoTask.is_battle_settlement(task))
+            generic.assert_not_called()
 
 
 if __name__ == "__main__":

@@ -496,6 +496,13 @@ class TakeDeliveryTaskModule(_LangModuleBaseT):
     """运送委托列表"""
 
 
+class WarEchoModule(_LangModuleBaseT):
+    """war_echo — OCR 语言节点（值取自 zh_CN）"""
+
+    activity_name: re.Pattern[str]
+    """战争回响"""
+
+
 class WarehouseTransferTaskModule(_LangModuleBaseT):
     """WarehouseTransferTask — OCR 语言节点（值取自 zh_CN）"""
 
@@ -853,6 +860,7 @@ class _LangAccessorTyped:
     liaison_mixin: LiaisonMixinModule
     login_mixin: LoginMixinModule
     TakeDeliveryTask: TakeDeliveryTaskModule
+    war_echo: WarEchoModule
     WarehouseTransferTask: WarehouseTransferTaskModule
     world_map: WorldMapModule
     zip_line_mixin: ZipLineMixinModule

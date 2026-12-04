@@ -3604,3 +3604,18 @@ msgstr "舊水壩"
 
 msgid "祀"
 msgstr "祀"
+
+msgid "战争回响"
+msgstr "戰爭回響"
+
+msgid "挑战本轮尚未通关的战争回响困难关卡"
+msgstr "挑戰本輪尚未通關的戰爭回響困難關卡"
+
+msgid "日常战争回响"
+msgstr "日常戰爭回響"
+
+msgid "选择一键日常执行的战斗任务。"
+msgstr "選擇一鍵日常執行的戰鬥任務。"
+
+msgid "⭐战争回响"
+msgstr "⭐戰爭回響"

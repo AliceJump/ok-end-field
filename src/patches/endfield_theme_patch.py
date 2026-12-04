@@ -658,6 +658,7 @@ def reorganize_tasks_architecture(executor: Any) -> None:
         # 1. 业务与战斗（核心副本与周本演练）
         "BattleTask": "副本",
         "YingTuoTask": "副本",
+        "WarEchoTask": "副本",
         "DemoDrawTask": "副本",
         "BaiQuArenaTask": "副本",
         "AutoCombatTask": "副本",
@@ -686,6 +687,7 @@ def reorganize_tasks_architecture(executor: Any) -> None:
         "DailyBattleTask": "战斗",
         "DemoBattleTask": "战斗",
         "DailyYingTuoTask": "战斗",
+        "DailyWarEchoTask": "战斗",
         "ActivityRewardTask": "奖励",
         "DailyRewardTask": "奖励",
         # 农牧领取按一条龙执行顺序排在自动送货之前，行序见 _endfield_refresh_ui 的 roster 排序

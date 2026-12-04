@@ -1,8 +1,7 @@
 from src.data.FeatureList import FeatureList as fL  # 复用现有按钮模板
 from src.icons import Icons  # 使用演武图标
-from src.tasks.mixin.battle_mixin import BattleMixin  # 复用自动战斗
 from src.tasks.mixin.common import Common  # 复用主界面恢复
-from src.tasks.mixin.search_mixin import SearchMixin  # 复用影拓的小步搜索
+from src.tasks.onetime.ActivityBattleTask import ActivityBattleTask  # 复用活动中心和副本战斗
 
 
 def arena_cards(frame):  # 通过五张牌的白色牌头识别已翻开的牌数
@@ -38,7 +37,9 @@ def arena_over_ten(frame):  # 使用超过十点时出现的红色提示条
     )  # 红色面积达到阈值即停止抽牌
 
 
-class BaiQuArenaTask(Common, SearchMixin, BattleMixin):  # 百趣演武独立活动任务
+class BaiQuArenaTask(Common, ActivityBattleTask):  # 百趣演武独立活动任务
+    BATTLE_DIALOG_CLOSE_REGION = (0.84, 0.30, 0.88, 0.35)  # 机制弹窗右上角
+
     def __init__(self, *args, **kwargs):  # 保持任务构造无交互
         super().__init__(*args, **kwargs)  # 初始化项目任务基类
         self.name = "百趣演武"  # GUI 任务名称
@@ -78,14 +79,6 @@ class BaiQuArenaTask(Common, SearchMixin, BattleMixin):  # 百趣演武独立活
             fL.give_gift, box=self.box_of_screen(0.944, 0.900, 0.969, 0.941), use_gray_scale=True
         )  # 复用现有勾选模板
 
-    def _mechanics_close_button(self):  # 机制弹窗右上角的白色关闭图标
-        return self.find_one(
-            fL.close,
-            box=self.box_of_screen(0.84, 0.30, 0.88, 0.35),
-            use_gray_scale=True,
-            frame_processor=lambda crop: 255 - crop,
-        )  # 搜索区域反色后复用现有黑色关闭模板
-
     def _draw_page(self):  # 抽牌页有固定青色抽牌按钮
         height, width = self.frame.shape[:2]  # 使用当前缓存帧
         patch = self.frame[
@@ -121,7 +114,7 @@ class BaiQuArenaTask(Common, SearchMixin, BattleMixin):  # 百趣演武独立活
             return "draw"  # 继续本轮抽牌
         if self._team_button():  # 编队确认与结算的区域不同
             return "team"  # 等待出战
-        if self._mechanics_close_button():  # 入场机制弹窗使用关闭图标定位
+        if self._find_battle_dialog_close():  # 入场机制弹窗使用关闭图标定位
             return "mechanics"  # 只关闭已识别的说明
         if self.find_one(fL.battle_space_left):  # 使用协议空间模板识别入场，不读取轮次文字
             return "space"  # 继续触碰光点或战斗
@@ -137,24 +130,9 @@ class BaiQuArenaTask(Common, SearchMixin, BattleMixin):  # 百趣演武独立活
         return self.wait_until(check, time_out=timeout, settle_time=0.4, raise_if_not_found=False)  # 短暂稳定后再交互
 
     def _click_transition(self, locate, states, point=None, timeout=15):  # 页面点击只在原按钮仍存在时重试
-        for _ in range(3):  # 避免无效点击无限循环
-            button = locate()  # 每次点击前重新确认来源页面
-            if not button:  # 来源消失可能正在加载
-                state = self._wait_state(states, timeout)  # 已离开原页面时保留完整加载等待
-                if state:  # 等待实际目标而不重复点击
-                    return state  # 加载完成
-                break  # 不在未知页面盲点
-            if point:  # 部分按钮图标靠边，使用已验证的按钮中心
-                self.click_relative(*point)  # 坐标来自实测截图
-            else:  # 可点击的模板直接使用定位结果
-                self.click_box(button)  # 点击本帧检测到的按钮
-            state = self._wait_state(states, min(3, timeout))  # 按钮仍存在时尽早重试，避免空等十五秒
-            if state:  # 页面转移完成
-                return state  # 返回实际目标状态
-        else:  # 最后一次点击也可能刚刚开始加载
-            state = self._wait_state(states, timeout)  # 无论按钮是否仍可见，都保留完整等待
-            if state:  # 页面最终到达目标
-                return state  # 返回目标状态
+        state = self._click_until_transition(locate, lambda wait: self._wait_state(states, wait), point, timeout)
+        if state:
+            return state
         raise RuntimeError("百趣演武页面切换失败")  # 保留当前进度并停止
 
     def _open_activity(self):  # 在活动中心选择百趣演武
@@ -200,14 +178,13 @@ class BaiQuArenaTask(Common, SearchMixin, BattleMixin):  # 百趣演武独立活
         )  # 加载期间不按 ESC
 
     def _fight(self):  # 按影拓流程靠近光点并复用自动战斗
-        if self._mechanics_close_button():  # 模板确认机制弹窗关闭按钮
-            self._click_transition(self._mechanics_close_button, {"space"})  # 关闭后验证回到副本
+        if self._find_battle_dialog_close():  # 模板确认机制弹窗关闭按钮
+            self._click_transition(self._find_battle_dialog_close, {"space"})  # 关闭后验证回到副本
         if not self.wait_battle_space(time_out=60):  # 等待进入协议空间
             raise RuntimeError("百趣演武入场超时")  # 防止在加载阶段移动
 
-        if not self.start_touch_challenge():  # 与影拓共用光点搜索、触碰和开战确认
-            raise RuntimeError("未能找到触碰点或启动百趣演武挑战")  # 失败时保留当前场景
-        if not self.auto_battle() or not self._wait_state({"next", "final"}, timeout=20):  # 战斗返回后仍需看到活动结算
+        self._fight_in_battle_space()  # 共用触碰开战和自动战斗
+        if not self._wait_state({"next", "final"}, timeout=20):  # 战斗返回后仍需看到活动结算
             raise RuntimeError("未确认百趣演武战斗结算")  # 不凭战斗超时宣告成功
 
     def is_battle_settlement(self):  # 扩展当前任务的结算判断

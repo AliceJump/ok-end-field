@@ -1,0 +1,22 @@
+{
+  "activity_name": {
+    "zh_CN": {
+      "pattern": "战争回响"
+    },
+    "zh_TW": {
+      "pattern": "戰爭回響"
+    },
+    "en_US": {
+      "pattern": "War Echoes"
+    },
+    "ja_JP": {
+      "pattern": "戦争の残響"
+    },
+    "ko_KR": {
+      "pattern": "전쟁의 메아리"
+    },
+    "es_ES": {
+      "pattern": "Ecos de guerra"
+    }
+  }
+}
