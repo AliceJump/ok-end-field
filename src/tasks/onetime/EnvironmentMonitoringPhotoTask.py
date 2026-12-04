@@ -31,6 +31,10 @@ from src.tasks.onetime.EnvironmentMonitoringRoute import (  # 各观察点导航
 )
 
 
+_CAMERA_ESC_ROI = (0.90, 0.55, 0.96, 0.61)
+_CAMERA_PLUS_ROI = (0.59, 0.90, 0.64, 0.96)
+
+
 class EnvironmentMonitoringPhotoTask(ZipLineMixin, GridNavigationMixin, MapMixin):  # 共用接取、传送与相机流程
     OBSERVATIONS = {  # 点位语言键、路线与匹配方式
         "tree_of_the_old_courtyard": (TreeOfTheOldCourtyardRoute, "edit_distance"),
@@ -317,9 +321,26 @@ class EnvironmentMonitoringPhotoTask(ZipLineMixin, GridNavigationMixin, MapMixin
     def _camera_open(self, frame=None):  # 同帧双模板确认相机布局，不依赖退出提示文字
         frame = self.frame if frame is None else frame  # 固定本次识别所用截图
         return bool(
-            self.find_one(fL.esc, box=self.box_of_screen(0.90, 0.55, 0.96, 0.61), frame=frame)
-            and self.find_one(fL.plus_button, box=self.box_of_screen(0.59, 0.90, 0.64, 0.96), frame=frame)
+            self.find_one(fL.esc, box=self.box_of_screen(*_CAMERA_ESC_ROI), frame=frame)
+            and self.find_one(fL.plus_button, box=self.box_of_screen(*_CAMERA_PLUS_ROI), frame=frame)
         )  # 右侧退出键与底部焦距加号必须同时命中默认阈值
+
+    def _log_camera_timeout(self, stage):
+        try:
+            frame = self.frame
+            matches = []
+            for feature, roi in ((fL.esc, _CAMERA_ESC_ROI), (fL.plus_button, _CAMERA_PLUS_ROI)):
+                box = self.box_of_screen(*roi)
+                hit = self.find_one(feature, box=box, frame=frame)
+                # 仅在超时诊断中放宽阈值，取得未达标的最高匹配分。
+                best = hit or self.find_one(feature, box=box, frame=frame, threshold=-1.0)
+                score = f"{best.confidence:.3f}" if best is not None else "n/a"
+                matches.append(f"{feature}: hit={hit is not None}, best_score={score}, roi={roi}")
+            self.log_info(f"[environment-monitoring] camera_timeout stage={stage} last_frame: {'; '.join(matches)}")
+        except TaskDisabledException:
+            raise
+        except Exception as error:
+            self.log_info(f"[environment-monitoring] camera_timeout stage={stage} diagnostics_error={error}")
 
     def _camera_wheel_selected(self):  # 左上指针和亮弧同时出现表示选中相机
         white = {"r": (220, 255), "g": (220, 255), "b": (220, 255)}  # 截图中的白色指针和亮弧
@@ -365,6 +386,7 @@ class EnvironmentMonitoringPhotoTask(ZipLineMixin, GridNavigationMixin, MapMixin
             self._require_input_focus()  # 确认短按可送达
             self.press_key("r", down_time=0.15)  # 装备完成后再短按进入相机
             if not self.wait_until(self._camera_open, time_out=5, raise_if_not_found=False):  # 短按后验证相机双模板
+                self._log_camera_timeout("open_camera")
                 raise RuntimeError("未进入拍照界面")  # 不将固定输入当作成功打开相机
 
     def photo_condition_met(self, frame=None):  # 仅检查相机界面与条件圆勾
@@ -401,6 +423,7 @@ class EnvironmentMonitoringPhotoTask(ZipLineMixin, GridNavigationMixin, MapMixin
         if not self.wait_until(
             self._camera_open, time_out=3, settle_time=0.5, raise_if_not_found=False
         ):  # 确认相机界面已就绪
+            self._log_camera_timeout("adjust_photo_view")
             raise RuntimeError("相机界面未就绪")  # 不在过渡画面判断或转动
         max_steps = 8  # 各点位共用最大调整次数
         self.next_frame()  # 先检查初始角度的新画面
