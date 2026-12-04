@@ -445,9 +445,12 @@ class EnvironmentMonitoringPhotoTask(ZipLineMixin, GridNavigationMixin, MapMixin
         ):  # 等待相机与目标黄勾
             raise RuntimeError("拍照前目标条件已失效")  # 不根据旧取景结果盲拍
         self.click_relative(0.856, 0.803)  # 相机布局已确认，点击固定快门位置
-        close_area = self.box_of_screen(0.94, 0, 0.98, 0.08)  # 限定照片预览右上角关闭按钮
         if not self.wait_click_feature(
-            fL.close, box=close_area, use_gray_scale=True, time_out=8, raise_if_not_found=False
+            fL.close,
+            box=self.box_of_screen(0.94, 0, 0.98, 0.08),
+            use_gray_scale=True,
+            time_out=8,
+            raise_if_not_found=False,
         ):
             raise RuntimeError("拍照后未出现照片预览关闭按钮")  # 不将输入发送成功当作拍照成功
         if not self.wait_until(
