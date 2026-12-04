@@ -1033,8 +1033,11 @@ class MinimapMapLocator:
         dim = template.dim_terrain
         if coarse:
             target = max(4, round(template.flat.shape[0] * self.coarse_factor))
-            pixels = cv2.resize(template.flat, (target, target), interpolation=cv2.INTER_AREA)
-            mask = None
+            pixels = cv2.resize(template.ring, (target, target), interpolation=cv2.INTER_AREA)
+            # Exclude downsampled pixels touching the HUD, icons or the outside of the ring.
+            mask = (
+                cv2.resize(template.mask.astype(np.float32), (target, target), interpolation=cv2.INTER_AREA) >= 0.99
+            ).astype(np.uint8) * 255
             dim_mask = (
                 None
                 if dim is None
@@ -1396,6 +1399,16 @@ class MinimapMapLocator:
         return bool(np.any(dx * dx + dz * dz <= (radius + slack + 1e-9) ** 2))
 
 
+@dataclass(frozen=True)
+class LayerTransitionSearch:
+    """A bounded search request, never evidence of position or floor identity."""
+
+    map_id: str
+    target_tier: str
+    world: tuple[float, float]
+    radius: float
+
+
 class MinimapTracker:
     """Go-MapTracker-style convinced/pending state around a visual locator.
 
@@ -1593,6 +1606,7 @@ class MinimapTracker:
         prediction_radius_m: float = 35.0,
         recovery_world: tuple[float, float] | None = None,
         recovery_map_id: str | None = None,
+        transition_search: LayerTransitionSearch | None = None,
     ) -> TrackResult:
         """Run one visual frame and update the convinced/pending state."""
 
@@ -1611,7 +1625,35 @@ class MinimapTracker:
             and self._convinced_t is not None
             and 0 <= current - self._convinced_t <= self.stale_after_s
         )
-        if recovery_world is not None:
+        if transition_search is not None:
+            hint = transition_search
+            result = self.locator.locate_on_map(
+                frame,
+                hint.map_id,
+                hint.world,
+                geometry,
+                search_radius_m=hint.radius,
+                preferred_tier=hint.target_tier,
+            )
+            used_prior, used_prediction = True, False
+            # A route hint does not authorize the relaxed same-floor tracking gate.
+            if (
+                result is not None
+                and not self._is_waiting_reason(result.reason)
+                and (
+                    result.status != "accepted"
+                    or result.best.tier_id is None
+                    or not strong_candidate(
+                        result.best,
+                        result.margin,
+                        self.initial_min_ncc,
+                        self.initial_min_full_ncc,
+                        self.initial_min_margin,
+                    )
+                )
+            ):
+                result = replace(result, status="rejected", reason="weak_transition_match")
+        elif recovery_world is not None:
             # A live visual chain supplies a search region, never an absolute
             # observation. Keep incomplete local results instead of escalating
             # to all maps/floors when the last absolute fix becomes stale.

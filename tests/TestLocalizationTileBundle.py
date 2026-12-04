@@ -99,7 +99,9 @@ class TestZeroPaddedSearchRaster(unittest.TestCase):
     def test_float_color_inputs_keep_the_existing_opencv_path(self):
         rng = np.random.default_rng(2054)
         image = rng.random((90, 110, 3), dtype=np.float32)
-        template = SimpleNamespace(flat=image[10:50, 20:60].copy(), dim_terrain=None)
+        pixels = image[10:50, 20:60].copy()
+        mask = np.ones(pixels.shape[:2], bool)
+        template = _PreparedTemplate(pixels, pixels, mask, mask.astype(np.uint8) * 255)
         locator = object.__new__(MinimapMapLocator)
         locator.color, locator.coarse_factor = True, 0.5
         with patch(

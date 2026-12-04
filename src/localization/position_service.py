@@ -51,6 +51,7 @@ from src.tasks.mixin.runtime_state_mixin import RuntimeStateMixin
 _SERVICE_ATTR = "_world_pose_service"
 _SERVICE_LOCK = threading.Lock()
 _UNSET = object()
+_VISUAL_PRESELECTION_TIMEOUT_S = 4.0
 
 
 class WorldPoseService(MinimapHeadingMixin, RuntimeStateMixin, CapturePoseMixin, LoginMixin, BaseEfTask):
@@ -72,6 +73,7 @@ class WorldPoseService(MinimapHeadingMixin, RuntimeStateMixin, CapturePoseMixin,
         self._init_runtime_state_mixin()
         self._init_capture_pose_mixin()
         self._visual_source = None
+        self._visual_preselection = None
         self._stationary_navigation_start = False
         self._navigation_topology_provider = None
         self._source_signature = None
@@ -175,6 +177,66 @@ class WorldPoseService(MinimapHeadingMixin, RuntimeStateMixin, CapturePoseMixin,
         with self._visual_sample_lock:
             self._stop_visual_source()
 
+    def invalidate_visual_position(self):
+        """Discard pre-transfer observations while retaining loaded map resources."""
+        with self._visual_sample_lock:
+            if self._visual_source is None:
+                return
+            if self._visual_preselection is not None:
+                self._finish_visual_preselection()
+            self._visual_source.reset()
+            self._source_epoch += 1
+            self._minimap_last_state = None
+            self._sampled_visual_state = None
+            self._visual_input_stamp = self._visual_input_shape = None
+            self.runtime_state_hub.clear(RuntimeTopic.WORLD_POSE)
+
+    @contextmanager
+    def visual_cold_start_preselection(self, entries):
+        """Try route candidates until the visual source acquires its first anchor."""
+        selection = None
+        with self._visual_sample_lock:
+            source = self._visual_source
+            if (
+                entries
+                and source is not None
+                and not source.has_absolute_anchor
+                and self._visual_preselection is None
+                and entries.keys() <= set(source.locator.search_map_ids)
+            ):
+                locator = source.locator
+                previous = locator.search_entries
+                if locator.set_search_entries(entries):
+                    # Sampling continues during executor pauses (ignore_pause
+                    # jobs), so this window must advance on wall time.
+                    selection = (locator, previous, time.monotonic() + _VISUAL_PRESELECTION_TIMEOUT_S)
+                    self._visual_preselection = selection
+        try:
+            yield
+        finally:
+            with self._visual_sample_lock:
+                if selection is not None and self._visual_preselection is selection:
+                    self._finish_visual_preselection()
+
+    def _finish_visual_preselection(self, *, anchored_map_id=None):
+        locator, previous, _ = self._visual_preselection
+        self._visual_preselection = None
+        # Invalidate search hints and jobs, while retaining the visual source's anchor.
+        locator.set_search_entries(previous, anchored_map_id=anchored_map_id)
+
+    @contextmanager
+    def visual_layer_transition(self, map_id, target_tier, *, timeout=10.0):
+        """Scope a route hint to one connector; never replace visual evidence."""
+        with self._visual_sample_lock:
+            source = self._visual_source
+            hint = source.begin_layer_transition(map_id, target_tier, timeout=timeout) if source else None
+        try:
+            yield hint
+        finally:
+            with self._visual_sample_lock:
+                if source is not None and hint is not None:
+                    source.end_layer_transition(hint)
+
     @contextmanager
     def stationary_navigation_start(self):
         """Allow local confirmation until navigation receives its first trusted pose."""
@@ -212,6 +274,7 @@ class WorldPoseService(MinimapHeadingMixin, RuntimeStateMixin, CapturePoseMixin,
 
     def _stop_visual_source(self):
         self._source_epoch += 1
+        self._visual_preselection = None
         if self._visual_source is not None:
             self._visual_source.close()
         self._visual_source = None
@@ -270,6 +333,8 @@ class WorldPoseService(MinimapHeadingMixin, RuntimeStateMixin, CapturePoseMixin,
                 "sync_supported": False,
                 "sync_needed": False,
             }
+        if self._visual_preselection is not None and time.monotonic() >= self._visual_preselection[2]:
+            self._finish_visual_preselection()
         if frame is None:
             frame = self.next_frame()
         if capture is _UNSET:
@@ -323,6 +388,8 @@ class WorldPoseService(MinimapHeadingMixin, RuntimeStateMixin, CapturePoseMixin,
         if time.time() - state["frame_t"] > 2:
             state = self._visual_source.unavailable("visual_result_too_old")
             state["frame_t"] = stamp
+        if self._visual_preselection is not None and state.get("absolute_position_valid"):
+            self._finish_visual_preselection(anchored_map_id=state.get("map_id"))
         if self._stationary_navigation_start and state.get("position_trusted"):
             self._stationary_navigation_start = False
             self._set_locator_start_mode(False)
@@ -350,17 +417,31 @@ class WorldPoseService(MinimapHeadingMixin, RuntimeStateMixin, CapturePoseMixin,
                 raise CaptureException("previous visual sampler is still stopping")
             if self._visual_sampler is previous:
                 self._visual_sampler = None
-        sampler = VisualPoseSampler(
-            capture,
-            lambda frame, stopped: self._sample_continuous_visual(frame, stopped, capture),
-            lambda: (
+        execution_task = getattr(self.executor, "current_task", None)
+        execution_job = getattr(self.executor, "current_job", None)
+        active_owner = execution_task if execution_task is not None else owner
+
+        def sampling_enabled():
+            # Delegated navigation runs in its caller's task/job. The registered
+            # callee may be disabled, and MCP jobs deliberately pause the regular
+            # scheduler. Neither means this navigation scope has been paused.
+            return bool(
                 not self.executor.exit_event.is_set()
-                and not self.executor.paused
+                and getattr(self.executor, "current_task", None) is execution_task
+                and getattr(self.executor, "current_job", None) is execution_job
+                and (execution_job is None or not execution_job.cancel_requested)
+                and (not self.executor.paused or (execution_job is not None and execution_job.ignore_pause))
                 and not owner.paused
-                and owner.enabled
+                and not active_owner.paused
+                and active_owner.enabled
                 and not self.experimental_capture_enabled()
                 and self.executor.method is capture
-            ),
+            )
+
+        sampler = VisualPoseSampler(
+            capture,
+            lambda frame, stopped: self._sample_continuous_visual(frame, stopped, capture, sampling_enabled),
+            sampling_enabled,
         )
         self._visual_sampler = sampler
         try:
@@ -376,9 +457,11 @@ class WorldPoseService(MinimapHeadingMixin, RuntimeStateMixin, CapturePoseMixin,
         if sampler is not None:
             sampler.wake()
 
-    def _sample_continuous_visual(self, frame, stopped, capture=_UNSET):
+    def _sample_continuous_visual(self, frame, stopped, capture=_UNSET, still_enabled=None):
         with self._visual_sample_lock:
             if stopped.is_set() or self._visual_source is None or self.experimental_capture_enabled():
+                return
+            if still_enabled is not None and not still_enabled():
                 return
             current = getattr(self.executor, "method", None)
             if capture is _UNSET:

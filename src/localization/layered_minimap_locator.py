@@ -421,10 +421,30 @@ class LayeredMinimapLocator:
         return math.hypot(dx, dz) <= radius
 
     def _search(
-        self, frame, geometry, prior=None, radius=80.0, *, base_result=_UNSEARCHED, extra_candidates=(), entries=None
+        self,
+        frame,
+        geometry,
+        prior=None,
+        radius=80.0,
+        *,
+        base_result=_UNSEARCHED,
+        extra_candidates=(),
+        entries=None,
+        preferred_tier=None,
     ):
         started = time.perf_counter()
         self.last_failure_reason = ""
+        preferred_layers = None
+        if prior is not None and preferred_tier not in (None, "__main__"):
+            scope = self._navigation_scope
+            ordered = [
+                entry
+                for entry in (self.entries if entries is None else entries)
+                if scope is None or scope.allows_tier(self.map_id, entry["id"])
+            ]
+            ordered.sort(key=lambda entry: entry["id"] != preferred_tier)
+            # Prepare/search the expected floor first, without removing competitors.
+            preferred_layers = self._layer_candidates(frame, geometry, prior, radius, ordered)
         base = self._base_result(frame, geometry, prior, radius, base_result)
         base_missing = base is None
         if base_missing and self._invalid_base_search():
@@ -463,8 +483,10 @@ class LayeredMinimapLocator:
             scan_pending = True
         else:
             scan_entry = None
-        layer_candidates, layers_complete, layers_pending = self._layer_candidates(
-            frame, geometry, search_prior, radius, entries
+        layer_candidates, layers_complete, layers_pending = (
+            preferred_layers
+            if preferred_layers is not None
+            else self._layer_candidates(frame, geometry, search_prior, radius, entries)
         )
         scan_failed = scan_entry is not None and scan_entry["id"] in self._last_layer_failed_ids
         if global_scan and self._resource_workers is not None and (not layers_pending or scan_failed):
@@ -1023,5 +1045,12 @@ class LayeredMinimapLocator:
             self.release_proposal_resources()
         return combined
 
-    def locate_near(self, frame, previous_world, geometry, *, search_radius_m=80.0, entries=None):
-        return self._search(frame, geometry, previous_world, search_radius_m, entries=entries)
+    def locate_near(self, frame, previous_world, geometry, *, search_radius_m=80.0, entries=None, preferred_tier=None):
+        return self._search(
+            frame,
+            geometry,
+            previous_world,
+            search_radius_m,
+            entries=entries,
+            preferred_tier=preferred_tier,
+        )

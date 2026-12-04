@@ -32,6 +32,24 @@ from src.localization.minimap_odometry import region_geometry
 
 
 class TestMinimapMapLocatorMath(unittest.TestCase):
+    def test_coarse_scores_ignore_masked_hud_pixels_and_keep_terrain_peak(self):
+        rng = np.random.default_rng(751)
+        ring = rng.integers(40, 180, (48, 48, 3), np.uint8)
+        mask = np.ones((48, 48), bool)
+        mask[:5] = mask[-5:] = False
+        mask[:, :5] = mask[:, -5:] = False
+        mask[19:29, 19:29] = False
+        changed = ring.copy()
+        changed[~mask] = 255
+        locator = MinimapMapLocator(ring, MapCalibration(np.eye(2, 3), np.eye(2, 3)), coarse_factor=0.5)
+        image = rng.integers(40, 180, (40, 40, 3), np.uint8)
+        image[7:31, 9:33] = cv2.resize(ring, (24, 24), interpolation=cv2.INTER_AREA)
+        original = _PreparedTemplate(ring.copy(), ring, mask, mask.astype(np.uint8) * 255)
+        obscured = _PreparedTemplate(changed.copy(), changed, mask, mask.astype(np.uint8) * 255)
+        scores = locator._match_scores(image, original, coarse=True)
+        np.testing.assert_allclose(scores, locator._match_scores(image, obscured, coarse=True), atol=1e-6)
+        self.assertEqual(np.unravel_index(np.argmax(scores), scores.shape), (7, 9))
+
     def test_background_coarse_wait_adopts_once_and_releases_failed_or_cancelled_futures(self):
         locator = MinimapMapLocator(np.zeros((60, 70, 3), np.uint8), MapCalibration(np.eye(2, 3), np.eye(2, 3)))
         executor = Mock()

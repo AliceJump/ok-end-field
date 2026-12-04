@@ -185,19 +185,21 @@ __all__ = [
 #: 实测数据里 7 条连接全在 1.0~2.5m；超过这个值说明"两端几乎在同一处"的前提不成立，
 #: 本实现不会替角色搬动位置，只能告警（见 :meth:`GridNavigationMixin._cross_layered_link`）。
 _GRID_LINK_WALK_MAX_SPAN_M = 10.0
+_GRID_LINK_LANDING_RADIUS_M = 2.0
+_GRID_LINK_APPROACH_RADIUS_M = 8.0
 
 #: 绳索跨越时"按住 W 走向落点/等高度变化"的轮询周期（秒）。
 GRID_ROPE_POLL_S = 0.1
 #: 绳索**下行**：按住 W 走向落点、等高度真正落到下一层的时间上限（秒）。
 #: 实测两端水平只差 1.5m，正常一两次轮询就落地；超时说明没走下去，必须报出来。
-GRID_ROPE_DESCENT_TIMEOUT_S = 6.0
+GRID_ROPE_DESCENT_TIMEOUT_S = 10.0
 #: 绳索**下行**但目标层没有标定高度区间时，用来收尾的最短水平位移（米）。
 #: 没有高度就验不了"落到哪一层"，只能按"至少走过了落差段"收尾并记日志。
 GRID_ROPE_DESCENT_MIN_SPAN_M = 3.0
 #: 绳索**上行**：等 ``fL.gather_icon2`` 交互图标出现的时间上限（秒）。
 GRID_ROPE_ICON_TIMEOUT_S = 5.0
 #: 绳索**上行**：点完图标后等高度升到目标层的时间上限（秒）。
-GRID_ROPE_RIDE_TIMEOUT_S = 6.0
+GRID_ROPE_RIDE_TIMEOUT_S = 10.0
 #: 绳索下行时，实测方位与目标方位的夹角小于这个值就不重复转视角（免得每拍动鼠标）。
 GRID_ROPE_REAIM_DEADBAND_DEG = 20.0
 #: 绳索下行时，与落点的水平距离小于这个值就不再重新对准：近垂直的绳索在几乎正下方
@@ -714,6 +716,7 @@ class GridNavigationMixin(RuntimeStateMixin):
                     self._set_grid_walking(False)
                     self._restore_grid_zip_line_run_mode()
         finally:
+            self._clear_layer_approach(session)
             if not entered:  # Admission failure must restore setup without running a control tick.
                 self._set_grid_walking(False)
                 self._restore_grid_zip_line_run_mode()
@@ -807,6 +810,7 @@ class GridNavigationMixin(RuntimeStateMixin):
 
         返回 ``True``/``False`` 表示本次导航结束，``None`` 表示继续下一拍。
         """
+        self._update_layer_approach(ctx)
         gate = self._grid_nav_classify(ctx)
         if gate is not None:
             ctx.session.turn_control.clear()
@@ -1280,6 +1284,7 @@ class GridNavigationMixin(RuntimeStateMixin):
     def _grid_nav_state_plan(self, ctx: NavTick) -> bool | None:
         """停车规划路线；完成后换一帧再执行，避免沿用搜索前的位置和朝向。"""
         session = ctx.session
+        self._clear_layer_approach(session)
         self._set_grid_walking(False)
         session.turn_control.clear()
         previous_map = session.history_map_id
@@ -2596,19 +2601,26 @@ class GridNavigationMixin(RuntimeStateMixin):
         trailing = route.transitions[index] if index < len(route.transitions) else ()
         if index == len(route.segments) - 1 and not trailing and session.stop_distance is not None:
             config = replace(config, goal_radius=min(config.goal_radius, max(0.0, session.stop_distance)))
-        follower = GridRouteFollower(
-            grid,
-            config,
-            zip_lines=self._grid_zip_lines_for_map(ctx.map_id),
-        )
+        # Match LayeredPlanner's floor-local policy. Map-level zip nodes have
+        # no verified floor identity and cannot be injected into segment replans.
+        follower = GridRouteFollower(grid, config)
         waypoints = segment.plan.waypoints
-        start = getattr(self, "_grid_link_landing", None) or ctx.position
+        landing = getattr(self, "_grid_link_landing", None)
+        start = landing or ctx.position
         self._grid_link_landing = None
         segment_goal = tuple(waypoints[-1]) if waypoints else start
         if index == len(route.segments) - 1 and not trailing:
             # The plan keeps the passable waypoint; DONE also checks the requested coordinate.
             segment_goal = session.recovery_goal or session.goal
-        follower.adopt(segment.plan, goal=segment_goal, start=start)
+        if landing is not None:
+            # The observed landing may be beyond the annotated seam. Plan on
+            # the confirmed floor instead of walking back to the old first cell.
+            plan = follower.plan(start, segment_goal, time_budget_s=max(0, session.deadline - self.active_time()))
+            if not plan.ok:
+                self.log_warning("跨层落点无法接续下一段，停止导航")
+                return False
+        else:
+            follower.adopt(segment.plan, goal=segment_goal, start=start)
         episode = session.recovery
         if (
             episode
@@ -2628,9 +2640,10 @@ class GridNavigationMixin(RuntimeStateMixin):
         # 拓扑记录：跨过连接点、切到这一段之后，当前网格就是这一段的层。
         self._set_layered_active_tier(session, segment.tier)
         tail = f"（{reason}）" if reason else ""
+        active_plan = follower.plan_result
         self.log_info(
             f"分层导航：第 {index + 1}/{len(route.segments)} 段，层={segment.tier or '大地图'}，"
-            f"航点={len(waypoints)}，代价={segment.cost:.1f}{tail}"
+            f"航点={len(active_plan.waypoints)}，代价={active_plan.cost:.1f}{tail}"
         )
         return True
 
@@ -2646,8 +2659,6 @@ class GridNavigationMixin(RuntimeStateMixin):
         for offset, link in enumerate(group):
             if self._grid_navigation_timed_out(session.deadline, session.limit):
                 return False
-            if self._cross_layered_link(ctx, link) is False:
-                return False
             end = None
             if offset == len(group) - 1:
                 if index + 1 >= len(route.segments):
@@ -2656,7 +2667,12 @@ class GridNavigationMixin(RuntimeStateMixin):
                     # The next segment's first waypoint is the planner-selected
                     # landing cell, not necessarily the connector rectangle center.
                     end = next_segment.plan.waypoints[0]
-            if link.kind != "rope" and not self._walk_trailing_layered_link(ctx, link, end=end):
+            if not self._execute_layered_link(
+                ctx,
+                link,
+                end=end,
+                handoff=offset == len(group) - 1 and next_segment is not None,
+            ):
                 return False
         session.segment_index = index + 1
         if session.segment_index >= len(route.segments):
@@ -2674,10 +2690,74 @@ class GridNavigationMixin(RuntimeStateMixin):
             return False
         return None
 
-    def _walk_trailing_layered_link(self, ctx, link, *, end=None):
+    @staticmethod
+    def _clear_layer_approach(session):
+        approach, session.layer_approach = session.layer_approach, None
+        if approach is not None:
+            approach[3].__exit__(None, None, None)
+
+    def _update_layer_approach(self, ctx):
+        session, pose = ctx.session, ctx.pose or {}
+        route, index = session.route, session.segment_index
+        group = route.transitions[index] if route is not None and 0 <= index < len(route.transitions) else ()
+        link = group[0] if group else None
+        approach = session.layer_approach
+        if approach is not None and (approach[0] is not route or approach[1] != index or approach[2] != link):
+            self._clear_layer_approach(session)
+        if link is None or not pose.get("position_trusted") or not pose.get("tier_trusted"):
+            # Preserve the hint through the very loss of tracking it is meant to recover.
+            return
+        if (
+            ctx.map_id != link.source.map_name
+            or pose.get("tier_id") is None
+            or normalize_tier(pose["tier_id"]) != normalize_tier(link.source.tier)
+        ):
+            self._clear_layer_approach(session)
+            return
+        distance = math.dist(ctx.position, link.source.center)
+        if distance > _GRID_LINK_APPROACH_RADIUS_M + 2.0:
+            self._clear_layer_approach(session)
+        if session.layer_approach is not None or distance > _GRID_LINK_APPROACH_RADIUS_M:
+            return
+        service = self._get_minimap_position_service()
+        transition = getattr(service, "visual_layer_transition", None)
+        if not callable(transition):
+            return
+        context = transition(link.target.map_name, link.target.tier, timeout=10.0)
+        if context.__enter__() is None:
+            context.__exit__(None, None, None)
+            return
+        # Keep this attempt even if the source expires/falls back, rather than
+        # restarting a narrow search on every tick and starving global recovery.
+        session.layer_approach = (route, index, link, context)
+        self.log_info(f"接近跨层连接：距入口 {distance:.2f}m，提前启用目标层局部搜索")
+
+    def _execute_layered_link(self, ctx, link, *, end=None, handoff=False):
+        """Keep a local visual search hint only while executing this connector."""
+        service = self._get_minimap_position_service()
+        transition = getattr(service, "visual_layer_transition", None)
+        approach = ctx.session.layer_approach
+        reuse = approach is not None and approach[2] == link
+        if not reuse:
+            self._clear_layer_approach(ctx.session)
+        context = (
+            transition(link.target.map_name, link.target.tier, timeout=10.0)
+            if callable(transition) and not reuse
+            else nullcontext()
+        )
+        try:
+            with context:
+                if self._cross_layered_link(ctx, link) is False:
+                    return False
+                return link.kind == "rope" or self._walk_trailing_layered_link(ctx, link, end=end, handoff=handoff)
+        finally:
+            self._clear_layer_approach(ctx.session)
+
+    def _walk_trailing_layered_link(self, ctx, link, *, end=None, handoff=False):
         """Walk a passive connector with bounded motion and observed target-tier confirmation."""
         deadline = min(ctx.session.deadline, self.active_time() + GRID_ROPE_DESCENT_TIMEOUT_S)
         end = link.target.center if end is None else end
+        landing_radius = _GRID_LINK_LANDING_RADIUS_M if handoff else 0.5
         span = math.dist(link.source.center, end)
         max_travel = min(_GRID_LINK_WALK_MAX_SPAN_M, span + 3.0)
         origin = None
@@ -2695,8 +2775,16 @@ class GridNavigationMixin(RuntimeStateMixin):
                 if not self._grid_nav_frame_ready(current):
                     continue
                 layered = self._grid_nav_layered_active
-                if math.dist(current.position, end) <= 0.5 and self._grid_nav_observed_tier_matches(
-                    current, layered, link.target.tier
+                target_grid = layered.layers.get(link.target.key)
+                known_landing = target_grid is not None and target_grid.is_free(
+                    *target_grid.index_of_world(*current.position)
+                )
+                # Confirmed floor + nearby walkable cell is a connector landing,
+                # not final-goal arrival. The next segment starts at this position.
+                if (
+                    (not handoff or known_landing)
+                    and math.dist(current.position, end) <= landing_radius
+                    and self._grid_nav_observed_tier_matches(current, layered, link.target.tier)
                 ):
                     self._grid_link_landing = current.position
                     return True
@@ -2734,6 +2822,7 @@ class GridNavigationMixin(RuntimeStateMixin):
                 duration = min(ctx.tick, max(1 / 30, 0.5 * remaining / max(6.0, ctx.session.walk_speed_m_s)))
                 self.sleep(min(duration, max(0.0, deadline - self.active_time())))
                 self._set_grid_walking(False)
+            self.log_warning("跨层连接超时：未确认目标楼层与落点")
             return False
         finally:
             self._set_grid_walking(False)
@@ -3079,12 +3168,15 @@ class GridNavigationMixin(RuntimeStateMixin):
             if self._grid_navigation_timed_out(ctx.session.deadline, ctx.session.limit):
                 return True, False
             self.log_info(f"分层导航：起手先跨 {link.kind}（起点已在连接端点上）")
-            if self._cross_layered_link(ctx, link) is False:
-                return True, False
             end = None
             if offset == len(route.prefix) - 1 and route.segments and route.segments[0].plan.waypoints:
                 end = route.segments[0].plan.waypoints[0]
-            if link.kind != "rope" and not self._walk_trailing_layered_link(ctx, link, end=end):
+            if not self._execute_layered_link(
+                ctx,
+                link,
+                end=end,
+                handoff=offset == len(route.prefix) - 1 and bool(route.segments),
+            ):
                 return True, False
         if not route.segments:
             landed_tier = (

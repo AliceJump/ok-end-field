@@ -5,11 +5,11 @@ from __future__ import annotations
 import math
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 
-from src.localization.minimap_map_locator import MinimapGeometry, MinimapTracker
+from src.localization.minimap_map_locator import LayerTransitionSearch, MinimapGeometry, MinimapTracker
 from src.localization.minimap_odometry import MinimapOdometry
 from src.localization.minimap_visual_anchor_chain import (
     MinimapKeyframeVisualAnchorChain,
@@ -48,6 +48,14 @@ class KeyframeConfig:
     edges: int = 8
     min_response: float = 0.3
     weight: float = 25.0
+
+
+@dataclass
+class _LayerTransition:
+    search: LayerTransitionSearch
+    expires: float
+    stage_started: float
+    failures: int = 0
 
 
 class VisualPositionSource:
@@ -106,6 +114,75 @@ class VisualPositionSource:
         self._closed = False
         self._navigation_topology = None
         self._topology_anchor = None
+        self._layer_transition = None
+
+    def begin_layer_transition(self, map_id, target_tier, *, timeout=10.0):
+        """Keep a recent observed position only for this bounded connector attempt."""
+        with self._state_lock:
+            state = self._last_state
+            if (
+                not state.get("position_trusted")
+                or state.get("map_id") != map_id
+                or not 0 <= time.time() - state.get("frame_t", 0) <= self.tracker.stale_after_s
+                or not callable(getattr(self.locator, "locate_on_map", None))
+            ):
+                return None
+            world = (float(state["x"]), float(state["z"]))
+            if not all(math.isfinite(value) for value in world):
+                return None
+            now = time.monotonic()
+            hint = _LayerTransition(
+                LayerTransitionSearch(map_id, target_tier or "__main__", world, 12.0),
+                now + timeout,
+                now,
+            )
+            self._layer_transition = hint
+            self.task.log_info(f"跨层定位：以最后可信位置 {world} 搜索 12m，优先层 {hint.search.target_tier}")
+            return hint
+
+    def end_layer_transition(self, hint):
+        with self._state_lock:
+            if self._layer_transition is hint:
+                self._layer_transition = None
+
+    def _transition_search(self):
+        hint = self._layer_transition
+        if hint is not None and time.monotonic() >= hint.expires:
+            self._layer_transition = None
+            hint = None
+        return hint.search if hint is not None else None
+
+    def _observe_transition_match(self, match):
+        """Return whether local recovery is exhausted and must stop this frame."""
+        hint = self._layer_transition
+        if hint is None:
+            return False
+        if match.accepted or match.status == "pending":
+            hint.failures = 0
+            hint.stage_started = time.monotonic()
+            return False
+        if self.tracker._is_waiting_reason(match.reason):
+            # Resource waits are not search failures; the hint's overall
+            # expiry bounds how long a stuck scan may hold the stage.
+            return False
+        hint.failures += 1
+        if hint.failures < 2 and time.monotonic() - hint.stage_started < 0.8:
+            return False
+        radius = {12.0: 35.0, 35.0: 80.0}.get(hint.search.radius)
+        if radius is None:
+            self._layer_transition = None
+            self._topology_anchor = None
+            self._set_navigation_scope(None)
+            self.tracker.reset()
+            self.locator.reset_tracking()
+            self.task.log_info("跨层定位：局部搜索未确认，恢复全局搜索")
+            return True
+        else:
+            hint.search = replace(hint.search, radius=radius)
+            hint.failures = 0
+            hint.stage_started = time.monotonic()
+            self.task.log_info(f"跨层定位：局部搜索扩大到 {radius:g}m")
+        return False
 
     def set_navigation_topology(self, topology):
         with self._state_lock:
@@ -131,6 +208,11 @@ class VisualPositionSource:
         self._topology_anchor = (state["frame_t"], state["map_id"], state["tier_id"], (state["x"], state["z"]))
 
     def _prepare_navigation_scope(self, clock):
+        if self._transition_search() is not None:
+            # The old floor's reachability filter must not veto the new floor.
+            # Local matching still compares every floor overlapping the ROI.
+            self._set_navigation_scope(None)
+            return None
         anchor = self._topology_anchor
         scope = None
         if self._navigation_topology is not None and anchor is not None:
@@ -159,7 +241,12 @@ class VisualPositionSource:
         with self._state_lock:
             self._reset()
 
+    @property
+    def has_absolute_anchor(self):
+        return self._last_absolute_t is not None
+
     def _reset(self):
+        self._layer_transition = None
         self._topology_anchor = None
         self._set_navigation_scope(None)
         self.tracker.reset()
@@ -295,6 +382,8 @@ class VisualPositionSource:
             # Ambiguity may break the motion chain, but a recent absolute fix
             # still bounds reachable floors. It never becomes a published pose.
             recovery_world = self._topology_anchor[3]
+        transition_search = self._transition_search()
+        transition_options = {"transition_search": transition_search} if transition_search is not None else {}
         match = self.tracker.update(
             frame,
             geometry,
@@ -304,7 +393,12 @@ class VisualPositionSource:
             prediction_radius_m=self.tracker.min_search_radius_m,
             recovery_world=recovery_world,
             recovery_map_id=self.map_id,
+            **transition_options,
         )
+        if transition_search is not None and self._observe_transition_match(match):
+            # A live chain must not republish this rejected frame or regenerate
+            # recovery_world on the next one after we chose global fallback.
+            return self._lose_tracking(replace(match, reason="visual_layer_transition_global_fallback"))
         observation_clock = self._match_observation_clock(match, clock)
         if observation_clock != clock:
             # The tracker retains the map hint. Only a fresh confirmation may fuse
@@ -656,6 +750,14 @@ class VisualPositionSource:
         }
         self._last_state["tier_margin"] = match.locate.layer_margin
         self._last_state.update(tier_id=absolute.tier_id, tier_trusted=tier_trusted, tier_evidence_required=True)
+        hint = self._layer_transition
+        if hint is not None:
+            if strong and tier_trusted and absolute.tier_id == hint.search.target_tier:
+                self._layer_transition = None
+                self.task.log_info(f"跨层定位：已视觉确认目标层 {absolute.tier_id}")
+            else:
+                # Refresh the search centre only from a published visual position.
+                hint.search = replace(hint.search, world=(x, z))
         if strong and tier_trusted and self._navigation_topology is not None:
             self._remember_topology_anchor(self._last_state)
         return dict(self._last_state)
