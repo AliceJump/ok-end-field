@@ -315,13 +315,10 @@ class EnvironmentMonitoringPhotoTask(ZipLineMixin, GridNavigationMixin, MapMixin
             raise RuntimeError("游戏窗口未获得输入焦点")  # 不把未送达的按键当成完成
 
     def _wait_camera_open(self, time_out=5, settle_time=0):
-        return bool(
-            self.wait_until(
-                lambda: self._check_camera_open(self.frame), time_out=time_out, settle_time=settle_time
-            )
-        )
+        return bool(self.wait_until(self._check_camera_open, time_out=time_out, settle_time=settle_time))
 
-    def _check_camera_open(self, frame):
+    def _check_camera_open(self, frame=None):
+        frame = self.frame if frame is None else frame
         return bool(
             self.find_one(fL.esc, box=self.box_of_screen(0.90, 0.55, 0.96, 0.61), frame=frame)
             and self.find_one(fL.plus_button, box=self.box_of_screen(0.59, 0.90, 0.64, 0.96), frame=frame)
@@ -371,7 +368,6 @@ class EnvironmentMonitoringPhotoTask(ZipLineMixin, GridNavigationMixin, MapMixin
                 raise RuntimeError("未进入拍照界面")  # 不将固定输入当作成功打开相机
 
     def photo_condition_met(self, frame=None):  # 仅检查相机界面与条件圆勾
-        frame = self.frame if frame is None else frame  # 固定相机布局和圆勾所用截图
         if not self._check_camera_open(frame):  # 排除大世界或轮盘
             return False  # 非相机界面不能报告条件满足
         marker = self.find_one(  # 识别相机目标行的圆勾模板
@@ -458,7 +454,7 @@ class EnvironmentMonitoringPhotoTask(ZipLineMixin, GridNavigationMixin, MapMixin
         ):
             raise RuntimeError("拍照后未出现照片预览关闭按钮")  # 不将输入发送成功当作拍照成功
         if not self.wait_until(
-            lambda: self._check_camera_open(self.frame) or self.in_world(), time_out=5, raise_if_not_found=False
+            lambda: self._check_camera_open() or self.in_world(), time_out=5, raise_if_not_found=False
         ):  # 等待离开照片预览
             raise RuntimeError("拍照后照片预览未关闭")  # 关闭失败须如实报告
 

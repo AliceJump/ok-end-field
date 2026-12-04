@@ -428,7 +428,7 @@ class TestEnvironmentMonitoringPhotoFlow(unittest.TestCase):
             return condition()
 
         task.wait_until.side_effect = wait
-        task._check_camera_open.side_effect = lambda frame: EnvironmentMonitoringPhotoTask._check_camera_open(task, frame)
+        task._check_camera_open.side_effect = lambda: EnvironmentMonitoringPhotoTask._check_camera_open(task)
         self.assertTrue(EnvironmentMonitoringPhotoTask._wait_camera_open(task, settle_time=0.5))
         self.assertEqual(task.wait_until.call_args.kwargs, {"time_out": 5, "settle_time": 0.5})
 
@@ -457,7 +457,7 @@ class TestEnvironmentMonitoringPhotoFlow(unittest.TestCase):
                 self.assertEqual(task.find_one.call_args.args[0], fL.photo_target_checked)
                 task.ocr.assert_not_called()
 
-    def test_marker_keeps_the_camera_detection_frame(self):
+    def test_explicit_frame_is_used_for_camera_and_marker(self):
         task = self.task()
         original_frame = task.frame
 
@@ -468,7 +468,7 @@ class TestEnvironmentMonitoringPhotoFlow(unittest.TestCase):
 
         task._check_camera_open.side_effect = camera_detected
         task.find_one.return_value = Box(52, 726, 26, 24)
-        self.assertTrue(EnvironmentMonitoringPhotoTask.photo_condition_met(task))
+        self.assertTrue(EnvironmentMonitoringPhotoTask.photo_condition_met(task, frame=original_frame))
         self.assertIs(task.find_one.call_args.kwargs["frame"], original_frame)
         task.ocr.assert_not_called()
 
