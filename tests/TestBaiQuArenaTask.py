@@ -353,11 +353,6 @@ class TestBaiQuArenaTask(unittest.TestCase):
                     BaiQuArenaTask.run.__wrapped__(task)
                 task._run_once.assert_not_called()
 
-
-if __name__ == "__main__":
-    unittest.main()
-
-
 class TestActivityBattleFlow(unittest.TestCase):
     def test_activity_base_runs_battle_steps_in_order_and_skips_cleared_stages(self):
         task = Mock()
@@ -528,3 +523,7 @@ class TestActivityBattleFlow(unittest.TestCase):
         with patch.object(BattleMixin, "is_battle_settlement") as generic:
             self.assertTrue(WarEchoTask.is_battle_settlement(task))
             generic.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()
