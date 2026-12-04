@@ -115,7 +115,7 @@ jobs:
 
       - name: Upload results
         if: always()
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v6
         with:
           name: smoke-results-${{ strategy.job-index }}
           path: |
@@ -129,9 +129,10 @@ jobs:
     if: always()
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@v8
         with:
           path: artifacts
+          digest-mismatch: warn
           merge-multiple: true
 
       - name: Merge results and report bad tags

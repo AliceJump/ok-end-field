@@ -4,7 +4,7 @@ import contextlib
 
 from ok import og
 from ok.gui.tasks.LabelAndWidget import LabelAndWidget
-from PySide6.QtCore import QEasingCurve, QPoint, QPropertyAnimation, QSize, Qt, Signal
+from PySide6.QtCore import QEasingCurve, QEvent, QPoint, QPropertyAnimation, QSize, Qt, Signal
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QDialog,
@@ -22,12 +22,12 @@ from PySide6.QtWidgets import (
 from qfluentwidgets import (
     Action,
     ComboBox,
+    DoubleSpinBox,
     FluentIcon,
     MessageBox,
     MessageBoxBase,
     PushButton,
     RoundMenu,
-    SpinBox,
     SubtitleLabel,
     TransparentToolButton,
 )
@@ -37,7 +37,7 @@ from src.core.BattleConfig import (
     KEY_COND_SEQUENCE,
 )
 from src.core.global_config_store import get_global_config
-from src.core.rotation_ast import normalize_ast
+from src.core.rotation_ast import SKILL_MAX, SKILL_MIN, normalize_ast
 
 
 def _tr(text: str) -> str:
@@ -110,6 +110,23 @@ QLabel#condLine, QLabel#actionLine {
     font-size: 14px;
     background: transparent;
 }
+QLabel#stateLine {
+    font-size: 12px;
+    background: transparent;
+}
+QLabel#stateLine[state="on"] {
+    color: rgba(255, 255, 255, 0.55);
+}
+QLabel#stateLine[state="off"] {
+    color: rgba(255, 255, 255, 0.26);
+}
+/* 停用块整块降透明度：不靠颜色区分状态文字，只让"这条不生效"一眼可见。
+   属性名用 active 而不是 enabled——QWidget 自带 enabled 属性，
+   冒用会让卡片真的被 setEnabled(False) 而点不动。 */
+QFrame#condCard[active="false"] QLabel#condLine,
+QFrame#condCard[active="false"] QLabel#actionLine {
+    color: rgba(255, 255, 255, 0.38);
+}
 """
 
 _LIST_STYLE = """
@@ -162,6 +179,21 @@ def _fmt_cond(cond) -> tuple[str, str]:
     return _tr("满足条件"), _tr("未知")
 
 
+def _configure_atom_spin(spin, key):
+    """按原子类型切换数字框语义：终结技 1~4 整数，技力 0.1~3.0 一位小数。
+
+    技力上下限取自 rotation_ast，避免界面能选、校验却丢弃的区间。
+    """
+    if key == _ULT_KEY:
+        spin.setDecimals(0)
+        spin.setRange(1.0, 4.0)
+        spin.setSingleStep(1.0)
+    else:
+        spin.setDecimals(1)
+        spin.setRange(SKILL_MIN, SKILL_MAX)
+        spin.setSingleStep(0.1)
+
+
 def _fmt_float(v: float) -> str:
     """格式化浮点数：去掉尾部多余的零（1.0 → "1", 1.5 → "1.5"）。"""
     s = f"{v:.5g}"
@@ -198,9 +230,9 @@ def _combo_display(key, spin) -> str:
     if key in (_SKILL_ACTION_KEY, _ULT_ACTION_KEY):
         return _tr(_ACTION_LABELS[key]) + " " + str(int(spin.value()))
     if key == _ULT_KEY:
-        return _tr("终结技") + " " + str(spin.value()) + " " + _tr("可用")
+        return _tr("终结技") + " " + _fmt_float(spin.value()) + " " + _tr("可用")
     if key == _SKILL_KEY:
-        return _tr("技力≥") + str(spin.value())
+        return _tr("技力≥") + _fmt_float(spin.value())
     if key == "e":
         return _tr("连携技")
     if key == "link":
@@ -504,10 +536,13 @@ class _ConditionEditor(QWidget):
         for key, disp in _ATOM_OPTIONS:
             combo.addItem(_tr(disp), userData=key)
 
-        spin = SpinBox()
-        spin.setRange(1, 4)
-        spin.setSingleStep(1)
-        spin.setValue(1)
+        # 一套数字框服务两种原子：终结技整数档、技力一位小数，切换时改 decimals/range，
+        # 与 _ActionRow 里"等待 N 秒 / 战技 N"共用同一个控件的做法一致。
+        spin = DoubleSpinBox()
+        spin.setRange(1.0, 4.0)
+        spin.setSingleStep(1.0)
+        spin.setDecimals(0)
+        spin.setValue(1.0)
         spin.setVisible(False)
 
         def _update_combo_display():
@@ -530,10 +565,7 @@ class _ConditionEditor(QWidget):
             show = key in (_ULT_KEY, _SKILL_KEY)
             spin.setVisible(show)
             if show:
-                if key == _ULT_KEY:
-                    spin.setRange(1, 4)
-                else:
-                    spin.setRange(1, 3)
+                _configure_atom_spin(spin, key)
             _update_combo_display()
             self.changed.emit()
 
@@ -572,9 +604,10 @@ class _ConditionEditor(QWidget):
             value = "link"
         if value.startswith("skill>="):
             try:
-                n = int(value[7:])
-                if 1 <= n <= 3:
+                n = float(value[7:])
+                if SKILL_MIN <= n <= SKILL_MAX:
                     combo.setCurrentIndex(combo.findData(_SKILL_KEY))
+                    _configure_atom_spin(spin, _SKILL_KEY)
                     spin.setValue(n)
                     spin.setVisible(True)
                     return
@@ -585,6 +618,7 @@ class _ConditionEditor(QWidget):
                 n = int(value[3:])
                 if 1 <= n <= 4:
                     combo.setCurrentIndex(combo.findData(_ULT_KEY))
+                    _configure_atom_spin(spin, _ULT_KEY)
                     spin.setValue(n)
                     spin.setVisible(True)
                     return
@@ -609,9 +643,11 @@ class _ConditionEditor(QWidget):
         combo, spin = r["combo"], r["spin"]
         data = combo.currentData()
         if data == _SKILL_KEY:
-            return f"skill>={spin.value()}"
+            # 用 _fmt_float 而不是裸 f-string：2.0 要写成 "skill>=2"，
+            # 否则配置里会留下 "skill>=2.0" 这种无意义的长写。
+            return f"skill>={_fmt_float(spin.value())}"
         if data == _ULT_KEY:
-            return f"ult{spin.value()}"
+            return f"ult{int(spin.value())}"
         return data if isinstance(data, str) else "link"
 
     def to_cond(self):
@@ -678,6 +714,8 @@ class _ConditionEditDialog(_AnimatedConditionDialog):
         node = node if isinstance(node, dict) else {}
         cond = node.get("if", "link")
         then_nodes = node.get("then", []) if isinstance(node.get("then"), list) else []
+        # 弹窗只编辑 if/then，启用状态要原样带回去，否则编辑一次就把停用块复活
+        self._enabled = node.get("enabled", True) is not False
 
         self.titleLabel = SubtitleLabel(_tr("编辑条件块"), self)
         self.viewLayout.addWidget(self.titleLabel)
@@ -697,16 +735,20 @@ class _ConditionEditDialog(_AnimatedConditionDialog):
         self.widget.show()
 
     def to_node(self) -> dict:
-        return {"if": self.cond_editor.to_cond(), "then": self.then_editor.to_list()}
+        node = {"if": self.cond_editor.to_cond(), "then": self.then_editor.to_list()}
+        if not self._enabled:
+            node["enabled"] = False
+        return node
 
 
 # 只读显示卡片
 class _ConditionDisplayCard(QFrame):
-    """只读显示卡片：两行（条件行 / 动作行），行间浅色线，右键菜单。"""
+    """只读显示卡片：条件行（右侧带启用状态）/ 分隔线 / 动作行，右键菜单。"""
 
     selected = Signal(object)  # emit self
     right_clicked = Signal(object, QPoint)  # emit self, global_pos
     double_clicked = Signal(object)  # emit self
+    toggle_requested = Signal(object)  # emit self，点击右上角状态文字
 
     def __init__(self, node: dict, parent=None):
         super().__init__(parent)
@@ -729,11 +771,27 @@ class _ConditionDisplayCard(QFrame):
         cond = node.get("if", "link")
         then_nodes = node.get("then", [])
 
+        # 状态文字挂在条件行右侧：包成 QWidget 而非直接 addLayout，
+        # update_node() 只回收布局里的 widget，嵌套子布局会残留成幽灵行。
+        header = QWidget()
+        header_row = QHBoxLayout(header)
+        header_row.setContentsMargins(0, 0, 0, 0)
+        header_row.setSpacing(8)
+
         type_label, cond_desc = _fmt_cond(cond)
         self.cond_label = QLabel(f"{type_label}  {cond_desc}  {_tr('时')}")
         self.cond_label.setObjectName("condLine")
         self.cond_label.setWordWrap(True)
-        layout.addWidget(self.cond_label)
+        header_row.addWidget(self.cond_label, 1, Qt.AlignTop)
+
+        self.state_label = QLabel()
+        self.state_label.setObjectName("stateLine")
+        self.state_label.setCursor(Qt.PointingHandCursor)
+        self.state_label.setToolTip(_tr("点击切换启用状态"))
+        self.state_label.installEventFilter(self)
+        header_row.addWidget(self.state_label, 0, Qt.AlignTop)
+
+        layout.addWidget(header)
 
         divider = QFrame()
         divider.setObjectName("divider")
@@ -746,6 +804,41 @@ class _ConditionDisplayCard(QFrame):
         self.action_label.setObjectName("actionLine")
         self.action_label.setWordWrap(True)
         layout.addWidget(self.action_label)
+
+        self._apply_enabled_visual()
+
+    def eventFilter(self, obj, event):
+        # QLabel 不吐 clicked，这里接 MouseButtonRelease 当按钮用；
+        # 同时吞掉事件，避免冒泡成卡片的 mousePressEvent 触发一次多余选中。
+        if obj is self.state_label and event.type() == QEvent.MouseButtonRelease and event.button() == Qt.LeftButton:
+            self.toggle_requested.emit(self)
+            return True
+        return super().eventFilter(obj, event)
+
+    def is_enabled(self) -> bool:
+        return not (isinstance(self._node, dict) and self._node.get("enabled") is False)
+
+    def set_enabled(self, enabled: bool):
+        """切换启用状态并刷新视觉；启用时移除字段，保持配置里不出现冗余 True。"""
+        if isinstance(self._node, dict):
+            if enabled:
+                self._node.pop("enabled", None)
+            else:
+                self._node["enabled"] = False
+        self._apply_enabled_visual()
+
+    def _apply_enabled_visual(self):
+        enabled = self.is_enabled()
+        self.state_label.setText(_tr("已启用") if enabled else _tr("已停用"))
+        self.state_label.setProperty("state", "on" if enabled else "off")
+        self.setProperty("active", enabled)
+        # 父级属性变化不会让子控件重新解析 QSS：`condCard[active=...] QLabel` 这类
+        # 后代选择器只在子控件被 polish 时求值，只 polish 卡片本身的话，整卡灰化要等
+        # 卡片重建（重开弹窗）才生效。所以这里逐个 unpolish/polish。
+        for widget in (self.state_label, self.cond_label, self.action_label, self):
+            widget.style().unpolish(widget)
+            widget.style().polish(widget)
+            widget.update()
 
     def update_node(self, node: dict):
         """更新节点数据并刷新显示。"""
@@ -819,6 +912,10 @@ class _ConditionListEditDialog(_AnimatedConditionDialog):
         self.edit_btn = PushButton(FluentIcon.EDIT, _tr("编辑"))
         self.edit_btn.clicked.connect(self._on_edit)
         btn_row.addWidget(self.edit_btn)
+        self.toggle_btn = PushButton(FluentIcon.PAUSE, _tr("禁用"))
+        self.toggle_btn.setToolTip(_tr("切换选中条件块的启用状态"))
+        self.toggle_btn.clicked.connect(self._on_toggle_enabled)
+        btn_row.addWidget(self.toggle_btn)
         self.del_btn = PushButton(FluentIcon.DELETE, _tr("删除"))
         self.del_btn.clicked.connect(self._on_delete)
         btn_row.addWidget(self.del_btn)
@@ -851,7 +948,9 @@ class _ConditionListEditDialog(_AnimatedConditionDialog):
         actions = node.get("then", [])
         action_text = "运行 " + _fmt_actions(actions)
 
-        chars_per_line = 40
+        # 第一行右侧被「已启用」状态文字占掉约 4 个字符宽（约 48px），
+        # 按 40 估会把长条件少算一行、底部裁字，这里收到 36。
+        chars_per_line = 36
         cond_lines = max(1, -(-len(cond_text) // chars_per_line))
         action_lines = max(1, -(-len(action_text) // chars_per_line))
 
@@ -870,6 +969,7 @@ class _ConditionListEditDialog(_AnimatedConditionDialog):
             card.selected.connect(lambda c, idx=i: self._on_card_selected(c, idx))
             card.double_clicked.connect(lambda c: self._on_edit())
             card.right_clicked.connect(self._on_card_right_clicked)
+            card.toggle_requested.connect(self._on_card_toggle)
             item = QListWidgetItem()
             item.setSizeHint(QSize(0, self._est_card_height(node)))
             self._card_list.addItem(item)
@@ -880,11 +980,63 @@ class _ConditionListEditDialog(_AnimatedConditionDialog):
         if 0 <= prev_idx < len(self._cards):
             self._selected_idx = prev_idx
             self._cards[prev_idx].set_selected(True)
+        self._sync_toggle_btn()
 
     def _on_card_selected(self, card: _ConditionDisplayCard, idx: int):
         for c in self._cards:
             c.set_selected(c is card)
         self._selected_idx = idx
+        self._sync_toggle_btn()
+
+    def _on_card_toggle(self, card: _ConditionDisplayCard):
+        """点卡片右上角状态文字：先选中该块，再走与工具栏按钮相同的翻转逻辑。"""
+        try:
+            idx = self._cards.index(card)
+        except ValueError:
+            return
+        self._on_card_selected(card, idx)
+        self._on_toggle_enabled()
+
+    def _selected_node(self):
+        if 0 <= self._selected_idx < len(self._ast):
+            return self._ast[self._selected_idx]
+        return None
+
+    @staticmethod
+    def _node_enabled(node) -> bool:
+        return not (isinstance(node, dict) and node.get("enabled") is False)
+
+    def _sync_toggle_btn(self):
+        """工具栏按钮文案/图标跟随选中块状态；无选中则置灰不可点。"""
+        node = self._selected_node()
+        if node is None:
+            self.toggle_btn.setIcon(FluentIcon.PAUSE)
+            self.toggle_btn.setText(_tr("禁用"))
+            self.toggle_btn.setEnabled(False)
+            return
+        self.toggle_btn.setEnabled(True)
+        if self._node_enabled(node):
+            self.toggle_btn.setIcon(FluentIcon.PAUSE)
+            self.toggle_btn.setText(_tr("禁用"))
+        else:
+            self.toggle_btn.setIcon(FluentIcon.PLAY)
+            self.toggle_btn.setText(_tr("启用"))
+
+    def _on_toggle_enabled(self):
+        node = self._selected_node()
+        if not isinstance(node, dict):
+            return
+        enabled = not self._node_enabled(node)
+        # 数据以 _ast 为准，卡片只负责显示：卡片持有的 dict 正常情况下就是
+        # _ast[idx] 本体（_render_cards 直接传引用），但编辑弹窗会换掉元素，
+        # 这里先写数据再刷视觉，避免两边不是同一个对象时静默不一致。
+        if enabled:
+            node.pop("enabled", None)
+        else:
+            node["enabled"] = False
+        if self._selected_idx < len(self._cards):
+            self._cards[self._selected_idx].set_enabled(enabled)
+        self._sync_toggle_btn()
 
     def _on_card_right_clicked(self, card: _ConditionDisplayCard, global_pos: QPoint):
         for i, c in enumerate(self._cards):
@@ -894,6 +1046,10 @@ class _ConditionListEditDialog(_AnimatedConditionDialog):
         menu = RoundMenu()
         menu.addAction(Action(FluentIcon.ADD, _tr("添加"), triggered=self._on_add))
         menu.addAction(Action(FluentIcon.EDIT, _tr("编辑"), triggered=self._on_edit))
+        if self._node_enabled(self._selected_node()):
+            menu.addAction(Action(FluentIcon.PAUSE, _tr("禁用"), triggered=self._on_toggle_enabled))
+        else:
+            menu.addAction(Action(FluentIcon.PLAY, _tr("启用"), triggered=self._on_toggle_enabled))
         menu.addAction(Action(FluentIcon.DELETE, _tr("删除"), triggered=self._on_delete))
         menu.exec(global_pos)
 

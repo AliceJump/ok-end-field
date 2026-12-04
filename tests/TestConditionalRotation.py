@@ -23,7 +23,7 @@ class _FakeProbe:
     def link_available(self):
         return self._link
 
-    def skill_count(self):
+    def skill_progress(self):
         return self._skill
 
 
@@ -53,6 +53,29 @@ class TestNormalizeAst(unittest.TestCase):
         )
         self.assertEqual(ast, [{"if": "skill>=3", "then": ["3"]}])
         # 每个非法 if 的 Condition 产生 2 条 warning（原子非法 + 整块丢弃），共 4 条
+        self.assertEqual(len(w), 4)
+
+    def test_normalize_skill_decimal_in_range(self):
+        ast, w = normalize_ast(
+            [
+                {"if": "skill>=1.5", "then": ["1"]},
+                {"if": "skill>=0.1", "then": ["2"]},
+                {"if": "skill>=3", "then": ["3"]},
+            ]
+        )
+        self.assertEqual(
+            ast,
+            [
+                {"if": "skill>=1.5", "then": ["1"]},
+                {"if": "skill>=0.1", "then": ["2"]},
+                {"if": "skill>=3", "then": ["3"]},
+            ],
+        )
+        self.assertEqual(w, [])
+
+    def test_normalize_skill_decimal_out_of_range(self):
+        ast, w = normalize_ast([{"if": "skill>=3.1", "then": ["1"]}, {"if": "skill>=0", "then": ["2"]}])
+        self.assertEqual(ast, [])
         self.assertEqual(len(w), 4)
 
     def test_normalize_top_level_not_list(self):
@@ -102,6 +125,20 @@ class TestNormalizeAst(unittest.TestCase):
         ast, _w = normalize_ast([{"if": {"any": ["bad1", "bad2"]}, "then": ["1"]}])
         self.assertEqual(ast, [{"if": {"any": []}, "then": ["1"]}])
 
+    def test_normalize_keeps_disabled_flag(self):
+        ast, w = normalize_ast([{"if": "link", "then": ["e"], "enabled": False}])
+        self.assertEqual(ast, [{"if": "link", "then": ["e"], "enabled": False}])
+        self.assertEqual(w, [])
+
+    def test_normalize_omits_default_enabled(self):
+        # 默认启用时不写字段，避免给老配置平白加键
+        ast, _w = normalize_ast([{"if": "link", "then": ["e"], "enabled": True}])
+        self.assertEqual(ast, [{"if": "link", "then": ["e"]}])
+
+    def test_normalize_keeps_disabled_flag_on_nested_block(self):
+        ast, _w = normalize_ast([{"if": "ult1", "then": [{"if": "link", "then": ["e"], "enabled": False}]}])
+        self.assertEqual(ast, [{"if": "ult1", "then": [{"if": "link", "then": ["e"], "enabled": False}]}])
+
 
 class TestEvalCond(unittest.TestCase):
     def test_eval_atom_ult(self):
@@ -117,6 +154,18 @@ class TestEvalCond(unittest.TestCase):
         self.assertTrue(eval_cond("skill>=2", _FakeProbe(skill=3)))
         self.assertFalse(eval_cond("skill>=2", _FakeProbe(skill=1)))
         self.assertFalse(eval_cond("skill>=2", _FakeProbe(skill=-1)))
+
+    def test_eval_atom_skill_decimal(self):
+        self.assertTrue(eval_cond("skill>=1.5", _FakeProbe(skill=1.5)))
+        self.assertTrue(eval_cond("skill>=1.5", _FakeProbe(skill=2.2)))
+        self.assertTrue(eval_cond("skill>=2", _FakeProbe(skill=2.4)))
+        self.assertFalse(eval_cond("skill>=1.5", _FakeProbe(skill=1.4)))
+        self.assertFalse(eval_cond("skill>=1.5", _FakeProbe(skill=-1)))
+
+    def test_eval_atom_skill_decimal_tolerance(self):
+        # 像素比例测出 1.4999 属正常抖动；半个 1% 格容差内仍算满足
+        self.assertTrue(eval_cond("skill>=1.5", _FakeProbe(skill=1.4999)))
+        self.assertFalse(eval_cond("skill>=1.5", _FakeProbe(skill=1.48)))
 
     def test_eval_all_short_circuit(self):
         self.assertFalse(eval_cond({"all": ["ult1", "link"]}, _FakeProbe(ults=[], link=True)))
@@ -189,6 +238,25 @@ class TestIterActions(unittest.TestCase):
         ast = [{"if": {"not": "link"}, "then": ["1"], "else": ["e"]}]
         self.assertEqual(list(iter_actions(ast, _FakeProbe(link=False))), ["1"])
         self.assertEqual(list(iter_actions(ast, _FakeProbe(link=True))), ["e"])
+
+    def test_iter_skips_disabled_block(self):
+        # 条件成立也不出动作：停用等价于整块不存在，但配置仍保留
+        ast = [{"if": "link", "then": ["e"], "enabled": False}]
+        self.assertEqual(list(iter_actions(ast, _FakeProbe(link=True))), [])
+
+    def test_iter_disabled_block_does_not_break_order(self):
+        ast = [
+            "1",
+            {"if": "link", "then": ["e"], "enabled": False},
+            {"if": "link", "then": ["2"]},
+            "3",
+        ]
+        self.assertEqual(list(iter_actions(ast, _FakeProbe(link=True))), ["1", "2", "3"])
+
+    def test_iter_disabled_outer_block_hides_nested_enabled(self):
+        # 外层停用，内层即使启用也不执行
+        ast = [{"if": "ult1", "then": [{"if": "link", "then": ["e"]}], "enabled": False}]
+        self.assertEqual(list(iter_actions(ast, _FakeProbe(ults=[1], link=True))), [])
 
 
 class _FakeTask:
@@ -283,7 +351,13 @@ class _FakeTask:
 
     # ── 检测 ──
     def get_skill_bar_count(self):
-        return self._skill
+        # 严格照 battle_mixin 的语义取整（-1 未检测到，否则 int(progress)）。
+        # 不能直接返回 self._skill：替身一宽容，"探针误用整格 API"这类回归就测不出来。
+        return -1 if self._skill < 0 else int(self._skill)
+
+    def get_skill_bar_progress(self):
+        # 真实任务返回 0..3 浮点、-1 未检测到；_FakeTask 的 skill 用它模拟精细进度
+        return float(self._skill) if self._skill >= 0 else -1.0
 
     def find_one(self, name, **k):
         if name.startswith("ult_"):
@@ -339,6 +413,29 @@ class TestConditionalRotationCombat(unittest.TestCase):
         logic.run(start_sleep=0)
         self.assertIn("1", task.actions)
         self.assertIn("e", task.actions)
+
+    @patch.object(pyautogui, "mouseDown")
+    @patch.object(pyautogui, "mouseUp")
+    def test_disabled_block_is_skipped_in_combat(self, _mu, _md):
+        cfg = {
+            "启用实时条件": True,
+            "实时条件序列": [{"if": "link", "then": ["e"], "enabled": False}, "1"],
+        }
+        task = _FakeTask(cfg, ults=(), link=True, skill=3)
+        logic = AutoCombatLogic(task)
+        logic.run(start_sleep=0)
+        self.assertIn("1", task.actions)
+        self.assertNotIn("e", task.actions)
+
+    @patch.object(pyautogui, "mouseDown")
+    @patch.object(pyautogui, "mouseUp")
+    def test_conditional_rotation_skill_decimal_uses_progress(self, _mu, _md):
+        # 1.4 格满足「≥1.1」；若走 get_skill_bar_count() 取整成 1，就会漏触发
+        cfg = {"启用实时条件": True, "实时条件序列": [{"if": "skill>=1.1", "then": ["3"]}]}
+        task = _FakeTask(cfg, ults=(), link=False, skill=1.4)
+        logic = AutoCombatLogic(task)
+        logic.run(start_sleep=0)
+        self.assertIn("3", task.actions)
 
     @patch.object(pyautogui, "mouseDown")
     @patch.object(pyautogui, "mouseUp")

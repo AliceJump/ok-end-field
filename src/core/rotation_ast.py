@@ -5,8 +5,9 @@ rotation_ast
 
 主要功能：
 - AST 规范化与校验（递归，非法节点丢弃并收集警告）
-- 条件求值（原子 ult1~4 / link / skill>=N；组合 all / any / not）
+- 条件求值（原子 ult1~4 / link / skill>=N，N 支持一位小数；组合 all / any / not）
 - 动作遍历生成器（按条件求值产出动作 token，供执行器消费）
+- 条件块启用标记（enabled=False 整块跳过，配置仍保留）
 
 依赖：
     无外部依赖（纯 Python 标准库 re + typing）
@@ -20,8 +21,13 @@ from typing import Protocol
 # 条件原子
 _ULT_ATOMS = {"ult1", "ult2", "ult3", "ult4"}
 _LINK_ATOM = "link"
-_SKILL_RE = re.compile(r"^skill>=(\d+)$")
-_SKILL_MIN, _SKILL_MAX = 1, 3  # 技力条最多 3 点 (get_skill_bar_count 的 bars 仅 3 项)
+_SKILL_RE = re.compile(r"^skill>=(\d+(?:\.\d+)?)$")
+# 技力条最多 3 格，下限 0.1（skill>=0 恒真无意义）。对外公开：GUI 用同一套上下限，
+# 避免界面能选出、校验却丢弃的区间。
+SKILL_MIN, SKILL_MAX = 0.1, 3.0
+# 进度来自像素比例，1% 格精度测得 1.4999 之类是常态；留半个 1% 格做抖动容差，
+# 否则「技力≥1.5」会在进度刚到 1.5 格的那一帧判不满足。
+_SKILL_EPS = 0.005
 
 # 动作 token (与 battle_mixin._parse_skill_sequence 对齐)
 _PLAIN_ACTIONS = {"1", "2", "3", "4", "e"}
@@ -44,8 +50,11 @@ class CondProbe(Protocol):
         """对应 find_one("default_link_skill", threshold=0.7, ...)。"""
         ...
 
-    def skill_count(self) -> int:
-        """对应 get_skill_bar_count()（-1 表未检测到）。"""
+    def skill_progress(self) -> float:
+        """对应 get_skill_bar_progress()，0..3 的浮点数（-1 表未检测到）。
+
+        用浮点进度而不是整格数：技力检测本身有 1% 格精度，取整会丢掉小数条件。
+        """
         ...
 
 
@@ -74,8 +83,8 @@ def _valid_atom(atom: str) -> bool:
         return True
     m = _SKILL_RE.match(atom)
     if m:
-        n = int(m.group(1))
-        return _SKILL_MIN <= n <= _SKILL_MAX
+        n = float(m.group(1))
+        return SKILL_MIN <= n <= SKILL_MAX
     return False
 
 
@@ -94,8 +103,9 @@ def normalize_ast(data) -> tuple[list, list[str]]:
     说明：
         - 顶层非 list → 返回 ([], ["..."])
         - 非法动作 token / 非法条件原子 / 未知结构 → 丢弃并记录
-        - skill>=N 的 N 越界（<1 或 >3）→ 丢弃
+        - skill>=N 的 N 越界（<0.1 或 >3，支持一位小数）→ 丢弃
         - Condition 的 then 缺失或非 list → 视为 []；else 缺失或非 list → 省略
+        - Condition 的 enabled 仅在为 False 时保留，缺省即启用（老配置零迁移）
         - 结构化动作 {"t": ...} 本期不支持 → 丢弃
     """
     warnings: list[str] = []
@@ -133,9 +143,10 @@ def _normalize_node(node, warnings: list[str]):
 
 
 def _normalize_condition(node: dict, warnings: list[str]):
-    """规范化 Condition 节点 {"if":..., "then":[...], "else"?:[...]}。
+    """规范化 Condition 节点 {"if":..., "then":[...], "else"?:[...], "enabled"?:bool}。
 
     if 非法 → 丢弃整个 Condition。then/else 递归规范化。
+    enabled 只在显式 False 时保留：默认启用，避免给老配置平白加字段。
     """
     cond = _normalize_cond(node["if"], warnings)
     if cond is None:
@@ -153,6 +164,11 @@ def _normalize_condition(node: dict, warnings: list[str]):
             then_clean.append(n)
 
     result = {"if": cond, "then": then_clean}
+
+    # 停用标记必须一起带过去，否则 normalize 一遍开关就没了（GUI 每次打开弹窗都会
+    # 先 normalize 再写回，丢字段等于静默复活已停用的条件块）
+    if node.get("enabled") is False:
+        result["enabled"] = False
 
     if "else" in node:
         else_raw = node["else"]
@@ -242,9 +258,9 @@ def _eval_atom(atom: str, probe: CondProbe) -> bool:
         return probe.link_available()
     m = _SKILL_RE.match(atom)
     if m:
-        n = int(m.group(1))
-        if _SKILL_MIN <= n <= _SKILL_MAX:
-            return probe.skill_count() >= n
+        need = float(m.group(1))
+        if SKILL_MIN <= need <= SKILL_MAX:
+            return probe.skill_progress() >= need - _SKILL_EPS
     return False
 
 
@@ -254,6 +270,7 @@ def iter_actions(nodes: list, probe: CondProbe) -> Iterator[str]:
 
     - 顺序遍历 list[Node]
     - Action(str) → yield token
+    - Condition → enabled 为 False 时整块跳过（等价于没写，但保留配置）
     - Condition → eval_cond(if) 选 then/else 分支，递归 yield from
     - 未知结构 → 忽略
 
@@ -268,6 +285,8 @@ def iter_actions(nodes: list, probe: CondProbe) -> Iterator[str]:
         if isinstance(node, str):
             yield node
         elif isinstance(node, dict) and "if" in node:
+            if node.get("enabled") is False:
+                continue
             branch = node["then"] if eval_cond(node["if"], probe) else node.get("else", [])
             yield from iter_actions(branch, probe)
         # else: 忽略未知结构

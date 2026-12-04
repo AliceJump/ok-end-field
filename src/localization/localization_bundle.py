@@ -22,6 +22,28 @@ RASTER_CONVENTION = {
 }
 
 
+def json_checksum_bytes(data, digest, size=None):
+    """Prefer original bytes, accepting CRLF expansion only when the LF digest matches."""
+    if hashlib.sha256(data).hexdigest() == digest and (size is None or len(data) == size):
+        return data
+    normalized = data.replace(b"\r\n", b"\n")
+    if hashlib.sha256(normalized).hexdigest() == digest and (size is None or len(normalized) == size):
+        return normalized
+    return data
+
+
+def read_verified_json_bytes(path, size, digest):
+    with path.open("rb") as stream:
+        actual = os.fstat(stream.fileno()).st_size
+        if actual < size or actual > size * 2:
+            raise ValueError(f"Corrupt localization tile resource: {path}")
+        data = stream.read(actual + 1)
+    data = json_checksum_bytes(data, digest, size)
+    if len(data) != size or hashlib.sha256(data).hexdigest() != digest:
+        raise ValueError(f"Corrupt localization tile resource: {path}")
+    return data
+
+
 def validate_bundle_relative_path(name):
     """Validate the publisher's portable relative path syntax."""
     if not isinstance(name, str) or not name or "\\" in name or ":" in name:
@@ -104,12 +126,7 @@ class LocalizationTileBundle:
         if record is None:
             raise ValueError(f"Unlisted localization tile resource: {name}")
         size, digest = record
-        with path.open("rb") as stream:
-            if os.fstat(stream.fileno()).st_size != size:
-                raise ValueError(f"Corrupt localization tile resource: {name}")
-            data = stream.read(size + 1)
-        if len(data) != size or hashlib.sha256(data).hexdigest() != digest:
-            raise ValueError(f"Corrupt localization tile resource: {name}")
+        data = read_verified_json_bytes(path, size, digest)
         return json.loads(data.decode("utf-8"))
 
     def _image_record(self, record, width, height):
