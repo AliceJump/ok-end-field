@@ -440,6 +440,10 @@ class EnvironmentMonitoringPhotoTask(ZipLineMixin, GridNavigationMixin, MapMixin
 
     def take_photo(self):  # 已取景后拍照并关闭照片预览，不返回终端确认收录
         self._require_input_focus()  # 快门点击前确认焦点
+        white = {"r": (220, 255), "g": (220, 255), "b": (220, 255)}
+        shutter_icon = self.box_of_screen(1612 / 1920, 851 / 1080, 1622 / 1920, 883 / 1080)
+        if not self.wait_color(white, shutter_icon, time_out=2, raise_if_not_found=False):
+            raise RuntimeError("拍照前未识别到快门图标")
         if not self.wait_until(
             self.photo_condition_met, time_out=2, settle_time=0, raise_if_not_found=False
         ):  # 等待相机与目标黄勾

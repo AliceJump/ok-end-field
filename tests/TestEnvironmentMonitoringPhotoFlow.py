@@ -719,6 +719,13 @@ class TestEnvironmentMonitoringPhotoFlow(unittest.TestCase):
         self.assertEqual(task.prepare_observation.call_count, 6)
         self.assertEqual(task.photograph_observation.call_count, 6)
 
+    def test_missing_shutter_icon_prevents_photo_click(self):
+        task = self.task()
+        task.wait_color.return_value = False
+        with self.assertRaisesRegex(RuntimeError, "未识别到快门图标"):
+            EnvironmentMonitoringPhotoTask.take_photo(task)
+        task.click_relative.assert_not_called()
+
     def test_photo_rechecks_condition_and_does_not_click_when_lost(self):
         task = self.task()
         task.photo_condition_met.return_value = False
