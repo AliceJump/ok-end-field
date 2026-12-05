@@ -229,7 +229,7 @@ class TreeOfTheOldCourtyardRoute(EnvironmentMonitoringRoute):
 
 class QiyunEcologyRoute(EnvironmentMonitoringRoute):
     search_entries: ClassVar[dict[str, tuple[str, ...]]] = {"map02": ("__main__",)}
-    photo_direction = "right"
+    photo_direction = "left"
     goal = (-1466.77, -1393.27)
     name = "栖云生态点"
 
