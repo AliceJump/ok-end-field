@@ -6,6 +6,13 @@
     "ja_JP": {"string": "旧庭の木"},
     "ko_KR": {"string": "옛 정원의 나무"}
   },
+  "plant_observation": {
+    "zh_CN": {"string": "植物观察点"},
+    "zh_TW": {"string": "植物觀察點"},
+    "en_US": {"string": "Flora Observation Point"},
+    "ja_JP": {"string": "植物観察スポット"},
+    "ko_KR": {"string": "식물 관찰 지점"}
+  },
   "indoor_crops": {
     "zh_CN": {"string": "室内作物"},
     "zh_TW": {"string": "室內作物"},
