@@ -30,7 +30,7 @@ class EnvironmentMonitoringRoute:  # 共用传送后移动与状态检查
             raise RuntimeError("环境监测快捷传送失败")  # 不在传送失败后继续
         self.confirm_arrival()  # 验证传送完成
 
-    def transfer_from_map_region(self, region, region_name, *, open_map=True):  # 按指定地图区域选择传送点
+    def transfer_from_map_region(self, region, region_name, open_map=True):  # 按指定地图区域选择传送点
         task = self.task  # 复用所属任务的地图操作
         if open_map:
             task.open_observation_map()
