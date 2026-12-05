@@ -125,9 +125,7 @@ class FarmRelatedTask(Common, LiaisonMixin, MapMixin):
             self.mark_task_failure("未找到自动农植机列表按钮")
             return False
         self.wait_ui_stable()
-        if not self._collect_to_wuling_warehouse("自动农植机"):
-            return False
-        return True
+        return self._collect_to_wuling_warehouse("自动农植机")
 
     def _collect_wuling_farmer(self):  # 复用能量淤积点流程定位武陵城地图
         if not self.open_energy_pooling_map("武陵城"):

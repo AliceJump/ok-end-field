@@ -27,6 +27,7 @@ class MapMixin(BaseEfTask):
         finally:
             battle.battle_ctx = previous
         return bool(self.wait_feature(fL.map_filter_icon, time_out=20, raise_if_not_found=False))
+
     def zoom_map_out(self):  # 缩小当前地图以显示更大范围
         self.click_relative(0.966, 0.565)  # 地图缩放条底端，坐标来自农牧地图截图
         if not self.wait_ui_stable():  # 等待地图与标记稳定
