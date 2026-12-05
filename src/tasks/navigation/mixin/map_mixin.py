@@ -7,7 +7,32 @@ TRANSFER_ARRIVAL_TIMEOUT_S = 90.0
 TRANSFER_ARRIVAL_SETTLE_S = 2.0
 
 
+class EnergyPoolingMapError(RuntimeError):
+    """The requested energy pooling map could not be opened."""
+
+
 class MapMixin(BaseEfTask):
+    def open_energy_pooling_map(self, stage_name):
+        """复用刷体力任务打开淤积点地图，不进入战斗。"""
+        from src.data.world_map import STAGE_CATEGORY_ENERGY_POOLING
+        from src.tasks.daily.daily_feature import DailyFeature
+        from src.tasks.onetime.BattleTask import BattleContext, BattleTask
+
+        battle = self.get_task_by_class(BattleTask)
+        if battle is None:
+            raise EnergyPoolingMapError(f"未找到刷体力任务，无法定位{stage_name}")
+        previous = battle.battle_ctx
+        battle.battle_ctx = BattleContext(stage_name=stage_name, category_name=STAGE_CATEGORY_ENERGY_POOLING)
+        try:
+            with DailyFeature(self, BattleTask, "")._account_context(battle):
+                battle._open_index()
+                if not battle.to_stage():
+                    raise EnergyPoolingMapError(f"未找到{stage_name}能量淤积点")
+        finally:
+            battle.battle_ctx = previous
+        if not self.wait_feature(fL.map_filter_icon, time_out=20, raise_if_not_found=False):
+            raise EnergyPoolingMapError(f"未进入{stage_name}地图")
+
     def zoom_map_out(self):  # 缩小当前地图以显示更大范围
         self.click_relative(0.966, 0.565)  # 地图缩放条底端，坐标来自农牧地图截图
         if not self.wait_ui_stable():  # 等待地图与标记稳定

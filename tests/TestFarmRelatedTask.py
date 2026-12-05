@@ -31,6 +31,7 @@ class TestFarmRelatedTask(unittest.TestCase):
         task._click_farm_related.return_value = True
         task.wait_ui_stable.return_value = True
         task.find_color.return_value = True
+        task.open_energy_pooling_map.side_effect = lambda name: MapMixin.open_energy_pooling_map(task, name)
         task.zoom_map_out.side_effect = lambda: MapMixin.zoom_map_out(task)
         task.wait_click_feature.return_value = object()
         task.wait_feature.return_value = object()
@@ -89,6 +90,7 @@ class TestFarmRelatedTask(unittest.TestCase):
         task, battle, old_context = self.make_task()
         battle.to_stage.return_value = False
         self.assertFalse(FarmRelatedTask._collect_wuling_farmer(task))
+        task.mark_task_failure.assert_called_once_with("未找到武陵城能量淤积点")
         self.assertIs(battle.battle_ctx, old_context)
         self.assertEqual(battle.current_account_id, "old account")
         self.assertFalse(battle._daily_host_account_overrides_enabled)
