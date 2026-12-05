@@ -30,9 +30,10 @@ class EnvironmentMonitoringRoute:  # 共用传送后移动与状态检查
             raise RuntimeError("环境监测快捷传送失败")  # 不在传送失败后继续
         self.confirm_arrival()  # 验证传送完成
 
-    def transfer_from_map_region(self, region, region_name):  # 按指定地图区域选择传送点
+    def transfer_from_map_region(self, region, region_name, *, open_map=True):  # 按指定地图区域选择传送点
         task = self.task  # 复用所属任务的地图操作
-        task.open_observation_map()  # 共用任务追踪与地图检查
+        if open_map:
+            task.open_observation_map()
         if not task.clear_icon_in_map():  # 清空地图标记筛选
             raise RuntimeError("清空地图标记失败")  # 避免标记遮挡传送点
         if not task.zoom_map_out():  # 缩小地图并等待稳定
@@ -215,3 +216,17 @@ class TreeOfTheOldCourtyardRoute(EnvironmentMonitoringRoute):
     def run(self):
         self.run_route(self.name, (("w", 1), ("a", 3)), sprint=True)
         super().run()
+
+
+class QiyunEcologyRoute(EnvironmentMonitoringRoute):
+    search_entries: ClassVar[dict[str, tuple[str, ...]]] = {"map02": ("__main__",)}
+    photo_direction = "left"
+    goal = (-1466.77, -1393.27)
+    name = "栖云生态点"
+
+    def transfer(self):
+        self.task.open_observation_map()
+        self.task.ensure_main()
+        if not self.task.open_energy_pooling_map("首墩"):
+            raise RuntimeError("未打开首墩淤积点地图")
+        self.transfer_from_map_region((0.77, 0.23, 0.89, 0.36), "控制区", open_map=False)
