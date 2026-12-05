@@ -21,6 +21,7 @@ from src.tasks.onetime.EnvironmentMonitoringRoute import (  # 各观察点导航
     IndoorCropsRoute,
     MiniShellbeastRoute,  # 小壳兽网格路线
     MysteriousGraffitiRoute,  # 谜之生物涂鸦短路线
+    QiyunEcologyRoute,
     PoolLotusRoute,  # 小池荷短路线
     SerenityGardenTianshiPillarRoute,
     SevenColorScaleRoute,
@@ -34,7 +35,8 @@ from src.tasks.onetime.EnvironmentMonitoringRoute import (  # 各观察点导航
 
 
 class EnvironmentMonitoringPhotoTask(ZipLineMixin, GridNavigationMixin, MapMixin):  # 共用接取、传送与相机流程
-    OBSERVATIONS = {  # 点位语言键、路线与匹配方式
+    OBSERVATIONS = {
+        "cloudrest_eco_site": (QiyunEcologyRoute, "edit_distance"),  # 点位语言键、路线与匹配方式
         "tree_of_the_old_courtyard": (TreeOfTheOldCourtyardRoute, "edit_distance"),
         "water_temperature_controller": (WaterTemperatureControllerRoute, "edit_distance"),
         "serenity_garden_tianshi_pillar": (SerenityGardenTianshiPillarRoute, "edit_distance"),
