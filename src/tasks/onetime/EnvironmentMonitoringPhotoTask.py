@@ -17,12 +17,12 @@ from src.tasks.onetime.EnvironmentMonitoringRoute import (  # 各观察点导航
     EternalSunsetRoute,  # 栖霞驻影网格路线
     GlowingLankybeastRoute,  # 吐虫长股兽短路线
     HangingVinesRoute,  # 垂藤右下区域传送与网格路线
-    SevenColorScaleRoute,
     IndoorCropsRoute,
     MiniShellbeastRoute,  # 小壳兽网格路线
     MysteriousGraffitiRoute,  # 谜之生物涂鸦短路线
     PoolLotusRoute,  # 小池荷短路线
     SerenityGardenTianshiPillarRoute,
+    SevenColorScaleRoute,
     StationaryObservationRoute,  # 传送后原地取景
     TianshiPillarRoute,  # 天师桩网格路线
     TreeOfTheOldCourtyardRoute,

@@ -63,7 +63,8 @@ class ActivityBattleTask(SearchMixin, BattleMixin):
 
     def _run_activity_stages(self):
         if not self.run_activity_battle(
-            stages=self._activity_stages(), transition_recovery=self._recover_battle_entry,
+            stages=self._activity_stages(),
+            transition_recovery=self._recover_battle_entry,
         ):
             return False
         self._on_activity_completed()
@@ -135,8 +136,11 @@ class ActivityBattleTask(SearchMixin, BattleMixin):
 
     def _click_challenge_button(self, feature):  # 点击详情或编队页的对应按钮
         return self.wait_click_feature(  # 模板区分白色箭头和黄色对勾
-            feature=feature, box=self.box_of_screen(*self.CHALLENGE_BUTTON_REGION),
-            time_out=10, settle_time=0.5, raise_if_not_found=False,
+            feature=feature,
+            box=self.box_of_screen(*self.CHALLENGE_BUTTON_REGION),
+            time_out=10,
+            settle_time=0.5,
+            raise_if_not_found=False,
         )
 
     def _recover_battle_entry(self):

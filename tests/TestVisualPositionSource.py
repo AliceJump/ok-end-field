@@ -1331,9 +1331,7 @@ class TestMapAssetsAndSourceService(LocalizationBundleFixture, unittest.TestCase
                 ):
                     self.assertEqual(locator.search_map_ids, ("map02",))
                     if not confirmed:
-                        with patch(
-                            "src.localization.position_service.time.monotonic", return_value=10**9
-                        ):
+                        with patch("src.localization.position_service.time.monotonic", return_value=10**9):
                             service._sample_visual_pose(frame, capture=None, timing=None)
                     else:
                         service._sample_visual_pose(frame, capture=None, timing=None)
