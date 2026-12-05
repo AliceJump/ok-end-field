@@ -189,6 +189,15 @@ class HangingVinesRoute(EnvironmentMonitoringRoute):  # 垂藤的地图传送入
         self.transfer_from_map_region((0.5, 0.5, 1.0, 1.0), "右下方")  # 复用清标记、缩图和传送确认
 
 
+class PlantObservationRoute(HangingVinesRoute):
+    search_entries: ClassVar[dict[str, tuple[str, ...]]] = {
+        "map02": ("__main__", "scene_map02_lv004_layer_tips_2"),
+    }
+    goal = (-1334.3, -1101.3)
+    goal_tier = "scene_map02_lv004_layer_tips_2"
+    name = "植物观察点"
+
+
 class SerenityGardenTianshiPillarRoute(EnvironmentMonitoringRoute):
     search_entries: ClassVar[dict[str, tuple[str, ...]]] = {"map02": ("__main__",)}
     photo_direction = "up"

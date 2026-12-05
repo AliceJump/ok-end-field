@@ -374,6 +374,9 @@ class EnvironmentMonitoringModule(_LangModuleBaseT):
     tree_of_the_old_courtyard: str
     """旧庭树"""
 
+    plant_observation: str
+    """植物观察点"""
+
     indoor_crops: str
     """室内作物"""
 
