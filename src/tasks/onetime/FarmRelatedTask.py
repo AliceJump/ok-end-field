@@ -7,7 +7,7 @@ from src.data.FeatureList import FeatureList as fL
 from src.icons import Icons
 from src.tasks.mixin.common import Common
 from src.tasks.mixin.liaison_mixin import LiaisonMixin
-from src.tasks.navigation.mixin.map_mixin import MapMixin
+from src.tasks.navigation.mixin.map_mixin import EnergyPoolingMapError, MapMixin
 
 
 class CollectResult(Enum):
@@ -128,8 +128,10 @@ class FarmRelatedTask(Common, LiaisonMixin, MapMixin):
         return self._collect_to_wuling_warehouse("自动农植机")
 
     def _collect_wuling_farmer(self):  # 复用能量淤积点流程定位武陵城地图
-        if not self.open_energy_pooling_map("武陵城"):
-            self.mark_task_failure("未进入武陵城淤积点地图")
+        try:
+            self.open_energy_pooling_map("武陵城")
+        except EnergyPoolingMapError as error:
+            self.mark_task_failure(str(error))
             return False
         if not self._click_farm_related():  # 复用已有农牧标记筛选
             self.mark_task_failure("筛选武陵城农牧标记失败")  # 避免点击错误图标

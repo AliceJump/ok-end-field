@@ -236,6 +236,5 @@ class QiyunEcologyRoute(EnvironmentMonitoringRoute):
     def transfer(self):
         self.task.open_observation_map()
         self.task.ensure_main()
-        if not self.task.open_energy_pooling_map("首墩"):
-            raise RuntimeError("未打开首墩淤积点地图")
+        self.task.open_energy_pooling_map("首墩")
         self.transfer_from_map_region((0.77, 0.23, 0.89, 0.36), "控制区", open_map=False)

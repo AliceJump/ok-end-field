@@ -90,6 +90,7 @@ class TestFarmRelatedTask(unittest.TestCase):
         task, battle, old_context = self.make_task()
         battle.to_stage.return_value = False
         self.assertFalse(FarmRelatedTask._collect_wuling_farmer(task))
+        task.mark_task_failure.assert_called_once_with("未找到武陵城能量淤积点")
         self.assertIs(battle.battle_ctx, old_context)
         self.assertEqual(battle.current_account_id, "old account")
         self.assertFalse(battle._daily_host_account_overrides_enabled)
