@@ -2,7 +2,7 @@
 
 import contextlib
 
-from ok.gui.tasks.ConfigCard import og
+from ok import og
 from PySide6.QtCore import QUrl
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QDialog, QHBoxLayout, QVBoxLayout, QWidget

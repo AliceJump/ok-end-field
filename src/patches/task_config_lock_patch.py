@@ -6,12 +6,7 @@ _PATCH_INSTALLED = False
 
 
 def is_task_config_editable(task) -> bool:
-    """Return whether task configuration may be edited safely.
-
-    Keep the original lock semantics: configuration is locked only while the
-    task is actually running. TriggerTask enablement alone is not treated as an
-    active invocation.
-    """
+    """Return whether task configuration may be edited safely."""
     return not bool(task and getattr(task, "running", False))
 
 
@@ -52,11 +47,13 @@ def install_task_config_lock_patch():
     from ok import TriggerTask
     from ok.core.events import communicate
     from ok.gui.tasks.TaskCard import TaskCard
+    from ok.ui.qt.tasks.tasks_page import TaskDetail
 
     original_update_buttons = TaskCard.update_buttons
     original_trigger_after_init = TriggerTask.after_init
+    original_detail_refresh = TaskDetail.refresh
 
-    def update_buttons(self, task):
+    def update_buttons(self, task=None):
         original_update_buttons(self, task)
         editable = is_task_config_editable(self.task)
         for widget in getattr(self, "config_widgets", ()):
@@ -65,12 +62,25 @@ def install_task_config_lock_patch():
         if reset_config is not None:
             reset_config.setEnabled(editable)
 
+    def detail_refresh(self):
+        original_detail_refresh(self)
+        editable = is_task_config_editable(self.task)
+        form = getattr(self, "form", None)
+        if form is not None:
+            for widget in getattr(form, "config_widgets", ()):
+                widget.setEnabled(editable)
+        reset_btn = getattr(self, "reset_button", None)
+        if reset_btn is not None:
+            reset_btn.setEnabled(editable)
+
     def trigger_after_init(self, *args, **kwargs):
         original_trigger_after_init(self, *args, **kwargs)
         wrap_trigger_run(self, communicate.task.emit)
 
     update_buttons.__wrapped__ = original_update_buttons
+    detail_refresh.__wrapped__ = original_detail_refresh
     trigger_after_init.__wrapped__ = original_trigger_after_init
     TaskCard.update_buttons = update_buttons
+    TaskDetail.refresh = detail_refresh
     TriggerTask.after_init = trigger_after_init
     _PATCH_INSTALLED = True

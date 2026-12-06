@@ -10,13 +10,20 @@ class EndfieldPluginWorkspaceTab(EndfieldWorkspaceTab):
         self.app = window.app
         self.executor = window.executor
         self.imported_tabs = window.imported_tabs
-        self.update_navigation_width = window.update_navigation_width
+        self.update_navigation_width = getattr(window, "update_navigation_width", lambda: None)
         self.stackedWidget = self.stack
         self.navigationInterface = self
         window._imported_tab_controller = ImportedTabs(self)
 
+    def add_page(self, widget, title_or_icon, icon_or_text=None, section=None, *, key=None, container=None, bottom=False):
+        if section is not None or bottom:
+            super().add_page(widget, icon_or_text, title_or_icon, key=key or "插件", container=container)
+            return widget.objectName()
+        super().add_page(widget, title_or_icon, icon_or_text, key=key, container=container)
+        return None
+
     def addSubInterface(self, widget, icon, text, **_kwargs):
-        self.add_page(widget, text, icon, key="插件")
+        super().add_page(widget, text, icon, key="插件")
 
     def removeWidget(self, route_key):
         # ImportedTabs 先按名称移除侧栏项，再按 QWidget 从 stackedWidget 移除页面。
