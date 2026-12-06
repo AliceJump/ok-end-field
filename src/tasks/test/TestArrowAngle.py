@@ -9,7 +9,7 @@ class TestArrowAngle(BaseEfTask):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.name = "箭头角度实时读取"
-        self.group_name = "测试"
+        self.group_name = "工具与调试"
         self.group_icon = FluentIcon.DEVELOPER_TOOLS
         self.description = "持续读取并显示当前箭头的角度"
         self.visible = self.debug

@@ -58,7 +58,7 @@ class BattleRewardRescanTestTask(NavigationMixin):
         self.group_icon = FluentIcon.DEVELOPER_TOOLS
         self.icon = FluentIcon.SYNC
         self.description = "中键 + 按住 D 反复脱离卡死视角，看到终点后走到领取点面前，不点击领取"
-        self.visible = True
+        self.visible = self.debug
         self.default_config = {
             "尝试次数": self.ATTEMPTS,
             "按住时长(秒)": self.HOLD_SECONDS,
