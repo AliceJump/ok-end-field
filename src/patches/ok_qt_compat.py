@@ -62,6 +62,7 @@ _COMPAT_MODULE_NAMES = frozenset(
         "ok.ui.qt.tasks.OneTimeTaskTab",
         "ok.ui.qt.tasks.TriggerTaskTab",
         "ok.ui.qt.settings.GlobalConfigCard",
+        "ok.ui.qt.settings.GlobalConfigTab",
         "ok.ui.qt.settings.SettingTab",
         "ok.ui.qt.start.StartCard",
         "ok.ui.qt.start.StartTab",
@@ -226,15 +227,19 @@ def _install_config_compat() -> None:
     )
 
     theme_map = {"light": Theme.LIGHT, "dark": Theme.DARK, "auto": Theme.AUTO}
-    qconfig.themeMode.value = theme_map.get(str(cfg.theme_mode).lower(), Theme.AUTO)
+    sync_guard = {"lang": False, "theme": False}
+    desired_startup_theme = theme_map.get(str(cfg.theme_mode).lower(), Theme.AUTO)
+    sync_guard["theme"] = True
+    try:
+        qconfig.set(qconfig.themeMode, desired_startup_theme, save=False)
+    finally:
+        sync_guard["theme"] = False
 
     cfg.language = language_item
     cfg.themeMode = qconfig.themeMode
     cfg.appRestartSig = qconfig.appRestartSig
     cfg.get = qconfig.get
     cfg_mod.LanguageSerializer = LanguageSerializer
-
-    sync_guard = {"lang": False, "theme": False}
 
     orig_serialize_language = cfg_mod.serialize_language
 
@@ -316,6 +321,7 @@ def _install_config_compat() -> None:
         mode_str = str(getattr(new_theme, "value", new_theme)).lower()
         if mode_str in ("light", "dark", "auto") and cfg.theme_mode != mode_str:
             cfg.theme_mode = mode_str
+            cfg.save()
             cfg.theme_changed.emit()
 
     language_item.valueChanged.connect(_on_language_item_changed)
@@ -568,8 +574,14 @@ def _install_task_modules() -> None:
     def _tr_app(text: Any) -> str:
         if not text:
             return "" if text is None else str(text)
+        s = str(text)
         app = getattr(og, "app", None)
-        return app.tr(text) if app is not None else str(text)
+        if app is not None and callable(getattr(app, "tr", None)):
+            res = app.tr(s)
+            if res != s:
+                return res
+        qm = QCoreApplication.translate("app", s)
+        return qm if qm != s else (app.tr(s) if app is not None else s)
 
     class LabelAndWidget(QWidget):
         def __init__(self, title: str, content=None) -> None:
@@ -775,7 +787,7 @@ def _install_task_modules() -> None:
 
         def update_value(self) -> None:
             value = str(self.config.get(self.key) or "")
-            self.text_edit.setText(value)
+            self.text_edit.setPlainText(value)
             self._update_width(value)
 
         def value_changed(self) -> None:
@@ -795,8 +807,8 @@ def _install_task_modules() -> None:
 
     CHECKBOX_STYLE = (
         "QCheckBox { background: transparent; spacing: 0px; }"
-        "QCheckBox::indicator { width: 18px; height: 18px; background: transparent; border-radius: 4px; }"
-        "QCheckBox::indicator:unchecked { background: transparent; border-radius: 4px; }"
+        "QCheckBox::indicator { width: 18px; height: 18px; background: transparent; border-radius: 0px; }"
+        "QCheckBox::indicator:unchecked { background: transparent; border-radius: 0px; }"
     )
 
     class TransparentUncheckedCheckBox(CheckBox):
@@ -866,6 +878,7 @@ def _install_task_modules() -> None:
                 tr = _tr_app(option)
                 self.tr_options.append(tr)
                 self.tr_dict[tr] = option
+            # ok.ui.qt.widget.FlowLayout is a QWidget container, not a QLayout.
             self.content_layout = FlowLayout(alignment=Qt.AlignRight, max_columns=2)
             self.add_widget(self.content_layout, stretch=1)
             self.layout.setStretch(1, 0)
@@ -1176,17 +1189,19 @@ def _install_task_modules() -> None:
 
         def add_buttons(self) -> None:
             if self.default_config or (self.task and getattr(self.task, "show_create_shortcut", False)):
-                layout = LabelAndWidget(self.tr("Operation"))
+                layout = LabelAndWidget("Operation")
                 buttons_layout = QHBoxLayout()
                 buttons_layout.addStretch(1)
                 layout.add_layout(buttons_layout)
                 self.viewLayout.addWidget(layout)
                 if self.default_config:
-                    self.reset_config = PushButton(FluentIcon.CANCEL, self.tr("Reset Config"))
+                    reset_text = QCoreApplication.translate("ConfigCard", "Reset Config")
+                    self.reset_config = PushButton(FluentIcon.CANCEL, reset_text)
                     buttons_layout.addWidget(self.reset_config)
                     self.reset_config.clicked.connect(self.reset_clicked)
                 if self.task and getattr(self.task, "show_create_shortcut", False):
-                    create_shortcut = PushButton(FluentIcon.LINK, self.tr("Add Start Menu Shortcut"))
+                    shortcut_text = QCoreApplication.translate("ConfigCard", "Add Start Menu Shortcut")
+                    create_shortcut = PushButton(FluentIcon.LINK, shortcut_text)
                     buttons_layout.addWidget(create_shortcut)
                     create_shortcut.clicked.connect(self.task.create_shortcut)
 
@@ -1297,8 +1312,7 @@ def _install_task_modules() -> None:
                 if not isinstance(sub_configs, dict):
                     continue
                 rules[key] = {
-                    choice: self.__normalize_sub_config_keys(config_keys)
-                    for choice, config_keys in sub_configs.items()
+                    choice: self.__normalize_sub_config_keys(config_keys) for choice, config_keys in sub_configs.items()
                 }
             return rules
 
@@ -1914,7 +1928,7 @@ def _install_settings_start_about_modules() -> None:
     from ok.ui.qt.util.Alert import alert_info
     from ok.ui.qt.widget.Tab import Tab
     from ok.util.GlobalConfig import APP_LAUNCHER_OPTION_NAME
-    from PySide6.QtCore import Qt, QUrl
+    from PySide6.QtCore import QCoreApplication, QSignalBlocker, Qt, QUrl
     from PySide6.QtGui import QDesktopServices, QFontMetrics
     from PySide6.QtWidgets import (
         QApplication,
@@ -1922,12 +1936,14 @@ def _install_settings_start_about_modules() -> None:
         QListWidget,
         QSizePolicy,
         QSpacerItem,
+        QVBoxLayout,
         QWidget,
     )
     from qfluentwidgets import (
         BodyLabel,
         ComboBoxSettingCard,
         FluentIcon,
+        IndicatorPosition,
         InfoBar,
         OptionsSettingCard,
         PrimaryPushButton,
@@ -1958,6 +1974,248 @@ def _install_settings_start_about_modules() -> None:
             return key in self.config
 
     _register_module("ok.ui.qt.settings.GlobalConfigCard", {"GlobalConfigCard": GlobalConfigCard})
+
+    def _tr_setting_text(text: Any) -> str:
+        if not text:
+            return "" if text is None else str(text)
+        s = str(text)
+        app = getattr(og, "app", None)
+        if app is not None and callable(getattr(app, "tr", None)):
+            res = app.tr(s)
+            if res != s:
+                return res
+        qm = QCoreApplication.translate("app", s)
+        return qm if qm != s else s
+
+    class _BoolSettingCard(SettingCard):
+        def __init__(self, config: Config, key: str, description: str, icon_val: Any) -> None:
+            super().__init__(resolve_icon(icon_val), _tr_setting_text(key), _tr_setting_text(description))
+            self.config = config
+            self.key = key
+            self.switch_button = SwitchButton(parent=self, indicatorPos=IndicatorPosition.RIGHT)
+            self.switch_button.setOnText(QCoreApplication.translate("LabelAndSwitchButton", "Yes"))
+            self.switch_button.setOffText(QCoreApplication.translate("LabelAndSwitchButton", "No"))
+            with QSignalBlocker(self.switch_button):
+                self.switch_button.setChecked(bool(config.get(key)))
+            self.switch_button.checkedChanged.connect(self._on_changed)
+            self.hBoxLayout.addWidget(self.switch_button, 0, Qt.AlignRight | Qt.AlignVCenter)
+            self.hBoxLayout.addSpacing(4)
+
+        def _on_changed(self, checked: bool) -> None:
+            self.config[self.key] = bool(checked)
+
+        def update_value(self) -> None:
+            val = bool(self.config.get(self.key))
+            if self.switch_button.isChecked() != val:
+                with QSignalBlocker(self.switch_button):
+                    self.switch_button.setChecked(val)
+
+        def update_config(self) -> None:
+            self.update_value()
+
+        def has_key(self, key: str) -> bool:
+            return key == self.key
+
+    class _ScopedGlobalConfigCard(ConfigCard):
+        def __init__(
+            self,
+            config: Config,
+            option: ConfigOption,
+            title_key: str,
+            description: str,
+            group_keys: list[str],
+            toggle_key: str | None = None,
+        ) -> None:
+            self._group_keys = list(group_keys)
+            self._toggle_key = toggle_key
+            raw_type = option.config_type or {}
+            all_keys = [
+                k
+                for k in dict.fromkeys([*list(config), *list(option.default_config or {}), *list(raw_type)])
+                if not str(k).startswith("_")
+            ]
+            group_set = set(self._group_keys)
+            scoped_type: dict[str, Any] = {}
+            for k in all_keys:
+                if k not in group_set:
+                    scoped_type[k] = {"hidden": True}
+                elif k in raw_type and isinstance(raw_type[k], dict):
+                    cleaned = {tk: tv for tk, tv in raw_type[k].items() if tk != "sub_configs"}
+                    if cleaned:
+                        scoped_type[k] = cleaned
+            defaults = option.default_config or {}
+            scoped_defaults = {k: defaults[k] for k in self._group_keys if k in defaults}
+            super().__init__(
+                None,
+                title_key,
+                config,
+                description,
+                scoped_defaults,
+                option.config_description,
+                scoped_type,
+                resolve_icon(option.icon),
+            )
+            self.enable_switch = None
+            if toggle_key is not None and isinstance(config.get_default(toggle_key), bool):
+                self.enable_switch = SwitchButton(parent=self.card)
+                self.enable_switch.setOnText(QCoreApplication.translate("TaskCard", "Enabled"))
+                self.enable_switch.setOffText(QCoreApplication.translate("TaskCard", "Disabled"))
+                with QSignalBlocker(self.enable_switch):
+                    self.enable_switch.setChecked(bool(config.get(toggle_key)))
+                self.enable_switch.checkedChanged.connect(self._on_header_switch_changed)
+                expand_idx = self.card.hBoxLayout.indexOf(self.card.expandButton)
+                if expand_idx >= 0:
+                    self.card.hBoxLayout.insertWidget(expand_idx, self.enable_switch, 0, Qt.AlignVCenter)
+                else:
+                    self.card.addWidget(self.enable_switch)
+                inner_row = self.config_widget_by_key.get(toggle_key)
+                inner_sw = getattr(inner_row, "switch_button", None)
+                if inner_sw is not None and hasattr(inner_sw, "checkedChanged"):
+                    inner_sw.checkedChanged.connect(self._sync_header_switch)
+
+        def _sync_header_switch(self, *_args: Any) -> None:
+            if self.enable_switch is not None and self._toggle_key is not None:
+                val = bool(self.config.get(self._toggle_key))
+                if self.enable_switch.isChecked() != val:
+                    with QSignalBlocker(self.enable_switch):
+                        self.enable_switch.setChecked(val)
+
+        def _on_header_switch_changed(self, checked: bool) -> None:
+            if self._toggle_key is None:
+                return
+            self.config[self._toggle_key] = bool(checked)
+            inner_row = self.config_widget_by_key.get(self._toggle_key)
+            if inner_row is not None and hasattr(inner_row, "update_value"):
+                inner_row.update_value()
+
+        def reset_clicked(self) -> None:
+            for key in self._group_keys:
+                if not str(key).startswith("_"):
+                    self.config[key] = self.config.get_default(key)
+            self.update_config()
+            self._sync_header_switch()
+
+        def has_key(self, key: str) -> bool:
+            return key in self._group_keys
+
+    class GlobalConfigTab(Tab):
+        """Endfield numbered entry page for global config tabs (such as Notification)."""
+
+        def __init__(self, config: Config, option: ConfigOption, parent=None) -> None:
+            super().__init__()
+            if parent is not None:
+                self.setParent(parent)
+            self.config = config
+            self.option = option
+            self.config_groups: list[Any] = []
+            self._standalone_widgets: dict[str, Any] = {}
+            self.task_cards_view = QWidget(self.view)
+            self.taskCardLayout = QVBoxLayout(self.task_cards_view)
+            self.taskCardLayout.setContentsMargins(0, 0, 0, 0)
+            self.taskCardLayout.setSpacing(0)
+            self.vBoxLayout.addWidget(self.task_cards_view)
+            self._build_cards()
+
+        def page(self):
+            return self
+
+        def _build_cards(self) -> None:
+            raw_type = self.option.config_type or {}
+            desc_map = self.option.config_description or {}
+            all_keys = [
+                k
+                for k in dict.fromkeys([*list(self.config), *list(self.option.default_config or {}), *list(raw_type)])
+                if not str(k).startswith("_")
+                and not (isinstance(raw_type.get(k), dict) and raw_type[k].get("hidden", False))
+            ]
+            sub_map: dict[str, list[str]] = {}
+            controlled: set[str] = set()
+            for k in all_keys:
+                meta = raw_type.get(k)
+                sub_cfgs = meta.get("sub_configs") if isinstance(meta, dict) else None
+                if isinstance(sub_cfgs, dict):
+                    children: list[str] = []
+                    for vals in sub_cfgs.values():
+                        seq = [vals] if isinstance(vals, str) else list(vals or [])
+                        for child in seq:
+                            if child in all_keys and child not in children:
+                                children.append(child)
+                                controlled.add(child)
+                    if children:
+                        sub_map[k] = children
+
+            if not sub_map:
+                card = GlobalConfigCard(self.config, self.option)
+                self.taskCardLayout.addWidget(card)
+                self.config_groups.append(card)
+                return
+
+            ungrouped_non_bool: list[str] = []
+            first_bool_used_option_desc = False
+            for k in all_keys:
+                if k in controlled:
+                    continue
+                if k in sub_map:
+                    sub_keys = sub_map[k]
+                    desc = desc_map.get(k) or ""
+                    card = _ScopedGlobalConfigCard(
+                        self.config,
+                        self.option,
+                        k,
+                        desc,
+                        [k, *sub_keys],
+                        toggle_key=k,
+                    )
+                    self.taskCardLayout.addWidget(card)
+                    self.config_groups.append(card)
+                elif isinstance(self.config.get_default(k), bool):
+                    desc = desc_map.get(k) or (self.option.description if not first_bool_used_option_desc else "")
+                    first_bool_used_option_desc = True
+                    bool_card = _BoolSettingCard(self.config, k, desc or "", self.option.icon)
+                    self.taskCardLayout.addWidget(bool_card)
+                    self.config_groups.append(bool_card)
+                    self._standalone_widgets[k] = bool_card
+                else:
+                    ungrouped_non_bool.append(k)
+
+            if ungrouped_non_bool:
+                misc_card = _ScopedGlobalConfigCard(
+                    self.config,
+                    self.option,
+                    self.option.name,
+                    self.option.description or "",
+                    ungrouped_non_bool,
+                )
+                self.taskCardLayout.addWidget(misc_card)
+                self.config_groups.append(misc_card)
+
+        @property
+        def config_widget_by_key(self) -> dict[str, Any]:
+            merged = dict(self._standalone_widgets)
+            for card in self.config_groups:
+                by_key = getattr(card, "config_widget_by_key", None)
+                if isinstance(by_key, dict):
+                    merged.update(by_key)
+            return merged
+
+        def has_key(self, key: str) -> bool:
+            return key in self.config
+
+        def goto_config(self, key: str) -> None:
+            for card in self.config_groups:
+                if hasattr(card, "setExpand") and hasattr(card, "has_key") and card.has_key(key):
+                    card.setExpand(True)
+                    return
+
+        def reset_clicked(self) -> None:
+            self.config.reset_to_default()
+            for card in self.config_groups:
+                if hasattr(card, "update_config"):
+                    card.update_config()
+                if hasattr(card, "_sync_header_switch"):
+                    card._sync_header_switch()
+
+    _register_module("ok.ui.qt.settings.GlobalConfigTab", {"GlobalConfigTab": GlobalConfigTab})
 
     class SettingTab(Tab):
         def __init__(self) -> None:
@@ -2010,6 +2268,7 @@ def _install_settings_start_about_modules() -> None:
             selected = cfg.get(ci)
             setting_mod.setTheme(selected)
             cfg.set_theme_mode(getattr(selected, "value", selected))
+            cfg.save()
 
         def goto_config(self, key: str) -> None:
             for card in self.config_groups:

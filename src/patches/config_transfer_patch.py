@@ -420,7 +420,7 @@ def install_config_transfer_patch():
             extra_tools = getattr(self, "_endfield_extra_tools_layout", None)
             if extra_tools is None:
                 extra_tools = QHBoxLayout()
-                extra_tools.setSpacing(2)
+                extra_tools.setSpacing(6)
                 extra_tools.addStretch(1)
                 self._endfield_extra_tools_layout = extra_tools
                 self.layout().addLayout(extra_tools)

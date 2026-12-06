@@ -473,10 +473,16 @@ def install_log_upload_patch():
             original_popover_init(self, *args, **kwargs)
             self.upload_log_button = Button(_upload_label(), "share", "subtle", "small")
             self.upload_log_button.clicked.connect(_upload_logs)
+            root_layout = self.layout()
+            if root_layout is not None and root_layout.count() > 0:
+                last_item = root_layout.itemAt(root_layout.count() - 1)
+                tools_row = last_item.layout() if last_item is not None else None
+                if tools_row is not None:
+                    tools_row.setSpacing(6)
             extra_tools = getattr(self, "_endfield_extra_tools_layout", None)
             if extra_tools is None:
                 extra_tools = QHBoxLayout()
-                extra_tools.setSpacing(2)
+                extra_tools.setSpacing(6)
                 extra_tools.addStretch(1)
                 self._endfield_extra_tools_layout = extra_tools
                 self.layout().addLayout(extra_tools)

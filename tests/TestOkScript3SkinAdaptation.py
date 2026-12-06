@@ -1,4 +1,5 @@
 import os
+import tempfile
 import unittest
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
@@ -48,23 +49,27 @@ class _SampleDailyTask(BaseTask):
         self.name = "每日收菜测试"
         self.description = "测试日常矩阵与抽屉绑定"
         self.group_name = "日常"
-        self.default_config.update({
-            "启用收菜": True,
-            "目标精度": 0.8888,
-            "级联路线": "枢纽区/首墩",
-            "危险清理": False,
-            "条件排轴": [],
-            _DYN_KEY: "acc_alpha",
-        })
-        self.config_type.update({
-            "级联路线": {
-                "type": "cascade_drop_down",
-                "options": {"枢纽区": ["首墩", "矿脉源区"], "武陵": ["武陵城"]},
-            },
-            "危险清理": {"type": "danger_switch"},
-            "条件排轴": {"type": "cond_sequence_editor"},
-            _DYN_KEY: {"type": "drop_down", "options": ["acc_alpha", "acc_beta"]},
-        })
+        self.default_config.update(
+            {
+                "启用收菜": True,
+                "目标精度": 0.8888,
+                "级联路线": "枢纽区/首墩",
+                "危险清理": False,
+                "条件排轴": [],
+                _DYN_KEY: "acc_alpha",
+            }
+        )
+        self.config_type.update(
+            {
+                "级联路线": {
+                    "type": "cascade_drop_down",
+                    "options": {"枢纽区": ["首墩", "矿脉源区"], "武陵": ["武陵城"]},
+                },
+                "危险清理": {"type": "danger_switch"},
+                "条件排轴": {"type": "cond_sequence_editor"},
+                _DYN_KEY: {"type": "drop_down", "options": ["acc_alpha", "acc_beta"]},
+            }
+        )
         self.after_init()
 
 
@@ -133,14 +138,42 @@ class TestOkScript3SkinAdaptation(unittest.TestCase):
         self.addCleanup(win.deleteLater)
         win.resize(1280, 800)
         install_window_size_button(win)
+        win.show()
+        self.app.processEvents()
         reset_btn = win.title_bar.findChild(QWidget, "windowSizeResetButton")
         self.assertIsNotNone(reset_btn)
+        self.assertTrue(reset_btn.isVisible())
+
+        from ok.ui.qt.tasks.LabelAndTextEdit import LabelAndTextEdit
+        from ok.util.config import Config
+
+        tmp_cfg_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp_cfg_dir.cleanup)
+        txt_cfg = Config("test_plain_text_edit", {"markup": "<b>raw</b>\nline2"}, folder=tmp_cfg_dir.name)
+        txt_ed = LabelAndTextEdit({}, txt_cfg, "markup")
+        self.addCleanup(txt_ed.deleteLater)
+        self.assertEqual(txt_ed.text_edit.toPlainText(), "<b>raw</b>\nline2")
 
         task = _SampleDailyTask()
         tr_spy = MagicMock(side_effect=lambda text: f"TR:{text}")
-        mock_app = SimpleNamespace(tr=tr_spy)
+        from ok.core.start_controller import StartController
+
+        sc = object.__new__(StartController)
+        sc._add_pending(task)
+        self.assertTrue(sc.is_task_pending(task))
+        mock_app = SimpleNamespace(tr=tr_spy, start_controller=sc)
         og.app = mock_app
         og.my_app = mock_app
+        ws_stop = EndfieldWorkspaceTab(
+            "DAILY",
+            "日常一条龙",
+            [("测试", None, QWidget())],
+            primary_action=("开始一条龙", lambda: None),
+            run_task=lambda: task,
+        )
+        self.addCleanup(ws_stop.deleteLater)
+        ws_stop.stop_run()
+        self.assertFalse(sc.is_task_pending(task))
 
         cascade_ed = config_editors.config_editor(
             task.config_type, task.config_description, task.config, "级联路线", task.config["级联路线"], task
@@ -210,7 +243,119 @@ class TestOkScript3SkinAdaptation(unittest.TestCase):
             self.assertTrue(hasattr(popover, attr), f"ConnectionPopover missing {attr}")
             self.assertIsNotNone(getattr(popover, attr))
 
+    def test_kit_buttons_switches_and_notification_page_follow_endfield_skin(self):
+        from ok.ui.qt.kit.buttons import Button
+        from ok.ui.qt.kit.switch import Switch
+        from ok.ui.qt.settings.GlobalConfigTab import GlobalConfigTab as EndfieldNotificationTab
+        from ok.ui.qt.widget.Tab import Tab
+        from ok.util.GlobalConfig import GlobalConfig, notification_options
+        from PySide6.QtCore import QSignalBlocker
+        from qfluentwidgets import SwitchButton
+
+        from src.gui.EndfieldEntryCards import EndfieldEntryNumbering
+
+        # 1. kit.Button: 45-degree bottom-right cut corner, readable contrast & yellow wipe
+        primary_btn = Button("启动游戏", "power", "primary", hint="F9")
+        shot_btn = Button("截图", "camera", "secondary", "small")
+        num_box = NumberBox(5, 0, 10)
+        for widget in (primary_btn, shot_btn, num_box):
+            self.addCleanup(widget.deleteLater)
+            widget.resize(widget.sizeHint())
+            widget.show()
+
+        from PySide6.QtCore import QPoint, Qt
+        from PySide6.QtGui import QImage
+
+        def render_transparent(w: QWidget) -> QImage:
+            img = QImage(w.size(), QImage.Format.Format_ARGB32_Premultiplied)
+            img.fill(Qt.GlobalColor.transparent)
+            w.render(img, QPoint(), renderFlags=QWidget.RenderFlag.DrawChildren)
+            return img
+
+        for target_theme in (Theme.LIGHT, Theme.DARK):
+            qconfig.set(cfg.themeMode, target_theme)
+            self.app.processEvents()
+            img_primary = render_transparent(primary_btn)
+            # Cut corner leaves bottom-right pixel transparent while body is opaque
+            self.assertEqual(img_primary.pixelColor(primary_btn.width() - 1, primary_btn.height() - 1).alpha(), 0)
+            expected_base = "#ECECEB" if target_theme == Theme.DARK else "#161616"
+            self.assertEqual(img_primary.pixelColor(4, 4).name().upper(), expected_base)
+
+            img_shot = render_transparent(shot_btn)
+            self.assertEqual(img_shot.pixelColor(shot_btn.width() - 1, shot_btn.height() - 1).alpha(), 0)
+
+            # Hover wipe fills button with #FFFA00 signal yellow
+            primary_btn._ef_wipe = 1.0
+            primary_btn.update()
+            self.app.processEvents()
+            hover_img = render_transparent(primary_btn)
+            self.assertEqual(hover_img.pixelColor(4, 4).name().upper(), "#FFFA00")
+            self.assertEqual(hover_img.pixelColor(primary_btn.width() - 1, primary_btn.height() - 1).alpha(), 0)
+            primary_btn._ef_wipe = 0.0
+            primary_btn.update()
+
+            # NumberBox steppers stay rectangular (opaque bottom-right pixel on hover)
+            minus_btn = num_box.minus_button
+            self.assertGreaterEqual(minus_btn.width(), 30)
+
+        # 2. kit.Switch & qfluent SwitchButton: sharp 0px Endfield signal-yellow track + #161616 square knob
+        sw = Switch(checked=True)
+        self.addCleanup(sw.deleteLater)
+        sw.resize(sw.sizeHint())
+        sw.show()
+        self.app.processEvents()
+        sw_img = sw.grab().toImage()
+        # Sharp top-left corner (0, 0) is painted opaque #FFFA00 (not rounded transparent)
+        self.assertEqual(sw_img.pixelColor(0, 0).alpha(), 255)
+        self.assertEqual(sw_img.pixelColor(6, sw.height() // 2).name().upper(), "#FFFA00")
+        self.assertEqual(sw_img.pixelColor(sw.width() - 8, sw.height() // 2).name().upper(), "#161616")
+
+        fluent_sw = SwitchButton()
+        self.addCleanup(fluent_sw.deleteLater)
+        with QSignalBlocker(fluent_sw):
+            fluent_sw.setChecked(True)
+        fluent_sw.show()
+        self.app.processEvents()
+        f_img = fluent_sw.indicator.grab().toImage()
+        self.assertEqual(f_img.pixelColor(4, fluent_sw.indicator.height() // 2).name().upper(), "#FFFA00")
+        self.assertEqual(
+            f_img.pixelColor(fluent_sw.indicator.width() - 8, fluent_sw.indicator.height() // 2).name().upper(),
+            "#161616",
+        )
+
+        # 3. 01 · SYSTEM -> 通知 (EndfieldNotificationTab): Tab layout + 01..10 numbered cards + two-way switch sync
+        gcfg = GlobalConfig([notification_options])
+        notif_cfg = gcfg.get_config(notification_options)
+        notif_tab = EndfieldNotificationTab(notif_cfg, notification_options)
+        ws = EndfieldWorkspaceTab("ENVIRONMENT", "系统与环境", [("通知", None, notif_tab)])
+        self.addCleanup(ws.deleteLater)
+        ws.resize(1280, 820)
+        ws.show()
+        numbering = getattr(notif_tab, "_endfield_numbering", None)
+        self.assertIsInstance(numbering, EndfieldEntryNumbering)
+        numbering.refresh()
+        self.app.processEvents()
+
+        self.assertIsInstance(notif_tab, Tab)
+        margins = notif_tab.vBoxLayout.contentsMargins()
+        self.assertEqual((margins.left(), margins.top(), margins.right(), margins.bottom()), (16, 16, 16, 16))
+        self.assertEqual(len(notif_tab.config_groups), 10)
+        indices = [card._endfield_entry_index.text() for card in notif_tab.config_groups]
+        self.assertEqual(indices, [f"{i:02d}" for i in range(1, 11)])
+
+        bark_card = next(c for c in notif_tab.config_groups if getattr(c, "_toggle_key", None) == "Bark Notification")
+        self.assertFalse(bool(notif_cfg["Bark Notification"]))
+        bark_card.enable_switch.setChecked(True)
+        self.app.processEvents()
+        self.assertTrue(bool(notif_cfg["Bark Notification"]))
+        self.assertTrue(bark_card.config_widget_by_key["Bark Notification"].switch_button.isChecked())
+        notif_tab.reset_clicked()
+        self.app.processEvents()
+        self.assertFalse(bark_card.enable_switch.isChecked())
+
     def test_plugin_workspace_imported_tabs_lifecycle(self):
+        from ok.ui.qt.plugins.imported_tabs import Icon
+
         overview = QWidget()
         overview.setObjectName("pluginOverviewTab")
         ws = EndfieldPluginWorkspaceTab("PLUGINS", "插件", [("插件总览", None, overview)])
@@ -224,10 +369,11 @@ class TestOkScript3SkinAdaptation(unittest.TestCase):
         plugin_b = QWidget()
         plugin_b.setObjectName("imported_plugin_beta")
 
-        ws.add_page(plugin_a, "grid", "插件 Alpha", "run")
-        ws.add_page(plugin_b, "grid", "插件 Beta", "run")
+        ws.add_page(plugin_a, Icon.APPLICATION, "插件 Alpha", "run")
+        ws.add_page(plugin_b, title="插件 Beta", icon="grid")
         self.app.processEvents()
         self.assertEqual(len(ws.child_tabs), 3)
+        self.assertEqual([b.text() for b in ws.tab_bar.buttons], ["插件总览", "插件 Alpha", "插件 Beta"])
 
         ws.switch_to_child(plugin_a)
         self.app.processEvents()
@@ -340,12 +486,49 @@ class TestOkScript3SkinAdaptation(unittest.TestCase):
         self.app.processEvents()
 
         self.assertTrue(win.acceptDrops())
-        self.assertIsNotNone(win.title_bar.findChild(QWidget, "windowSizeResetButton"))
+        reset_btn = win.title_bar.findChild(QWidget, "windowSizeResetButton")
+        self.assertIsNotNone(reset_btn)
+        self.assertTrue(reset_btn.isVisible())
         workspaces = win.findChildren(EndfieldWorkspaceTab)
         self.assertGreaterEqual(len(workspaces), 4)
         brand = win.navigation.findChild(EndfieldNavBrand)
         self.assertIsNotNone(brand)
         self.assertIsNotNone(win.navigation.findChild(EndfieldRunDock))
+
+        # Event-bus navigation & sidebar update badge
+        qt_communicate.tab.emit("trigger")
+        self.app.processEvents()
+        self.assertEqual(win.current_page().category_code, "COMBAT")
+        qt_communicate.tab.emit("onetime")
+        self.app.processEvents()
+        self.assertEqual(win.current_page().category_code, "DAILY")
+        qt_communicate.tab.emit("diagnosis")
+        self.app.processEvents()
+        self.assertEqual(win.current_page().category_code, "DEVELOPER")
+
+        env_ws = next(ws for ws in workspaces if ws.category_code == "ENVIRONMENT")
+        win._set_about_update_available(True)
+        self.assertTrue(win.navigation.item(env_ws.objectName())._endfield_badge)
+        win._set_about_update_available(False)
+        self.assertFalse(win.navigation.item(env_ws.objectName())._endfield_badge)
+
+        # Narrow 600x723 auto-collapses sidebar to 48px without clobbering saved preference;
+        # widening to 1440x900 auto-restores expanded sidebar & reflows AboutTab to 2 columns.
+        win.resize(600, 723)
+        self.app.processEvents()
+        self.assertTrue(win.navigation.is_compact())
+        self.assertEqual(win.navigation.width(), 48)
+        self.assertTrue(win.ok_config["navigation_expanded"])
+
+        win.navigate_tab("about")
+        self.app.processEvents()
+        self.assertEqual(getattr(win.about_tab, "_endfield_project_columns", None), 1)
+
+        win.resize(1440, 900)
+        self.app.processEvents()
+        self.assertFalse(win.navigation.is_compact())
+        self.assertEqual(brand.width(), 196)
+        self.assertEqual(getattr(win.about_tab, "_endfield_project_columns", None), 2)
 
         win.navigation.set_compact(True, animate=False)
         self.app.processEvents()
@@ -353,6 +536,24 @@ class TestOkScript3SkinAdaptation(unittest.TestCase):
         win.navigation.set_compact(False, animate=False)
         self.app.processEvents()
         self.assertEqual(brand.width(), 196)
+
+        # AUTO theme mode on dark OS -> light OS
+        from ok.ui.qt.kit.theme import Theme as KitTheme
+
+        qconfig.set(cfg.themeMode, Theme.LIGHT, save=False)
+        self.app.processEvents()
+        with patch("qfluentwidgets.common.config.darkdetect.theme", return_value="Dark"):
+            cfg.set_theme_mode("auto")
+            self.app.processEvents()
+            self.assertEqual(kit_theme.mode, KitTheme.AUTO)
+            self.assertTrue(kit_theme.is_dark())
+            self.assertIn("DARK", win.styleSheet()[:200])
+        with patch("qfluentwidgets.common.config.darkdetect.theme", return_value="Light"):
+            win._sync_kit_theme()
+            self.app.processEvents()
+            self.assertEqual(kit_theme.mode, KitTheme.AUTO)
+            self.assertFalse(kit_theme.is_dark())
+            self.assertIn("LIGHT", win.styleSheet()[:200])
 
         self.assertTrue(win.show_task(daily))
         win.navigate_tab("log")
@@ -379,6 +580,20 @@ class TestOkScript3SkinAdaptation(unittest.TestCase):
         win.hide()
         win.deleteLater()
         self.app.processEvents()
+
+    def test_pre_config_patch_precedes_numpy_import(self):
+        import subprocess
+        import sys
+
+        code = (
+            "import os, sys; "
+            "os.environ.pop('OPENBLAS_NUM_THREADS', None); "
+            "from src.patches.pre_config_patch import install_pre_config_patch; "
+            "assert 'numpy' not in sys.modules, 'numpy imported prematurely'; "
+            "install_pre_config_patch(); "
+            "assert os.environ.get('OPENBLAS_NUM_THREADS') == '1'"
+        )
+        subprocess.check_call([sys.executable, "-c", code])
 
 
 if __name__ == "__main__":

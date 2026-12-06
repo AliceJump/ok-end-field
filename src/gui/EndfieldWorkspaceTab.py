@@ -90,14 +90,19 @@ def is_dark_theme() -> bool:
         return True
 
 
-def _hide_duplicate_display_title(page_widget: QWidget, tab_name: str) -> None:
+def _normalize_wrapped_kit_page(page_widget: QWidget, tab_name: str) -> None:
+    """Hide duplicate 3.x display titles and remove redundant outer margins inside wrapped workspace pages."""
     target = tab_name.strip()
-    if not target:
-        return
-    for label in page_widget.findChildren(QLabel):
-        if label.property("role") == "display" and label.text().strip() == target:
-            label.hide()
-            break
+    if target:
+        for label in page_widget.findChildren(QLabel):
+            if label.property("role") == "display" and label.text().strip() == target:
+                label.hide()
+                break
+    root_layout = QWidget.layout(page_widget)
+    if root_layout is not None and not hasattr(page_widget, "is_built"):
+        margins = root_layout.contentsMargins()
+        if margins.left() >= 20 or margins.right() >= 20:
+            root_layout.setContentsMargins(0, 0, 0, min(16, margins.bottom()))
 
 
 class EndfieldTabButton(QPushButton):
@@ -474,6 +479,10 @@ class EndfieldWorkspaceTab(QWidget):
             container = tab_widget
             key = tab_key(name, tab_widget)
             plain_page = key in ("截图方式", "关于")
+            if plain_page:
+                vlayout = getattr(tab_widget, "vBoxLayout", None)
+                if isinstance(vlayout, QVBoxLayout):
+                    vlayout.setContentsMargins(16, 16, 16, 20)
             if category_code != "DAILY" and not plain_page:
                 banner = EndfieldSectionBanner(f"{index:02d}", name, english_title(key), tab_widget)
                 native_layout: Any = getattr(tab_widget, "vBoxLayout", None)
@@ -483,7 +492,7 @@ class EndfieldWorkspaceTab(QWidget):
                     if native_title is not None and native_title.text() == name:
                         native_title.hide()
                 else:
-                    _hide_duplicate_display_title(tab_widget, name)
+                    _normalize_wrapped_kit_page(tab_widget, name)
                     container = QWidget(self.stack)
                     content = QVBoxLayout(container)
                     content.setContentsMargins(16, 16, 16, 0)
@@ -517,7 +526,7 @@ class EndfieldWorkspaceTab(QWidget):
             if hasattr(widget, "is_built") and callable(getattr(widget, "page", None)):
                 built = widget.page()
                 if isinstance(built, QWidget):
-                    _hide_duplicate_display_title(built, name)
+                    _normalize_wrapped_kit_page(built, name)
 
     def _action_button(
         self, icon: Any, text: str, name: str, *, primary: bool = False, signal: bool = False
@@ -558,7 +567,10 @@ class EndfieldWorkspaceTab(QWidget):
                 and callable(getattr(controller, "is_task_pending", None))
                 and controller.is_task_pending(task)
             ):
-                controller.cancel_pending_task()
+                if callable(getattr(controller, "cancel_task", None)):
+                    controller.cancel_task(task)
+                elif callable(getattr(controller, "cancel_pending_task", None)):
+                    controller.cancel_pending_task()
             task.disable()
             task.unpause()
 
@@ -643,7 +655,7 @@ class EndfieldWorkspaceTab(QWidget):
         self.stack.removeWidget(container)
         if container is not widget:
             widget.setParent(self)
-            container.deleteLater()
+            widget.deleteLater()
         widget.hide()
 
     def _page_removed(self, index: int):

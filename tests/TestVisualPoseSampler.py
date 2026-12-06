@@ -92,6 +92,7 @@ class TestVisualPoseSampler(unittest.TestCase):
         entered, release, navigating = (threading.Event() for _ in range(3))
         frame = np.zeros((20, 20, 4), np.uint8)
         capture = object.__new__(WindowsGraphicsCaptureMethod)
+        capture._hwnd_window = None
         capture.exit_event = threading.Event()
         capture.get_frame_lock = threading.RLock()
         capture._size = (0, 0)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from contextlib import suppress
 from typing import Any
 
 from PySide6.QtCore import QPoint, QRect, QRectF, QSize, Qt  # type: ignore
@@ -121,6 +122,36 @@ def _draw_kit_nav_icon(painter: QPainter, item: Any, rect: QRectF, ink: str) -> 
         draw_fluent_icon(painter, source, rect, ink, item.isEnabled())
 
 
+ENDFIELD_COMPACT_SIDEBAR_WIDTH = 48
+ENDFIELD_COMPACT_SIDEBAR_PADDING = 4
+
+
+def _paint_kit_nav_surface(item: Any, painter: QPainter, colors: dict[str, str], selected: bool) -> str:
+    if selected:
+        painter.setBrush(QColor(colors["signal"]))
+        painter.drawPolygon(cut_polygon(item.width(), item.height(), 7))
+        return colors["on_signal"]
+    hover = (item.underMouse() or item.isDown()) and item.isEnabled()
+    if hover:
+        painter.fillRect(item.rect(), QColor(colors["chip"] if item.isDown() else colors["hover"]))
+    return colors["text"] if hover else colors["muted"]
+
+
+def _paint_kit_nav_label(item: Any, painter: QPainter, ink: str, selected: bool) -> None:
+    left = 44.0
+    width = max(0.0, item.width() - 12.0 - left)
+    code = getattr(item, "_endfield_code", "")
+    painter.setPen(QColor(ink))
+    if code:
+        painter.setFont(_code_font())
+        painter.drawText(QRectF(left, 6, width, 13), Qt.AlignLeft | Qt.AlignVCenter, code)
+        painter.setFont(ui_font(14, QFont.Bold if selected else QFont.Medium))
+        painter.drawText(QRectF(left, 19, width, item.height() - 25), Qt.AlignLeft | Qt.AlignVCenter, item.text())
+    else:
+        painter.setFont(ui_font(13, QFont.DemiBold))
+        painter.drawText(QRectF(left, 0, width, item.height()), Qt.AlignLeft | Qt.AlignVCenter, item.text())
+
+
 def paint_kit_nav_item(self: Any, _event: Any) -> None:
     """Paint ok-script 3.x NavItem with Endfield's cut-corner signal block and two-line code/title."""
     colors = palette(_dark())
@@ -129,43 +160,22 @@ def paint_kit_nav_item(self: Any, _event: Any) -> None:
     painter.setPen(Qt.NoPen)
     if not self.isEnabled():
         painter.setOpacity(0.4)
+
     selected = self.isCheckable() and self.isChecked()
-    hover = (self.underMouse() or self.isDown()) and self.isEnabled()
-    if selected:
-        painter.setBrush(QColor(colors["signal"]))
-        painter.drawPolygon(cut_polygon(self.width(), self.height(), 7))
-        ink = colors["on_signal"]
-    else:
-        if hover:
-            painter.fillRect(
-                self.rect(),
-                QColor(colors["chip"] if self.isDown() else colors["hover"]),
-            )
-        ink = colors["text"] if hover else colors["muted"]
+    ink = _paint_kit_nav_surface(self, painter, colors, selected)
+    compact = bool(getattr(self, "_endfield_compact", False))
 
     icon_size = 16
-    icon_x = (self.width() - icon_size) / 2 if getattr(self, "_endfield_compact", False) else 12.0
+    icon_x = (self.width() - icon_size) / 2 if compact else 12.0
     _draw_kit_nav_icon(painter, self, QRectF(icon_x, (self.height() - icon_size) / 2, icon_size, icon_size), ink)
 
     if getattr(self, "_endfield_badge", False):
-        dot_color = colors["on_signal"] if selected else colors["signal"]
-        painter.setBrush(QColor(dot_color))
-        dot_x = self.width() - 10 if getattr(self, "_endfield_compact", False) else self.width() - 15
+        painter.setBrush(QColor(colors["on_signal"] if selected else colors["signal"]))
+        dot_x = self.width() - 10 if compact else self.width() - 15
         painter.drawRect(QRectF(dot_x, (self.height() - 6) / 2, 6, 6))
 
-    if not getattr(self, "_endfield_compact", False):
-        left = 44.0
-        width = max(0.0, self.width() - 12.0 - left)
-        code = getattr(self, "_endfield_code", "")
-        painter.setPen(QColor(ink))
-        if code:
-            painter.setFont(_code_font())
-            painter.drawText(QRectF(left, 6, width, 13), Qt.AlignLeft | Qt.AlignVCenter, code)
-            painter.setFont(ui_font(14, QFont.Bold if selected else QFont.Medium))
-            painter.drawText(QRectF(left, 19, width, self.height() - 25), Qt.AlignLeft | Qt.AlignVCenter, self.text())
-        else:
-            painter.setFont(ui_font(13, QFont.DemiBold))
-            painter.drawText(QRectF(left, 0, width, self.height()), Qt.AlignLeft | Qt.AlignVCenter, self.text())
+    if not compact:
+        _paint_kit_nav_label(self, painter, ink, selected)
 
     if self.hasFocus() and getattr(self, "_endfield_kb_focus", False):
         draw_focus_ring(painter, QRectF(0, 0, self.width(), self.height()), ink)
@@ -225,8 +235,14 @@ def style_kit_navigation(navigation: Any, brand: EndfieldNavBrand, run_dock: Any
     brand.setCompacted(navigation.is_compact())
 
     root_layout = navigation.layout()
+
+    def _sync_sidebar_margins(compact: bool) -> None:
+        if root_layout is not None:
+            pad = ENDFIELD_COMPACT_SIDEBAR_PADDING if compact else SIDEBAR_PADDING
+            root_layout.setContentsMargins(pad, 8, pad, 8)
+
     if root_layout is not None:
-        root_layout.setContentsMargins(SIDEBAR_PADDING, 8, SIDEBAR_PADDING, 8)
+        _sync_sidebar_margins(navigation.is_compact())
         root_layout.setSpacing(6)
         root_layout.insertWidget(0, brand)
 
@@ -264,8 +280,43 @@ def style_kit_navigation(navigation: Any, brand: EndfieldNavBrand, run_dock: Any
         painter.fillRect(navigation.width() - 1, 0, 1, navigation.height(), QColor(colors["border"]))
         painter.end()
 
+    def _finish_resize(width: int | None = None) -> None:
+        target = (
+            width if width is not None else (ENDFIELD_COMPACT_SIDEBAR_WIDTH if navigation._compact else EXPANDED_WIDTH)
+        )
+        _sync_sidebar_margins(navigation._compact)
+        navigation.setFixedWidth(target)
+        if not navigation._compact:
+            navigation._show_text(True)
+
+    def _set_compact(compact: bool, animate: bool = True) -> None:
+        if compact == navigation._compact:
+            return
+        navigation._compact = compact
+        navigation.collapse_button.setText(navigation.tr("Expand") if compact else navigation.tr("Collapse"))
+        target = ENDFIELD_COMPACT_SIDEBAR_WIDTH if compact else EXPANDED_WIDTH
+        navigation._animation.stop()
+        if compact:
+            navigation._show_text(False)
+            _sync_sidebar_margins(True)
+        if animate and navigation.isVisible():
+            navigation._animation.setStartValue(navigation.width())
+            navigation._animation.setEndValue(target)
+            navigation._animation.start()
+        else:
+            _finish_resize(target)
+        navigation.compact_changed.emit(compact)
+
+    with suppress(Exception):
+        navigation._animation.finished.disconnect(navigation._finish_resize)
+    navigation._finish_resize = _finish_resize
+    navigation.set_compact = _set_compact
+    navigation._animation.finished.connect(_finish_resize)
+    navigation._endfield_styled = True
+
     navigation.paintEvent = _paint_sidebar
     qconfig.themeChanged.connect(navigation.update)
+    _finish_resize()
     _show_text(not navigation.is_compact())
     navigation.update()
 

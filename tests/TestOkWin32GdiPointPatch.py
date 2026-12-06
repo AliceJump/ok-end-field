@@ -70,7 +70,8 @@ class TestOkWin32GdiPointPatch(unittest.TestCase):
     def test_updatelayeredwindow_argtypes_use_wintypes_point(self):
         orig_point_ptr = ctypes.POINTER(self._orig_point)
         for dll in {ctypes.windll.user32, getattr(win32_gdi, "user32", ctypes.windll.user32)}:
-            self.assertNotIn(orig_point_ptr, dll.UpdateLayeredWindow.argtypes)
+            if self._orig_point is not wintypes.POINT:
+                self.assertNotIn(orig_point_ptr, dll.UpdateLayeredWindow.argtypes)
             self.assertIn(ctypes.POINTER(wintypes.POINT), dll.UpdateLayeredWindow.argtypes)
 
     def test_movetoex_argtypes_use_wintypes_point(self):

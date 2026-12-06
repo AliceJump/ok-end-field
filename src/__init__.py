@@ -1,5 +1,5 @@
 from __future__ import annotations
 
-from src.patches.ok_qt_compat import install_ok_qt_compat
+from src.patches.ok_qt_compat import register_ok_qt_compat_finder
 
-install_ok_qt_compat()
+register_ok_qt_compat_finder()

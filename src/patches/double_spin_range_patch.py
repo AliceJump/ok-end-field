@@ -30,7 +30,11 @@ def install_double_spin_range_patch():
     orig_number_init = NumberEditor.__init__
 
     def patched_number_init(self, config_desc, config, key, config_type=None, decimals=0):
-        target_decimals = _CONTROL_DECIMALS if decimals and not (isinstance(config_type, dict) and "decimals" in config_type) else decimals
+        target_decimals = (
+            _CONTROL_DECIMALS
+            if decimals and not (isinstance(config_type, dict) and "decimals" in config_type)
+            else decimals
+        )
         orig_number_init(self, config_desc, config, key, config_type=config_type, decimals=target_decimals)
         if target_decimals:
             type_info = config_type if isinstance(config_type, dict) else {}

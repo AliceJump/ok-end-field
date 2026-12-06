@@ -7,15 +7,17 @@ import time
 from collections.abc import Callable
 from contextlib import suppress
 from pathlib import Path
+from types import MethodType
 from typing import Any
 
 from ok.ui.qt.common.style_sheet import StyleSheet as OkStyleSheet  # type: ignore
-from PySide6.QtCore import QEvent, Qt, QTimer  # type: ignore
+from PySide6.QtCore import QEvent, QObject, Qt, QTimer  # type: ignore
 from PySide6.QtGui import QColor, QIcon, QPainter, QPalette, QPen, QPolygon  # type: ignore
 from PySide6.QtWidgets import (  # type: ignore
     QApplication,
     QHBoxLayout,
     QLabel,
+    QLayout,
     QPushButton,
     QScrollArea,
     QSizePolicy,
@@ -201,7 +203,6 @@ def _kit_endfield_override_qss(dark: bool) -> str:
     c = palette(dark)
     _tick_svg = _CHECK_TICK_PATH if dark else _CHECK_TICK_PATH.with_name("check_tick_inverse.svg")
     check_tick_url = _tick_svg.as_posix()
-    kbd_bg = "rgba(0, 0, 0, 32)" if dark else "rgba(255, 255, 255, 42)"
     return f"""
 /* ENDFIELD-KIT-OVERRIDE */
 KitWindow, QWidget#kitRoot {{
@@ -266,68 +267,46 @@ OptionCard[selected="true"] {{
     background: {c["hover"]};
     border: 1px solid {c["text"]};
 }}
-Button {{
-    background: {c["chip"]};
-    border: none;
-    border-radius: 0px;
-}}
-Button QLabel#buttonText {{
-    color: {c["text"]};
-    font-weight: 600;
-}}
-Button[variant="primary"] {{
-    background: {c["go"]};
-    border: none;
-    border-radius: 0px;
-}}
-Button[variant="primary"] QLabel#buttonText {{
-    color: {c["on_go"]};
-    font-weight: 700;
-}}
-Button[variant="primary"] QLabel[role="kbd"] {{
-    color: {c["on_go"]};
-    background: {kbd_bg};
-    border-radius: 0px;
-}}
-Button[variant="tonal"] {{
-    background: {c["chip"]};
-    border: 1px solid {c["border"]};
-    border-radius: 0px;
-}}
-Button[variant="subtle"] {{
+/* Button 由 EndfieldControls.install_kit_button_paint 自绘切角与信号黄擦入 */
+Button,
+Button:hover,
+Button:pressed,
+Button:disabled,
+Button:checked,
+Button[variant="primary"],
+Button[variant="primary"]:hover,
+Button[variant="primary"]:pressed,
+Button[variant="primary"]:disabled,
+Button[variant="tonal"],
+Button[variant="tonal"]:hover,
+Button[variant="tonal"]:pressed,
+Button[variant="tonal"]:disabled,
+Button[variant="subtle"],
+Button[variant="subtle"]:hover,
+Button[variant="subtle"]:pressed,
+Button[variant="danger"],
+Button[variant="danger"]:hover {{
     background: transparent;
     border: none;
     border-radius: 0px;
 }}
-Button:hover, Button[variant="primary"]:hover, Button[variant="tonal"]:hover, Button[variant="subtle"]:hover {{
-    background: {c["signal"]};
-    border-color: {c["signal"]};
-}}
-Button:hover QLabel#buttonText,
-Button[variant="primary"]:hover QLabel#buttonText,
-Button[variant="tonal"]:hover QLabel#buttonText,
-Button[variant="subtle"]:hover QLabel#buttonText {{
-    color: {c["on_signal"]};
-}}
-Button:pressed, Button[variant="primary"]:pressed, Button[variant="tonal"]:pressed, Button[variant="subtle"]:pressed {{
-    background: {c["primary_pressed"]};
-    border-color: {c["primary_pressed"]};
-}}
-Button:pressed QLabel#buttonText,
-Button[variant="primary"]:pressed QLabel#buttonText,
-Button[variant="tonal"]:pressed QLabel#buttonText,
-Button[variant="subtle"]:pressed QLabel#buttonText {{
-    color: {c["on_signal"]};
-}}
-Button:disabled, Button[variant="primary"]:disabled, Button[variant="tonal"]:disabled {{
-    background: {c["disabled_bg"]};
-    border-color: {c["border"]};
-}}
-Button QLabel#buttonText:disabled, Button[variant="primary"] QLabel#buttonText:disabled {{
-    color: {c["disabled_text"]};
-}}
-TabStrip, TabItem, Pill, AnchorItem, TaskRow, QLabel[role="chip"], QLabel[role="kbd"], QFrame#noticeBanner, QLabel#errorBanner {{
+TabStrip {{
+    background: {c["panel"]};
+    border: 1px solid {c["border"]};
     border-radius: 0px;
+}}
+TabStrip[look="underline"] {{
+    background: transparent;
+    border: 0;
+    border-bottom: 1px solid {c["divider"]};
+    border-radius: 0px;
+}}
+TabItem, Pill, AnchorItem, TaskRow, QLabel[role="chip"], QLabel[role="kbd"], QFrame#noticeBanner, QLabel#errorBanner, QLabel#taskTile {{
+    border-radius: 0px;
+}}
+TabItem[look="pill"] QLabel#tabText[selected="true"] {{
+    color: {c["on_signal"]};
+    font-weight: 700;
 }}
 QLineEdit, QAbstractSpinBox, QTextEdit, QPlainTextEdit, NumberBox, QComboBox {{
     background: {c["input"]};
@@ -360,6 +339,23 @@ QCheckBox::indicator:checked {{
     background: {c["accent"]};
     border-color: {c["accent"]};
     image: url("{check_tick_url}");
+}}
+QRadioButton::indicator {{
+    width: 16px;
+    height: 16px;
+    border-radius: 0px;
+    border: 1px solid {c["border_hover"]};
+    background: {c["input"]};
+}}
+QRadioButton::indicator:hover {{
+    border-color: {c["accent"]};
+}}
+QRadioButton::indicator:checked {{
+    width: 8px;
+    height: 8px;
+    border-radius: 0px;
+    border: 4px solid {c["accent"]};
+    background: {c["signal"]};
 }}
 QScrollBar::handle:vertical, QScrollBar::handle:horizontal, QProgressBar, QProgressBar::chunk {{
     border-radius: 0px;
@@ -592,6 +588,18 @@ QLabel#contentLabel, CaptionLabel {{
 }}
 
 SubtitleLabel {{ font-size: 18px; font-weight: 600; color: {text_main}; }}
+QLabel[role="display"] {{ font-size: 24px; font-weight: 700; color: {text_main}; }}
+QLabel[role="title"] {{ font-size: 20px; font-weight: 700; color: {text_main}; }}
+QLabel[role="subtitle"] {{ font-size: 15px; font-weight: 600; color: {text_main}; }}
+QLabel[role="strong"] {{ font-weight: 600; color: {text_main}; }}
+QLabel[role="secondary"] {{ color: {text_sub}; font-size: 12.5px; }}
+QLabel[role="caption"] {{ color: {text_sub}; font-size: 12px; }}
+QLabel[role="section"] {{ color: {text_sub}; font-size: 11.5px; font-weight: 600; letter-spacing: 0.6px; }}
+QLabel[role="mono"] {{ font-family: "Cascadia Mono", Consolas, monospace; font-size: 12px; }}
+QLabel[role="chip"] {{
+    font-size: 11.5px; color: {text_sub}; background: {c["chip"]};
+    border: 1px solid {c["border_hover"]}; border-radius: 0px; padding: 1px 8px;
+}}
 
 /* 9. 输入框、下拉选择框 (LineEdit, ComboBox) */
 LineEdit,
@@ -924,6 +932,17 @@ def register_endfield_window(window: Any) -> None:
         _ENDFIELD_WINDOWS.append(window)
 
 
+ENDFIELD_MIN_EXPAND_WIDTH = 1008
+
+
+def _resolve_is_dark(theme: Any = None) -> bool:
+    if theme == Theme.DARK:
+        return True
+    if theme == Theme.LIGHT:
+        return False
+    return qconfig.theme == Theme.DARK
+
+
 def update_application_theme_qss(theme: Theme | None = None) -> None:
     """动态编译并注入当前深浅主题的 QSS，编译结果按主题缓存，切换时零编译。"""
     started = time.perf_counter()
@@ -932,7 +951,7 @@ def update_application_theme_qss(theme: Theme | None = None) -> None:
         if not app_inst:
             return
 
-        is_dark = (theme if theme is not None else qconfig.theme) == Theme.DARK
+        is_dark = _resolve_is_dark(theme)
         qss = _qss_for_theme(is_dark)
         targets = _prune_endfield_windows()
         for target in targets:
@@ -959,103 +978,108 @@ def _qss_for_theme(dark: bool) -> str:
     return cached
 
 
-def patch_kit_theme_bridge() -> None:
-    """Bridge ok-script 3.x kit theme tokens, backdrop, and stylesheet to Endfield tokens."""
-    try:
-        kit_qss_mod = importlib.import_module("ok.ui.qt.kit.qss")
-        kit_theme_mod = importlib.import_module("ok.ui.qt.kit.theme")
-        kit_window_mod = importlib.import_module("ok.ui.qt.kit.window")
-    except Exception as exc:
-        logger.debug("ok.ui.qt.kit not present, skipping kit theme bridge: %s", exc)
-        return
+def _kit_token_mapping(tokens: dict[str, str]) -> dict[str, str]:
+    return {
+        "window": tokens["canvas"],
+        "sidebar": tokens["navigation"],
+        "surface": tokens["panel"],
+        "surface_alt": tokens["panel"],
+        "control": tokens["input"],
+        "control_hover": tokens["hover"],
+        "control_pressed": tokens["chip"],
+        "border": tokens["border"],
+        "border_strong": tokens["border_hover"],
+        "separator": tokens["divider"],
+        "text": tokens["text"],
+        "text_secondary": tokens["muted"],
+        "text_tertiary": tokens["muted"],
+        "text_disabled": tokens["disabled_text"],
+        "switch_off": tokens["muted"],
+        "danger": tokens["danger"],
+    }
 
-    kit_theme_mod.DARK_TOKENS.update(
-        {
-            "window": DARK["canvas"],
-            "sidebar": DARK["navigation"],
-            "surface": DARK["panel"],
-            "surface_alt": DARK["panel"],
-            "control": DARK["input"],
-            "control_hover": DARK["hover"],
-            "control_pressed": DARK["chip"],
-            "border": DARK["border"],
-            "border_strong": DARK["border_hover"],
-            "separator": DARK["divider"],
-            "text": DARK["text"],
-            "text_secondary": DARK["muted"],
-            "text_tertiary": DARK["muted"],
-            "text_disabled": DARK["disabled_text"],
-            "switch_off": DARK["muted"],
-            "danger": DARK["danger"],
-        }
-    )
-    kit_theme_mod.LIGHT_TOKENS.update(
-        {
-            "window": LIGHT["canvas"],
-            "sidebar": LIGHT["navigation"],
-            "surface": LIGHT["panel"],
-            "surface_alt": LIGHT["panel"],
-            "control": LIGHT["input"],
-            "control_hover": LIGHT["hover"],
-            "control_pressed": LIGHT["chip"],
-            "border": LIGHT["border"],
-            "border_strong": LIGHT["border_hover"],
-            "separator": LIGHT["divider"],
-            "text": LIGHT["text"],
-            "text_secondary": LIGHT["muted"],
-            "text_tertiary": LIGHT["muted"],
-            "text_disabled": LIGHT["disabled_text"],
-            "switch_off": LIGHT["muted"],
-            "danger": LIGHT["danger"],
-        }
-    )
 
+def _apply_kit_theme_tokens(kit_theme_mod: Any, kit_window_mod: Any) -> None:
+    kit_theme_mod.DARK_TOKENS.update(_kit_token_mapping(DARK))
+    kit_theme_mod.LIGHT_TOKENS.update(_kit_token_mapping(LIGHT))
     with suppress(Exception):
         kit_window_mod.ContentLayer.RADIUS = 0
 
+
+def _patch_kit_theme_manager(kit_theme_mod: Any) -> None:
     ThemeManager = kit_theme_mod.ThemeManager
+    Backdrop = kit_theme_mod.Backdrop
+    KitTheme = kit_theme_mod.Theme
+    if getattr(ThemeManager.color, "_endfield_patched", False):
+        return
+
+    orig_color = ThemeManager.color
+    orig_set_backdrop = ThemeManager.set_backdrop
+    orig_on_scheme = ThemeManager._on_system_scheme_changed
+
+    def _is_dark(self: Any) -> bool:
+        if self._mode == KitTheme.AUTO:
+            return _resolve_is_dark(Theme.AUTO)
+        return self._mode == KitTheme.DARK
+
+    def _color(self: Any, name: str) -> QColor:
+        if name == "accent":
+            return QColor(ENDFIELD_ACCENT_DARK if self.is_dark() else ENDFIELD_ACCENT_LIGHT)
+        if name == "on_accent":
+            return QColor(DARK["on_go"] if self.is_dark() else LIGHT["on_go"])
+        return orig_color(self, name)
+
+    def _accent(self: Any) -> QColor:
+        return QColor(ENDFIELD_ACCENT_DARK if self.is_dark() else ENDFIELD_ACCENT_LIGHT)
+
+    def _set_backdrop(self: Any, _backdrop: Any) -> None:
+        orig_set_backdrop(self, Backdrop.NONE)
+
+    def _on_system_scheme_changed(self: Any, scheme: Any) -> None:
+        if self._mode == KitTheme.AUTO and qconfig.get(qconfig.themeMode) == Theme.AUTO:
+            prev = qconfig.theme
+            with suppress(Exception):
+                qconfig._cfg.theme = Theme.AUTO
+            if qconfig.theme == prev and scheme in (Qt.ColorScheme.Dark, Qt.ColorScheme.Light):
+                qconfig._cfg._theme = Theme.DARK if scheme == Qt.ColorScheme.Dark else Theme.LIGHT
+            orig_on_scheme(self, scheme)
+            qconfig.themeChanged.emit(Theme.AUTO)
+            return
+        orig_on_scheme(self, scheme)
+
+    _color._endfield_patched = True  # type: ignore[attr-defined]
+    ThemeManager.is_dark = _is_dark
+    ThemeManager.color = _color
+    ThemeManager.accent = _accent
+    ThemeManager.set_backdrop = _set_backdrop
+    ThemeManager._on_system_scheme_changed = _on_system_scheme_changed
+
+
+def _patch_kit_stylesheet_builder(kit_qss_mod: Any) -> None:
+    orig_build_stylesheet = kit_qss_mod.build_stylesheet
+    if getattr(orig_build_stylesheet, "_endfield_patched", False):
+        return
+
+    def _build_stylesheet(manager: Any) -> str:
+        base = orig_build_stylesheet(manager)
+        base = base.replace("    font-size: 13px;\n}", "}", 1)
+        return base + "\n" + _kit_endfield_override_qss(manager.is_dark())
+
+    _build_stylesheet._endfield_patched = True  # type: ignore[attr-defined]
+    kit_qss_mod.build_stylesheet = _build_stylesheet
+
+
+def _bind_kit_theme_to_qconfig(kit_theme_mod: Any) -> None:
     Backdrop = kit_theme_mod.Backdrop
     KitTheme = kit_theme_mod.Theme
     kit_theme = kit_theme_mod.theme
 
-    if not getattr(ThemeManager.color, "_endfield_patched", False):
-        orig_color = ThemeManager.color
-
-        def _color(self: Any, name: str) -> QColor:
-            if name == "accent":
-                return QColor(ENDFIELD_ACCENT_DARK if self.is_dark() else ENDFIELD_ACCENT_LIGHT)
-            if name == "on_accent":
-                return QColor(DARK["on_go"] if self.is_dark() else LIGHT["on_go"])
-            return orig_color(self, name)
-
-        _color._endfield_patched = True  # type: ignore[attr-defined]
-        ThemeManager.color = _color
-
-        def _accent(self: Any) -> QColor:
-            return QColor(ENDFIELD_ACCENT_DARK if self.is_dark() else ENDFIELD_ACCENT_LIGHT)
-
-        ThemeManager.accent = _accent
-
-        orig_set_backdrop = ThemeManager.set_backdrop
-
-        def _set_backdrop(self: Any, _backdrop: Any) -> None:
-            orig_set_backdrop(self, Backdrop.NONE)
-
-        ThemeManager.set_backdrop = _set_backdrop
-
-    orig_build_stylesheet = kit_qss_mod.build_stylesheet
-    if not getattr(orig_build_stylesheet, "_endfield_patched", False):
-
-        def _build_stylesheet(manager: Any) -> str:
-            base = orig_build_stylesheet(manager)
-            return base + "\n" + _kit_endfield_override_qss(manager.is_dark())
-
-        _build_stylesheet._endfield_patched = True  # type: ignore[attr-defined]
-        kit_qss_mod.build_stylesheet = _build_stylesheet
-
     def _sync_kit_from_qconfig(th: Any = None) -> None:
-        resolved = th if th is not None else qconfig.theme
-        target_mode = KitTheme.DARK if resolved == Theme.DARK else KitTheme.LIGHT
+        configured = th if th in (Theme.LIGHT, Theme.DARK, Theme.AUTO) else qconfig.get(qconfig.themeMode)
+        if configured == Theme.AUTO:
+            target_mode = KitTheme.AUTO
+        else:
+            target_mode = KitTheme.DARK if _resolve_is_dark(th) else KitTheme.LIGHT
         kit_theme._backdrop = Backdrop.NONE
         if kit_theme.mode != target_mode:
             kit_theme.set_theme(target_mode)
@@ -1067,7 +1091,23 @@ def patch_kit_theme_bridge() -> None:
         kit_theme._endfield_qconfig_slot = _sync_kit_from_qconfig
         with suppress(Exception):
             qconfig.themeChanged.connect(_sync_kit_from_qconfig)
-    _sync_kit_from_qconfig(qconfig.theme)
+    _sync_kit_from_qconfig(qconfig.get(qconfig.themeMode))
+
+
+def patch_kit_theme_bridge() -> None:
+    """Bridge ok-script 3.x kit theme tokens, backdrop, and stylesheet to Endfield tokens."""
+    try:
+        kit_qss_mod = importlib.import_module("ok.ui.qt.kit.qss")
+        kit_theme_mod = importlib.import_module("ok.ui.qt.kit.theme")
+        kit_window_mod = importlib.import_module("ok.ui.qt.kit.window")
+    except Exception as exc:
+        logger.debug("ok.ui.qt.kit not present, skipping kit theme bridge: %s", exc)
+        return
+
+    _apply_kit_theme_tokens(kit_theme_mod, kit_window_mod)
+    _patch_kit_theme_manager(kit_theme_mod)
+    _patch_kit_stylesheet_builder(kit_qss_mod)
+    _bind_kit_theme_to_qconfig(kit_theme_mod)
 
 
 def patch_onetime_task_tab() -> None:
@@ -1256,6 +1296,17 @@ def _restructure_kit_shell_layout(window: Any) -> None:
             sub_layout.removeWidget(window.navigation)
             sub_layout.removeWidget(window.content_layer)
 
+    window.stack.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
+    window.content_layer.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
+    window.content_layer.setMinimumSize(0, 0)
+    window.body.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
+    window.body.setMinimumSize(0, 0)
+    window.run_bar.setMinimumWidth(0)
+    for target_w in (window, window.body, window.content_layer, window.run_bar):
+        lay = QWidget.layout(target_w)
+        if lay is not None:
+            lay.setSizeConstraint(QLayout.SizeConstraint.SetNoConstraint)
+
     right_col = QVBoxLayout()
     right_col.setContentsMargins(0, 0, 0, 0)
     right_col.setSpacing(0)
@@ -1314,6 +1365,48 @@ def install_endfield_theme_patch() -> None:
         orig_add_page = MainWindow.add_page
         orig_switch_to = MainWindow.switch_to
         orig_dispose = MainWindow.dispose
+        orig_apply_navigation_state = MainWindow.apply_navigation_state
+        orig_resize_event = MainWindow.resizeEvent
+
+        def _sync_responsive_navigation(win: Any, *, animate: bool) -> None:
+            nav = getattr(win, "navigation", None)
+            if nav is None or not getattr(nav, "_endfield_styled", False):
+                return
+            narrow = win.width() < ENDFIELD_MIN_EXPAND_WIDTH and not win.isMaximized()
+            if narrow:
+                if getattr(win, "_endfield_narrow_manual_compact", None) is False:
+                    return
+                if not nav.is_compact():
+                    win._endfield_auto_compacted = True
+                    win._endfield_in_auto_compact = True
+                    try:
+                        nav.set_compact(True, animate=animate)
+                    finally:
+                        win._endfield_in_auto_compact = False
+            else:
+                win._endfield_narrow_manual_compact = None
+                if getattr(win, "_endfield_auto_compacted", False):
+                    win._endfield_auto_compacted = False
+                    if win.ok_config.get("navigation_expanded", True) and nav.is_compact():
+                        win._endfield_in_auto_compact = True
+                        try:
+                            nav.set_compact(False, animate=animate)
+                        finally:
+                            win._endfield_in_auto_compact = False
+
+        def _patched_apply_navigation_state(self: Any) -> None:
+            self._endfield_auto_compacted = False
+            self._endfield_narrow_manual_compact = None
+            self._endfield_in_auto_compact = True
+            try:
+                orig_apply_navigation_state(self)
+            finally:
+                self._endfield_in_auto_compact = False
+            _sync_responsive_navigation(self, animate=False)
+
+        def _patched_main_resize_event(self: Any, event: Any) -> None:
+            orig_resize_event(self, event)
+            _sync_responsive_navigation(self, animate=False)
 
         def _patched_sync_kit_theme(self: Any) -> None:
             from ok.ui.qt.common.config import cfg as ui_config
@@ -1324,13 +1417,27 @@ def install_endfield_theme_patch() -> None:
             mode_str = str(getattr(ui_config, "theme_mode", "auto")).lower()
             theme_map = {"light": Theme.LIGHT, "dark": Theme.DARK, "auto": Theme.AUTO}
             desired_qtheme = theme_map.get(mode_str, Theme.AUTO)
+            auto_refreshed = False
             if qconfig.get(qconfig.themeMode) != desired_qtheme:
                 qconfig.set(qconfig.themeMode, desired_qtheme, save=False)
-            kit_theme.set_theme(KitTheme(mode_str if mode_str in ("light", "dark", "auto") else "auto"))
-            kit_theme.set_backdrop(Backdrop.NONE)
+            elif desired_qtheme == Theme.AUTO:
+                prev_resolved = qconfig.theme
+                with suppress(Exception):
+                    qconfig._cfg.theme = Theme.AUTO
+                auto_refreshed = qconfig.theme != prev_resolved
+            target_kit_mode = KitTheme(mode_str if mode_str in ("light", "dark", "auto") else "auto")
+            kit_theme._backdrop = Backdrop.NONE
+            if kit_theme.mode != target_kit_mode:
+                kit_theme.set_theme(target_kit_mode)
+            else:
+                kit_theme._refresh()
             dark = kit_theme.is_dark()
             kit_theme.set_accent(QColor(ENDFIELD_ACCENT_DARK if dark else ENDFIELD_ACCENT_LIGHT))
             _patched_sync_system_accent_color(self, refresh=False)
+            if auto_refreshed:
+                qconfig.themeChanged.emit(Theme.AUTO)
+            elif getattr(self, "_endfield_theme_slot", None) is not None:
+                update_application_theme_qss(desired_qtheme)
 
         def _patched_kit_init(self: Any, *args: Any, **kwargs: Any) -> None:
             from ok import og  # type: ignore
@@ -1412,6 +1519,38 @@ def install_endfield_theme_patch() -> None:
                             old_setting_tab.dispose()
                         old_setting_tab.deleteLater()
 
+                # Replace LazyPage(global_config_tab) (e.g. Notification) with Endfield's numbered GlobalConfigTab(Tab)
+                from ok.ui.qt.settings.GlobalConfigTab import GlobalConfigTab as EndfieldGlobalConfigTab  # type: ignore
+
+                old_notification_tab = getattr(self, "notification_tab", None)
+                rebuilt_global_tabs: list[tuple[Any, Any]] = []
+                for cfg_obj, old_cfg_tab in list(getattr(self, "global_config_tabs", ())):
+                    factory = getattr(old_cfg_tab, "_factory", None)
+                    option = None
+                    if callable(factory) and getattr(factory, "__defaults__", None) and len(factory.__defaults__) >= 2:
+                        option = factory.__defaults__[1]
+                    if option is None:
+                        built_inner = (
+                            old_cfg_tab.page() if callable(getattr(old_cfg_tab, "page", None)) else old_cfg_tab
+                        )
+                        option = getattr(built_inner, "option", None)
+                    if option is None:
+                        rebuilt_global_tabs.append((cfg_obj, old_cfg_tab))
+                        continue
+                    new_cfg_tab = EndfieldGlobalConfigTab(cfg_obj, option)
+                    if old_cfg_tab is old_notification_tab:
+                        new_cfg_tab._endfield_native_key = "通知"
+                        self.notification_tab = new_cfg_tab
+                    for item in pending_tabs:
+                        if item["widget"] is old_cfg_tab:
+                            item["widget"] = new_cfg_tab
+                            break
+                    if old_cfg_tab is not None and old_cfg_tab is not new_cfg_tab:
+                        with suppress(Exception):
+                            old_cfg_tab.deleteLater()
+                    rebuilt_global_tabs.append((cfg_obj, new_cfg_tab))
+                self.global_config_tabs = rebuilt_global_tabs
+
                 if getattr(self, "notification_tab", None) is not None:
                     self.notification_tab._endfield_native_key = "通知"
                 if getattr(self, "template_tab", None) is not None:
@@ -1481,7 +1620,9 @@ def install_endfield_theme_patch() -> None:
                 window_icon = kwargs.get("icon", args[3] if len(args) > 3 else None)
                 if not isinstance(window_icon, QIcon) or window_icon.isNull():
                     window_icon = self.windowIcon()
-                self._endfield_brand = EndfieldNavBrand(window_icon, str(getattr(self, "version", "") or ""), self.navigation)
+                self._endfield_brand = EndfieldNavBrand(
+                    window_icon, str(getattr(self, "version", "") or ""), self.navigation
+                )
 
                 daily = next((ws for ws in workspaces if ws.category_code == "DAILY"), None)
                 self._endfield_run_dock = None
@@ -1489,6 +1630,20 @@ def install_endfield_theme_patch() -> None:
                     from src.gui.EndfieldRunDock import EndfieldRunDock
 
                     self._endfield_run_dock = EndfieldRunDock(daily, self.navigation, kit_sidebar=True)
+
+                with suppress(Exception):
+                    self.navigation.compact_changed.disconnect(self._save_navigation_state)
+
+                def _on_nav_compact_changed(win_self: Any, compact: bool) -> None:
+                    if getattr(win_self, "_endfield_in_auto_compact", False):
+                        return
+                    win_self.ok_config["navigation_expanded"] = not compact
+                    win_self._endfield_auto_compacted = False
+                    if win_self.width() < ENDFIELD_MIN_EXPAND_WIDTH and not win_self.isMaximized():
+                        win_self._endfield_narrow_manual_compact = compact
+
+                self._endfield_nav_compact_slot = MethodType(_on_nav_compact_changed, self)
+                self.navigation.compact_changed.connect(self._endfield_nav_compact_slot)
 
                 style_kit_navigation(self.navigation, self._endfield_brand, self._endfield_run_dock)
                 self.apply_navigation_state()
@@ -1591,22 +1746,61 @@ def install_endfield_theme_patch() -> None:
                         _ENDFIELD_WINDOWS.remove(self)
                     orig_dispose(self)
 
-                self.switch_to = _patched_switch_to
-                self.switchTo = _patched_switch_to
-                self.navigate_tab = _patched_navigate_tab
-                self.show_task = _patched_show_task
-                self._set_about_update_available = _patched_set_about_badge
-                self.dispose = _patched_dispose
+                from ok.ui.qt.Communicate import communicate as qt_comm
+
+                orig_bound_navigate = self.navigate_tab
+                orig_bound_badge = self._set_about_update_available
+                orig_bound_goto = getattr(self, "goto_global_config", None)
+
+                self.switch_to = MethodType(lambda _w, target: _patched_switch_to(target), self)
+                self.switchTo = self.switch_to
+                self.navigate_tab = MethodType(lambda _w, index: _patched_navigate_tab(index), self)
+                self.show_task = MethodType(lambda _w, task: _patched_show_task(task), self)
+                self._set_about_update_available = MethodType(
+                    lambda _w, available: _patched_set_about_badge(available), self
+                )
+                self.dispose = MethodType(lambda _w: _patched_dispose(), self)
+
+                with suppress(Exception):
+                    qt_comm.tab.disconnect(orig_bound_navigate)
+                qt_comm.tab.connect(self.navigate_tab)
+
+                update_card = getattr(getattr(self, "about_tab", None), "update_card", None)
+                if update_card is not None:
+                    with suppress(Exception):
+                        update_card.update_available_changed.disconnect(orig_bound_badge)
+                    update_card.update_available_changed.connect(self._set_about_update_available)
+
+                if callable(orig_bound_goto):
+
+                    def _patched_goto_global_config(_w: Any, key: Any) -> None:
+                        for cfg_obj, cfg_tab in getattr(self, "global_config_tabs", ()):
+                            if key in cfg_obj:
+                                _patched_switch_to(cfg_tab)
+                                if hasattr(cfg_tab, "goto_config"):
+                                    cfg_tab.goto_config(key)
+                                return
+                        _patched_switch_to(self.setting_tab)
+                        self.setting_tab.page().goto_config(key)
+
+                    self.goto_global_config = MethodType(_patched_goto_global_config, self)
+                    with suppress(Exception):
+                        qt_comm.global_config.disconnect(orig_bound_goto)
+                    qt_comm.global_config.connect(self.goto_global_config)
 
                 default_ws = daily or (workspaces[0] if workspaces else None)
                 if default_ws is not None:
                     _patched_switch_to(default_ws)
 
+                with suppress(Exception):
+                    from ok.ui.qt.kit.theme import theme as kit_theme_mgr
+
+                    kit_theme_mgr.uninstall(self)
                 register_endfield_window(self)
 
                 def _on_theme_changed(th: Any) -> None:
                     started = time.perf_counter()
-                    is_d = th == Theme.DARK
+                    is_d = _resolve_is_dark(th)
                     with suppress(Exception):
                         qconfig.set(
                             qconfig.themeColor,
@@ -1631,10 +1825,22 @@ def install_endfield_theme_patch() -> None:
                     qconfig.themeChangedFinished.connect(self._endfield_theme_finished_slot)
                     qconfig.themeChanged.connect(_mark_theme_switch_start)
 
-                _on_theme_changed(qconfig.theme)
+                _on_theme_changed(qconfig.get(qconfig.themeMode))
                 logger.info("Endfield UI architecture applied to KitWindow successfully.")
             except Exception as e:
-                logger.warning("Error applying Endfield UI architecture in KitWindow: %s", e)
+                if not getattr(self, "_endfield_workspaces", None):
+                    for item in pending_tabs:
+                        with suppress(Exception):
+                            orig_add_page(
+                                self,
+                                item["widget"],
+                                item["icon"],
+                                item["text"],
+                                item.get("section"),
+                                bool(item.get("bottom", False)),
+                            )
+                logger.exception("Error applying Endfield UI architecture in KitWindow: %s", e)
+                raise
             finally:
                 workspaces_ready = True
                 self.update_imported_tabs()
@@ -1833,6 +2039,8 @@ def install_endfield_theme_patch() -> None:
         MainWindow._sync_system_accent_color = _patched_sync_system_accent_color
         if is_kit_window:
             MainWindow._sync_kit_theme = _patched_sync_kit_theme
+            MainWindow.apply_navigation_state = _patched_apply_navigation_state
+            MainWindow.resizeEvent = _patched_main_resize_event
         MainWindow.__init__ = patched_main_init
         patch_onetime_task_tab()
         patch_combat_config_forms()
@@ -1953,24 +2161,28 @@ def patch_about_content_layout() -> None:
 
     about_resize = AboutTab.resizeEvent
     if not getattr(about_resize, "_endfield_patched", False):
+        about_init = AboutTab.__init__
+        about_show = AboutTab.showEvent
 
-        def _about_resize(self: Any, event: Any) -> None:
-            about_resize(self, event)
-            group = getattr(self, "group", None)
+        def _sync_about_project_columns(tab: Any) -> None:
+            if not isValid(tab):
+                return
+            group = getattr(tab, "group", None)
             if group is not None:
                 cards = group.findChildren(ProjectCard)
-                viewport_fn = getattr(self, "viewport", None)
-                avail_width = viewport_fn().width() if callable(viewport_fn) else self.width()
+                viewport_fn = getattr(tab, "viewport", None)
+                avail_width = viewport_fn().width() if callable(viewport_fn) else tab.width()
             else:
-                cards = self.findChildren(kit_project_cls) if kit_project_cls is not None else []
-                scroll = self.findChild(QScrollArea)
-                avail_width = scroll.viewport().width() if scroll is not None else self.width()
+                cards = tab.findChildren(kit_project_cls) if kit_project_cls is not None else []
+                scroll = tab.findChild(QScrollArea)
+                vp_width = scroll.viewport().width() if scroll is not None else 0
+                avail_width = vp_width if vp_width > 100 else tab.width()
             if not cards:
                 return
             columns = 2 if avail_width >= 1000 else 1
-            if getattr(self, "_endfield_project_columns", None) == columns:
+            if getattr(tab, "_endfield_project_columns", None) == columns:
                 return
-            self._endfield_project_columns = columns
+            tab._endfield_project_columns = columns
             parent_widget = cards[0].parentWidget()
             grid = parent_widget.layout() if parent_widget is not None else None
             if grid is None:
@@ -1979,13 +2191,48 @@ def patch_about_content_layout() -> None:
                 grid.removeWidget(card)
             for index, card in enumerate(cards):
                 grid.addWidget(card, index // columns, index % columns)
+            grid.setColumnStretch(0, 1)
             grid.setColumnStretch(1, 1 if columns == 2 else 0)
             if group is not None:
                 group.updateGeometry()
             elif parent_widget is not None:
                 parent_widget.updateGeometry()
 
+        class _AboutViewportWatcher(QObject):
+            def __init__(self, tab: Any) -> None:
+                super().__init__(tab)
+                self._tab = tab
+
+            def eventFilter(self, watched: Any, event: Any) -> bool:
+                if event.type() in (QEvent.Type.Resize, QEvent.Type.Show):
+                    _sync_about_project_columns(self._tab)
+                return super().eventFilter(watched, event)
+
+        def _about_init(self: Any, *args: Any, **kwargs: Any) -> None:
+            about_init(self, *args, **kwargs)
+            with suppress(Exception):
+                from ok.ui.qt.kit.theme import theme as kit_theme_mgr
+
+                kit_theme_mgr.uninstall(self)
+                self.setStyleSheet("")
+            scroll = self.findChild(QScrollArea)
+            if scroll is not None and scroll.viewport() is not None:
+                watcher = _AboutViewportWatcher(self)
+                self._endfield_viewport_watcher = watcher
+                scroll.viewport().installEventFilter(watcher)
+
+        def _about_show(self: Any, event: Any) -> None:
+            about_show(self, event)
+            _sync_about_project_columns(self)
+            QTimer.singleShot(0, lambda t=self: _sync_about_project_columns(t))
+
+        def _about_resize(self: Any, event: Any) -> None:
+            about_resize(self, event)
+            _sync_about_project_columns(self)
+
         _about_resize._endfield_patched = True  # type: ignore
+        AboutTab.__init__ = _about_init
+        AboutTab.showEvent = _about_show
         AboutTab.resizeEvent = _about_resize
 
     if kit_project_cls is not None and kit_project_cls is not ProjectCard:
@@ -2488,6 +2735,25 @@ def patch_widget_paint_bridge() -> None:
             TaskCard.update_buttons = _taskcard_update  # type: ignore
 
         from ok.ui.qt.widget.Card import Card
+        from ok.ui.qt.widget.Tab import Tab
+
+        if not getattr(Tab.__init__, "_endfield_patched", False):
+            original_tab_init = Tab.__init__
+
+            def _tab_init(self: Any, *args: Any, **kwargs: Any) -> None:
+                original_tab_init(self, *args, **kwargs)
+                with suppress(Exception):
+                    from ok.ui.qt.kit.theme import theme as kit_theme_mgr
+
+                    kit_theme_mgr.uninstall(self)
+                    self.setStyleSheet("")
+                self.vBoxLayout.setContentsMargins(16, 16, 16, 16)
+                self.vBoxLayout.setSpacing(12)
+                with suppress(Exception):
+                    OkStyleSheet.TAB.apply(self)
+
+            _tab_init._endfield_patched = True  # type: ignore
+            Tab.__init__ = _tab_init  # type: ignore
 
         if not getattr(Card.__init__, "_endfield_patched", False):
             original_card_init = Card.__init__

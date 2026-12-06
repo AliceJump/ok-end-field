@@ -1,4 +1,8 @@
+from enum import Enum
+
 from ok.ui.qt.plugins.imported_tabs import ImportedTabs
+from PySide6.QtGui import QIcon
+from qfluentwidgets import FluentIconBase
 
 from src.gui.EndfieldWorkspaceTab import EndfieldWorkspaceTab
 
@@ -15,11 +19,31 @@ class EndfieldPluginWorkspaceTab(EndfieldWorkspaceTab):
         self.navigationInterface = self
         window._imported_tab_controller = ImportedTabs(self)
 
-    def add_page(self, widget, title_or_icon, icon_or_text=None, section=None, *, key=None, container=None, bottom=False):
-        if section is not None or bottom:
-            super().add_page(widget, icon_or_text, title_or_icon, key=key or "插件", container=container)
+    def add_page(
+        self,
+        widget,
+        title="",
+        icon=None,
+        section=None,
+        bottom=False,
+        *,
+        text=None,
+        key=None,
+        container=None,
+    ):
+        # Kit MainWindow.add_page uses (widget, icon, text, section=None, bottom=False),
+        # whereas EndfieldWorkspaceTab.add_page uses (widget, title, icon=None, *, key=None, container=None).
+        is_kit_call = (
+            text is not None or section is not None or bottom or isinstance(title, (Enum, FluentIconBase, QIcon))
+        )
+        if is_kit_call:
+            if not widget.objectName():
+                widget.setObjectName(f"plugin_{id(widget)}")
+            page_title = text if text is not None else (icon if isinstance(icon, str) else str(title))
+            page_icon = (icon if title == "" else title) if text is not None else title
+            super().add_page(widget, page_title, page_icon, key=key or "插件", container=container)
             return widget.objectName()
-        super().add_page(widget, title_or_icon, icon_or_text, key=key, container=container)
+        super().add_page(widget, title, icon, key=key, container=container)
         return None
 
     def addSubInterface(self, widget, icon, text, **_kwargs):

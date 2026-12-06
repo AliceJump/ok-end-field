@@ -110,7 +110,7 @@ def install_window_size_button(window) -> None:
         if layout is not None:
             idx = layout.indexOf(kit_bar.minimize_button)
             layout.insertWidget(max(0, idx), button)
-        button.setVisible(kit_bar.minimize_button.isVisible())
+        button.setVisible(not kit_bar.minimize_button.isHidden())
         window._endfield_size_button = button
 
 

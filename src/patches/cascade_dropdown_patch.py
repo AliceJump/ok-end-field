@@ -87,7 +87,7 @@ class LabelAndCascadeDropDown:
                     menu.exec(drop_down_pos, aniType=MenuAnimationType.DROP_DOWN)
                 else:
                     menu.view.adjustSize(pull_up_pos, MenuAnimationType.PULL_UP)
-                    menu.exec(pull_up_pos, MenuAnimationType.PULL_UP)
+                    menu.exec(pull_up_pos, aniType=MenuAnimationType.PULL_UP)
 
             def _on_menu_closed(self):
                 self.combo_box.dropMenu = None
