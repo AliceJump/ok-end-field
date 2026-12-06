@@ -261,14 +261,18 @@ class AccountConfigTab(CustomTab):
         map_content_layout = QHBoxLayout()
         map_content_layout.setContentsMargins(0, 0, 0, 0)
         map_content_layout.setSpacing(8)
-        self.map_content_edit = LineEdit()
-        self.map_content_edit.setMinimumWidth(160)
-        self.map_content_edit.setMaximumWidth(360)
-        self.map_content_edit.setPlaceholderText(og.app.tr("只填写 data.content 的字符串值"))
-        self.fetch_map_content_button = PushButton(og.app.tr("网页登录获取"))
+        # 保留隐藏输入框承载当前账号已持久化的完整 content，避免破坏历史值与既有保存路径
+        self.map_content_edit = LineEdit(self)
+        self.map_content_edit.hide()
+        self.map_content_status_label = BodyLabel(og.app.tr("未选择账号"))
+        self.fetch_map_content_button = PushButton(og.app.tr("登录森空岛绑定"))
         self.fetch_map_content_button.setIcon(FluentIcon.GLOBE)
-        map_content_layout.addWidget(self.map_content_edit, stretch=1)
+        self.clear_map_content_button = PushButton(og.app.tr("清除绑定"))
+        self.clear_map_content_button.setIcon(FluentIcon.DELETE)
+        self.clear_map_content_button.setEnabled(False)
+        map_content_layout.addWidget(self.map_content_status_label, stretch=0)
         map_content_layout.addWidget(self.fetch_map_content_button, stretch=0)
+        map_content_layout.addWidget(self.clear_map_content_button, stretch=0)
         map_content_row.add_layout(map_content_layout, stretch=0)
         selector_layout.addWidget(map_content_row)
 
@@ -333,6 +337,7 @@ class AccountConfigTab(CustomTab):
 
         self.save_base_button.clicked.connect(self.save_base_settings)
         self.fetch_map_content_button.clicked.connect(self.open_map_content_login_dialog)
+        self.clear_map_content_button.clicked.connect(self.clear_current_map_content)
         self.account_selector.currentTextChanged.connect(self.on_account_changed)
         self.task_selector.currentTextChanged.connect(self.on_task_changed)
         self.only_diff_switch.checkedChanged.connect(self.on_view_mode_changed)
@@ -675,32 +680,70 @@ class AccountConfigTab(CustomTab):
         self.load_current_map_content()
         self.render_task_editor()
 
+    def _refresh_map_content_ui(self):
+        """根据当前账号及已保存凭证刷新状态文案与按钮（不暴露明文凭证）。"""
+        status_label = getattr(self, "map_content_status_label", None)
+        fetch_btn = getattr(self, "fetch_map_content_button", None)
+        clear_btn = getattr(self, "clear_map_content_button", None)
+        has_account = bool(self.current_map_account_key)
+        has_content = bool(str(self.current_map_value or "").strip())
+
+        if status_label is not None:
+            if not has_account:
+                status_label.setText(og.app.tr("未选择账号"))
+            elif has_content:
+                status_label.setText(og.app.tr("已绑定"))
+            else:
+                status_label.setText(og.app.tr("未绑定"))
+
+        if fetch_btn is not None:
+            fetch_btn.setEnabled(has_account)
+            fetch_btn.setText(og.app.tr("重新登录绑定" if has_content else "登录森空岛绑定"))
+
+        if clear_btn is not None:
+            clear_btn.setEnabled(has_account and has_content)
+
     def load_current_map_content(self):
         """Load the map sync content for the currently selected account."""
         account_key = self._current_account_key()
         account_name = self._current_account_name()
         self.current_map_account_key = account_key
-        fetch_btn = getattr(self, "fetch_map_content_button", None)
         if not account_key:
             self.current_map_value = ""
             self.map_content_edit.setText("")
-            if fetch_btn is not None:
-                fetch_btn.setEnabled(False)
+            self._refresh_map_content_ui()
             return
-        if fetch_btn is not None:
-            fetch_btn.setEnabled(True)
         self.current_map_value = get_account_map_content(account_key, account_name=account_name)
         self.map_content_edit.setText(self.current_map_value)
+        self._refresh_map_content_ui()
 
     def _apply_captured_map_content(self, content: str) -> bool:
-        """将网页拦截到的 hg/check data.content 填入输入框并立即保存。"""
+        """将网页拦截到的 hg/check data.content 写入隐藏字段并立即持久化。"""
         cleaned = str(content or "").strip()
         if not cleaned or not self.current_map_account_key:
             return False
         self.map_content_edit.setText(cleaned)
         self._save_pending_changes(show_status=False)
+        self.current_map_value = cleaned
+        self._refresh_map_content_ui()
         account = self.current_account_name or self._get_account_name_by_key(self.current_map_account_key)
         message = og.app.tr("已自动获取并保存地图同步 content")
+        self._set_status(f"{message}：{account}" if account else message)
+        return True
+
+    def clear_current_map_content(self) -> bool:
+        """显式清除当前账号已绑定的地图同步 content 并持久化。"""
+        if not self.current_map_account_key:
+            self._set_status(og.app.tr("请先选择账号"))
+            return False
+        if not str(self.current_map_value or "").strip():
+            return False
+        self.map_content_edit.setText("")
+        self._save_pending_changes(show_status=False)
+        self.current_map_value = ""
+        self._refresh_map_content_ui()
+        account = self.current_account_name or self._get_account_name_by_key(self.current_map_account_key)
+        message = og.app.tr("已清除地图同步绑定")
         self._set_status(f"{message}：{account}" if account else message)
         return True
 
