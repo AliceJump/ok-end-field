@@ -11,7 +11,7 @@ from PySide6.QtCore import QUrl, Signal
 from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile, QWebEngineScript
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QDialog, QHBoxLayout, QVBoxLayout, QWidget
-from qfluentwidgets import BodyLabel, FluentIcon, FluentStyleSheet, PushButton
+from qfluentwidgets import BodyLabel, FluentIcon, FluentStyleSheet, LineEdit, PushButton
 
 SKLAND_ENDFIELD_MAP_URL = "https://game.skland.com/map/endfield"
 HG_CHECK_PATH_FRAGMENT = "/account/info/hg/check"
@@ -48,16 +48,23 @@ def extract_hg_check_content(payload: Any) -> str:
     return content.strip()
 
 
+def normalize_manual_map_content(raw: str) -> str:
+    """规范化手动填入的凭证：支持直接粘贴 data.content 字符串或整段 hg/check 响应 JSON。"""
+    if not isinstance(raw, str):
+        return ""
+    text = raw.strip()
+    if not text:
+        return ""
+    if text.startswith("{"):
+        return extract_hg_check_content(text)
+    return text
+
+
 def parse_hg_check_console_message(message: str) -> str:
     """解析注入脚本通过 console 上报的 hg/check content 消息。"""
     if not isinstance(message, str) or not message.startswith(_HG_CHECK_CONSOLE_PREFIX):
         return ""
-    raw = message[len(_HG_CHECK_CONSOLE_PREFIX) :].strip()
-    if not raw:
-        return ""
-    if raw.startswith("{"):
-        return extract_hg_check_content(raw)
-    return raw
+    return normalize_manual_map_content(message[len(_HG_CHECK_CONSOLE_PREFIX) :])
 
 
 def build_hg_check_sniffer_js() -> str:
@@ -270,12 +277,32 @@ class SklandMapContentDialog(WebViewDialog):
         self.reset_login_button.setIcon(FluentIcon.DELETE)
         self.reset_login_button.clicked.connect(self._reset_login_session)
         # 插在右侧 stretch 之前
+        self.manual_toggle_button = PushButton(og.app.tr("手动填入"))
+        self.manual_toggle_button.setIcon(FluentIcon.EDIT)
+        self.manual_toggle_button.clicked.connect(self._toggle_manual_panel)
+
         insert_idx = max(0, self.toolbar_layout.count() - 1)
         self.toolbar_layout.insertWidget(insert_idx, self.reset_login_button)
+        self.toolbar_layout.insertWidget(insert_idx + 1, self.manual_toggle_button)
 
         self.hint_label = BodyLabel(og.app.tr("请登录森空岛账号，登录成功后将自动获取并填入地图同步 content"))
         self.hint_label.setWordWrap(True)
         self.main_layout.insertWidget(1, self.hint_label)
+
+        # 默认折叠的手动兜底条：仅在页面改版或自动拦截失效时由高级用户按需展开
+        self.manual_panel = QWidget(self)
+        manual_layout = QHBoxLayout(self.manual_panel)
+        manual_layout.setContentsMargins(0, 0, 0, 0)
+        manual_layout.setSpacing(8)
+        self.manual_input = LineEdit(self.manual_panel)
+        self.manual_input.setPlaceholderText(og.app.tr("粘贴 data.content 字符串，或直接粘贴 hg/check 响应 JSON"))
+        self.manual_input.returnPressed.connect(self._submit_manual_content)
+        self.manual_confirm_button = PushButton(og.app.tr("确认填入"))
+        self.manual_confirm_button.clicked.connect(self._submit_manual_content)
+        manual_layout.addWidget(self.manual_input, stretch=1)
+        manual_layout.addWidget(self.manual_confirm_button, stretch=0)
+        self.manual_panel.hide()
+        self.main_layout.addWidget(self.manual_panel)
 
         # 使用独立的非持久化 Profile，多账号切换不串号且不将登录 Cookie 留在默认全局目录
         profile = QWebEngineProfile(self)
@@ -292,6 +319,22 @@ class SklandMapContentDialog(WebViewDialog):
         self._ephemeral_profile = profile
         self._capture_page = page
         self.web_view.setPage(page)
+
+    def _toggle_manual_panel(self):
+        """展开或收起底部手动填入兜底输入框。"""
+        visible = not self.manual_panel.isVisible()
+        self.manual_panel.setVisible(visible)
+        if visible:
+            self.manual_input.setFocus()
+
+    def _submit_manual_content(self) -> bool:
+        """提交手动粘贴的 content 或 hg/check JSON 响应。"""
+        value = normalize_manual_map_content(self.manual_input.text())
+        if not value:
+            self.hint_label.setText(og.app.tr("请输入有效的 data.content 或 hg/check 响应 JSON"))
+            return False
+        self._on_content_detected(value)
+        return True
 
     def _reset_login_session(self):
         """清空当前弹窗的临时登录 Cookie 并重新打开登录页。"""

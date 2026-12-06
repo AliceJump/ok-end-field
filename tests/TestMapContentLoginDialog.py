@@ -10,6 +10,7 @@ from src.gui.WebViewDialog import (
     HG_CHECK_PATH_FRAGMENT,
     build_hg_check_sniffer_js,
     extract_hg_check_content,
+    normalize_manual_map_content,
     parse_hg_check_console_message,
 )
 
@@ -42,6 +43,16 @@ class TestMapContentExtraction(unittest.TestCase):
         )
         self.assertEqual(parse_hg_check_console_message("normal console message"), "")
         self.assertEqual(parse_hg_check_console_message("__OK_EF_HG_CHECK__:   "), "")
+
+    def test_normalize_manual_map_content_accepts_raw_token_or_json(self):
+        self.assertEqual(normalize_manual_map_content("  raw-token-123  "), "raw-token-123")
+        self.assertEqual(
+            normalize_manual_map_content('{"code": 0, "data": {"content": "from-pasted-json"}}'),
+            "from-pasted-json",
+        )
+        self.assertEqual(normalize_manual_map_content('{"code": 10001, "data": {"content": "bad"}}'), "")
+        self.assertEqual(normalize_manual_map_content("{broken json"), "")
+        self.assertEqual(normalize_manual_map_content("   "), "")
 
     def test_sniffer_script_hooks_fetch_and_xhr_for_hg_check(self):
         js = build_hg_check_sniffer_js()
