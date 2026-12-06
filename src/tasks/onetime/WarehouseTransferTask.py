@@ -90,18 +90,6 @@ class WarehouseTransferTask(BaseEfTask):
             return True
         return False
 
-    def _target_connected(self, target_text: str) -> bool:
-        """同一帧中，目标仓库行必须显示已连接。"""
-        boxes = self.ocr(box=self.box_of_screen(0.4, 0.35, 0.75, 0.65)) or []
-        targets = [box for box in boxes if target_text in str(box.name)]
-        connected = [box for box in boxes if self.lang.WarehouseTransferTask.k_65fe35c4.search(str(box.name))]
-        return any(
-            abs((target.y + target.height / 2) - (status.y + status.height / 2))
-            <= max(target.height, status.height)
-            and status.x > target.x
-            for target in targets for status in connected
-        )
-
     def _switch_location(self, target_key: str):
         if target_key not in _LOCATIONS:
             raise ValueError(f"未知 location key: {target_key}")
@@ -126,22 +114,26 @@ class WarehouseTransferTask(BaseEfTask):
         self.click(option[0])
 
         self._maybe_click_confirm()
-        for _ in range(50):
-            if self._target_connected(target_text):
-                close = self.wait_feature(
-                    feature=fL.close,
-                    box=self.box_of_screen(0.83, 0.15, 0.88, 0.22),
-                    use_gray_scale=True,
-                    frame_processor=lambda crop: 255 - crop,
-                    time_out=5,
-                    raise_if_not_found=False,
-                )
-                if not close:
-                    raise RuntimeError("未找到仓库切换面板关闭按钮")
-                self.click(close)
-                self.log_info("仓库切换成功")
-                return
-            self.sleep(0.5)
+        connected = self.wait_ocr(
+            box=self.box_of_screen(0.68, 0.47, 0.74, 0.53, name="warehouse_connection_status"),
+            match=self.lang.WarehouseTransferTask.k_65fe35c4,
+            time_out=25,
+            raise_if_not_found=False,
+        )
+        if connected:
+            close = self.wait_feature(
+                feature=fL.close,
+                box=self.box_of_screen(0.83, 0.15, 0.88, 0.22),
+                use_gray_scale=True,
+                frame_processor=lambda crop: 255 - crop,
+                time_out=5,
+                raise_if_not_found=False,
+            )
+            if not close:
+                raise RuntimeError("未找到仓库切换面板关闭按钮")
+            self.click(close)
+            self.log_info("仓库切换成功")
+            return
         raise RuntimeError(f"切换仓库失败：未检测到目标仓库已连接：{target_text}")
 
     def _ctrl_click(self, box):
