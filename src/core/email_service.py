@@ -354,7 +354,7 @@ def send_test_email_from_settings() -> None:
     发送在网络线程中执行，避免 SMTP 连接/超时阻塞设置页 UI；
     结果通过 ok 的弹窗提示给用户。
     """
-    from ok.gui.util.Alert import alert_error, alert_info
+    from ok.ui.qt.util.Alert import alert_error, alert_info
 
     def _run():
         try:

@@ -11,7 +11,7 @@ def install_startup_window_patch():
     if _PATCH_INSTALLED:
         return
 
-    from ok.gui.StartController import StartController
+    from ok.core.start_controller import StartController
 
     from src.config import config
 

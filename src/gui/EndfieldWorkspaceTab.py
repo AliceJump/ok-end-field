@@ -64,6 +64,9 @@ TAB_CODES = {
     "计划任务": "SCHEDULE",
     "脚本": "SCRIPTS",
     "模板": "TEMPLATES",
+    "诊断": "DIAGNOSIS",
+    "日志": "LOGS",
+    "子会话": "SESSION",
     "调试": "DEBUG",
     "工具与调试": "TOOLS",
     "运行代码": "CODE",
@@ -85,6 +88,16 @@ def is_dark_theme() -> bool:
         return qconfig.theme == Theme.DARK
     except Exception:
         return True
+
+
+def _hide_duplicate_display_title(page_widget: QWidget, tab_name: str) -> None:
+    target = tab_name.strip()
+    if not target:
+        return
+    for label in page_widget.findChildren(QLabel):
+        if label.property("role") == "display" and label.text().strip() == target:
+            label.hide()
+            break
 
 
 class EndfieldTabButton(QPushButton):
@@ -470,6 +483,7 @@ class EndfieldWorkspaceTab(QWidget):
                     if native_title is not None and native_title.text() == name:
                         native_title.hide()
                 else:
+                    _hide_duplicate_display_title(tab_widget, name)
                     container = QWidget(self.stack)
                     content = QVBoxLayout(container)
                     content.setContentsMargins(16, 16, 16, 0)
@@ -486,10 +500,24 @@ class EndfieldWorkspaceTab(QWidget):
 
         self.main_layout.addWidget(self.stack, 1)
 
-        self.tab_bar.tabChanged.connect(self.stack.setCurrentIndex)
+        self.tab_bar.tabChanged.connect(self._on_tab_index_changed)
+        self._ensure_current_lazy_built()
         self.apply_theme_colors()
         with suppress(Exception):
             qconfig.themeChanged.connect(self.apply_theme_colors)
+
+    def _on_tab_index_changed(self, index: int):
+        self.stack.setCurrentIndex(index)
+        self._ensure_current_lazy_built()
+
+    def _ensure_current_lazy_built(self):
+        idx = self.stack.currentIndex()
+        if 0 <= idx < len(self.child_tabs):
+            name, _icon, widget = self.child_tabs[idx]
+            if hasattr(widget, "is_built") and callable(getattr(widget, "page", None)):
+                built = widget.page()
+                if isinstance(built, QWidget):
+                    _hide_duplicate_display_title(built, name)
 
     def _action_button(
         self, icon: Any, text: str, name: str, *, primary: bool = False, signal: bool = False
@@ -524,6 +552,13 @@ class EndfieldWorkspaceTab(QWidget):
     def stop_run(self):
         task = self.run_task()
         if task is not None:
+            controller = getattr(getattr(og, "app", None), "start_controller", None)
+            if (
+                controller is not None
+                and callable(getattr(controller, "is_task_pending", None))
+                and controller.is_task_pending(task)
+            ):
+                controller.cancel_pending_task()
             task.disable()
             task.unpause()
 
@@ -548,6 +583,10 @@ class EndfieldWorkspaceTab(QWidget):
             notify = getattr(self.window(), "show_notification", None)
             if notify is not None:
                 notify(QCoreApplication.translate("MainWindow", "Start Success."), tray=False)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self._ensure_current_lazy_built()
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
