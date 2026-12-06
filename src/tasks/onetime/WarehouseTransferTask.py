@@ -3,6 +3,7 @@ import win32con
 from qfluentwidgets import FluentIcon
 
 from src.core.BaseEfTask import BaseEfTask
+from src.data.FeatureList import FeatureList as fL
 from src.data.world_map import item_to_warehouse_dict
 from src.data.zh_en import ITEM_TRANSLATION_DICT, ITEM_WAREHOUSE_CATEGORY_EN_BY_ZH
 from src.icons import Icons
@@ -89,6 +90,14 @@ class WarehouseTransferTask(BaseEfTask):
             return True
         return False
 
+    def _warehouse_ready(self, target_key: str) -> bool:
+        if self._detect_current_location() != target_key:
+            return False
+        return bool(self.ocr(
+            box=self.box_of_screen(0.48, 0.18, 0.52, 0.215, name="switch_btn_area"),
+            match=self.lang.WarehouseTransferTask.k_3cb6baa6,
+        ))
+
     def _switch_location(self, target_key: str):
         if target_key not in _LOCATIONS:
             raise ValueError(f"未知 location key: {target_key}")
@@ -120,8 +129,24 @@ class WarehouseTransferTask(BaseEfTask):
                 match=self.lang.WarehouseTransferTask.k_65fe35c4,
             )
             if hits:
-                self.send_key("esc")  # 确认使用send_key：esc为系统通用退出键，非游戏可配置热键
-                self.log_info("仓库切换成功")
+                close = self.wait_feature(
+                    feature=fL.close,
+                    box=self.box_of_screen(0.83, 0.15, 0.88, 0.22),
+                    use_gray_scale=True,
+                    frame_processor=lambda crop: 255 - crop,
+                    time_out=5,
+                    raise_if_not_found=False,
+                )
+                if not close:
+                    raise RuntimeError("未找到仓库切换面板关闭按钮")
+                self.click(close)
+                if not self.wait_until(
+                    lambda: self._warehouse_ready(target_key),
+                    time_out=5,
+                    raise_if_not_found=False,
+                ):
+                    raise RuntimeError(f"仓库切换面板未关闭或当前仓库不是：{target_text}")
+                self.log_info(f"仓库切换成功：{target_text}")
                 return
             self.sleep(0.5)
         raise RuntimeError("切换仓库失败：5秒内未检测到“已连接”")
