@@ -3,6 +3,7 @@ import win32con
 from qfluentwidgets import FluentIcon
 
 from src.core.BaseEfTask import BaseEfTask
+from src.data.FeatureList import FeatureList as fL
 from src.data.world_map import item_to_warehouse_dict
 from src.data.zh_en import ITEM_TRANSLATION_DICT, ITEM_WAREHOUSE_CATEGORY_EN_BY_ZH
 from src.icons import Icons
@@ -113,18 +114,27 @@ class WarehouseTransferTask(BaseEfTask):
         self.click(option[0])
 
         self._maybe_click_confirm()
-        for _ in range(50):
-            self.next_frame()
-            hits = self.ocr(
-                box=self.box.bottom_right,
-                match=self.lang.WarehouseTransferTask.k_65fe35c4,
+        hits = self.wait_ocr(
+            box=self.box_of_screen(0.68, 0.47, 0.74, 0.53),
+            match=self.lang.WarehouseTransferTask.k_65fe35c4,
+            time_out=25,
+            raise_if_not_found=False,
+        )
+        if hits:
+            close = self.wait_feature(
+                feature=fL.close,
+                box=self.box_of_screen(0.83, 0.15, 0.88, 0.22),
+                use_gray_scale=True,
+                frame_processor=lambda crop: 255 - crop,
+                time_out=5,
+                raise_if_not_found=False,
             )
-            if hits:
-                self.send_key("esc")  # 确认使用send_key：esc为系统通用退出键，非游戏可配置热键
-                self.log_info("仓库切换成功")
-                return
-            self.sleep(0.5)
-        raise RuntimeError("切换仓库失败：5秒内未检测到“已连接”")
+            if not close:
+                raise RuntimeError("未找到仓库切换面板关闭按钮")
+            self.click(close)
+            self.log_info("仓库切换成功")
+            return
+        raise RuntimeError(f"切换仓库失败：未检测到目标仓库已连接：{target_text}")
 
     def _ctrl_click(self, box):
         win32api.keybd_event(
@@ -139,6 +149,8 @@ class WarehouseTransferTask(BaseEfTask):
         self.sleep(0.15)
 
     def run(self):
+        if not self.active_and_send_mouse_delta(0, 0, activate=True, only_activate=True):
+            raise RuntimeError("无法激活游戏窗口")
         self.ensure_main()
 
         from_key = str(self.config.get("发货仓库", "wuling")).strip()
