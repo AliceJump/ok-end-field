@@ -114,13 +114,13 @@ class WarehouseTransferTask(BaseEfTask):
         self.click(option[0])
 
         self._maybe_click_confirm()
-        connected = self.wait_ocr(
-            box=self.box_of_screen(0.68, 0.47, 0.74, 0.53, name="warehouse_connection_status"),
+        hits = self.wait_ocr(
+            box=self.box_of_screen(0.68, 0.47, 0.74, 0.53),
             match=self.lang.WarehouseTransferTask.k_65fe35c4,
             time_out=25,
             raise_if_not_found=False,
         )
-        if connected:
+        if hits:
             close = self.wait_feature(
                 feature=fL.close,
                 box=self.box_of_screen(0.83, 0.15, 0.88, 0.22),
