@@ -1,12 +1,141 @@
-"""内嵌 WebView 对话框组件，用于显示网页内容。"""
+"""内嵌 WebView 对话框组件，用于显示网页内容及森空岛地图登录抓包。"""
+
+from __future__ import annotations
 
 import contextlib
+import json
+from typing import Any
 
 from ok.gui.tasks.ConfigCard import og
-from PySide6.QtCore import QUrl
+from PySide6.QtCore import QUrl, Signal
+from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile, QWebEngineScript
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QDialog, QHBoxLayout, QVBoxLayout, QWidget
-from qfluentwidgets import FluentIcon, FluentStyleSheet, PushButton
+from qfluentwidgets import BodyLabel, FluentIcon, FluentStyleSheet, PushButton
+
+SKLAND_ENDFIELD_MAP_URL = "https://game.skland.com/map/endfield"
+HG_CHECK_PATH_FRAGMENT = "/account/info/hg/check"
+_HG_CHECK_CONSOLE_PREFIX = "__OK_EF_HG_CHECK__:"
+
+
+def extract_hg_check_content(payload: Any) -> str:
+    """从森空岛 hg/check 接口响应体中提取 data.content。"""
+    data: Any = payload
+    if isinstance(payload, (bytes, bytearray)):
+        try:
+            payload = payload.decode("utf-8", errors="ignore")
+        except Exception:
+            return ""
+    if isinstance(payload, str):
+        text = payload.strip()
+        if not text:
+            return ""
+        try:
+            data = json.loads(text)
+        except Exception:
+            return ""
+    if not isinstance(data, dict):
+        return ""
+    code = data.get("code")
+    if code is not None and str(code).strip() not in {"0", ""}:
+        return ""
+    inner = data.get("data")
+    if not isinstance(inner, dict):
+        return ""
+    content = inner.get("content")
+    if not isinstance(content, str):
+        return ""
+    return content.strip()
+
+
+def parse_hg_check_console_message(message: str) -> str:
+    """解析注入脚本通过 console 上报的 hg/check content 消息。"""
+    if not isinstance(message, str) or not message.startswith(_HG_CHECK_CONSOLE_PREFIX):
+        return ""
+    raw = message[len(_HG_CHECK_CONSOLE_PREFIX) :].strip()
+    if not raw:
+        return ""
+    if raw.startswith("{"):
+        return extract_hg_check_content(raw)
+    return raw
+
+
+def build_hg_check_sniffer_js() -> str:
+    """构造在 DocumentCreation 阶段注入的 fetch / XHR 响应监听脚本。"""
+    prefix_literal = json.dumps(_HG_CHECK_CONSOLE_PREFIX)
+    path_literal = json.dumps(HG_CHECK_PATH_FRAGMENT)
+    return f"""
+(() => {{
+  if (window.__okEfHgCheckHooked) return;
+  window.__okEfHgCheckHooked = true;
+  const PREFIX = {prefix_literal};
+  const TARGET = {path_literal};
+  let emitted = false;
+
+  function matchesTarget(url) {{
+    return typeof url === "string" && url.indexOf(TARGET) !== -1;
+  }}
+
+  function inspectPayload(raw) {{
+    if (emitted || raw == null) return;
+    let obj = raw;
+    if (typeof raw === "string") {{
+      const trimmed = raw.trim();
+      if (!trimmed) return;
+      try {{
+        obj = JSON.parse(trimmed);
+      }} catch (_e) {{
+        return;
+      }}
+    }}
+    if (!obj || typeof obj !== "object") return;
+    if (obj.code !== undefined && obj.code !== null && String(obj.code) !== "0") return;
+    const content = obj.data && typeof obj.data.content === "string" ? obj.data.content.trim() : "";
+    if (!content) return;
+    emitted = true;
+    console.info(PREFIX + content);
+  }}
+
+  const origFetch = window.fetch;
+  if (typeof origFetch === "function") {{
+    window.fetch = function(input, init) {{
+      const url = typeof input === "string" ? input : (input && input.url) || "";
+      const promise = origFetch.apply(this, arguments);
+      if (matchesTarget(url) && promise && typeof promise.then === "function") {{
+        promise.then((resp) => {{
+          try {{
+            if (resp && typeof resp.clone === "function") {{
+              resp.clone().text().then(inspectPayload).catch(() => {{}});
+            }}
+          }} catch (_e) {{}}
+        }}).catch(() => {{}});
+      }}
+      return promise;
+    }};
+  }}
+
+  const origOpen = XMLHttpRequest.prototype.open;
+  const origSend = XMLHttpRequest.prototype.send;
+  XMLHttpRequest.prototype.open = function(_method, url) {{
+    this.__okEfUrl = typeof url === "string" ? url : String(url || "");
+    return origOpen.apply(this, arguments);
+  }};
+  XMLHttpRequest.prototype.send = function() {{
+    if (matchesTarget(this.__okEfUrl)) {{
+      this.addEventListener("load", function() {{
+        try {{
+          if (this.responseType === "json") {{
+            inspectPayload(this.response);
+          }} else if (!this.responseType || this.responseType === "text") {{
+            inspectPayload(this.responseText);
+          }}
+        }} catch (_e) {{}}
+      }});
+    }}
+    return origSend.apply(this, arguments);
+  }};
+}})();
+"""
 
 
 class WebViewDialog(QDialog):
@@ -27,39 +156,34 @@ class WebViewDialog(QDialog):
 
     def _setup_ui(self):
         """设置对话框 UI 布局。"""
-        # 设置对话框大小
         self.setMinimumSize(900, 600)
         self.resize(1000, 700)
 
-        # 主布局
         main_layout = QVBoxLayout(self)
         main_layout.setContentsMargins(8, 8, 8, 8)
         main_layout.setSpacing(8)
+        self.main_layout = main_layout
 
-        # 创建工具栏
         toolbar = QWidget()
         toolbar_layout = QHBoxLayout(toolbar)
         toolbar_layout.setContentsMargins(8, 4, 8, 4)
+        self.toolbar_layout = toolbar_layout
 
-        # 后退按钮
         self.back_button = PushButton(og.app.tr("后退"))
         self.back_button.setIcon(FluentIcon.LEFT_ARROW)
         self.back_button.clicked.connect(self._go_back)
         toolbar_layout.addWidget(self.back_button)
 
-        # 前进按钮
         self.forward_button = PushButton(og.app.tr("前进"))
         self.forward_button.setIcon(FluentIcon.RIGHT_ARROW)
         self.forward_button.clicked.connect(self._go_forward)
         toolbar_layout.addWidget(self.forward_button)
 
-        # 刷新按钮
         self.refresh_button = PushButton(og.app.tr("刷新"))
         self.refresh_button.setIcon(FluentIcon.SYNC)
         self.refresh_button.clicked.connect(self._refresh)
         toolbar_layout.addWidget(self.refresh_button)
 
-        # 在浏览器中打开按钮
         self.open_in_browser_button = PushButton(og.app.tr("在浏览器中打开"))
         self.open_in_browser_button.setIcon(FluentIcon.LINK)
         self.open_in_browser_button.clicked.connect(self._open_in_browser)
@@ -68,15 +192,12 @@ class WebViewDialog(QDialog):
         toolbar_layout.addStretch(1)
         main_layout.addWidget(toolbar)
 
-        # 创建 WebView
         self.web_view = QWebEngineView()
-        main_layout.addWidget(self.web_view, 1)  # stretch=1 让 WebView 占据剩余空间
+        main_layout.addWidget(self.web_view, 1)
 
-        # 连接信号
         self.web_view.titleChanged.connect(self._on_title_changed)
         self.web_view.urlChanged.connect(self._on_url_changed)
 
-        # 应用样式
         with contextlib.suppress(Exception):
             FluentStyleSheet.DIALOG.apply(self)
 
@@ -116,6 +237,98 @@ class WebViewDialog(QDialog):
         """关闭对话框时清理资源。"""
         self.web_view.setUrl(QUrl("about:blank"))
         super().closeEvent(event)
+
+
+class _HgCheckCapturePage(QWebEnginePage):
+    """自定义页面：截获注入脚本上报的 hg/check content，且不将其泄露到控制台日志。"""
+
+    content_detected = Signal(str)
+
+    def javaScriptConsoleMessage(self, level, message, lineNumber, sourceID):
+        content = parse_hg_check_console_message(message)
+        if content:
+            self.content_detected.emit(content)
+            return
+        super().javaScriptConsoleMessage(level, message, lineNumber, sourceID)
+
+
+class SklandMapContentDialog(WebViewDialog):
+    """内嵌森空岛官方地图登录弹窗，登录后自动拦截 hg/check 的 data.content 并关闭。"""
+
+    content_captured = Signal(str)
+
+    def __init__(self, parent=None, url: str = SKLAND_ENDFIELD_MAP_URL):
+        self.captured_content: str = ""
+        self._ephemeral_profile: QWebEngineProfile | None = None
+        self._capture_page: _HgCheckCapturePage | None = None
+        super().__init__(og.app.tr("登录森空岛获取地图同步 content"), url, parent)
+
+    def _setup_ui(self):
+        super()._setup_ui()
+
+        self.reset_login_button = PushButton(og.app.tr("重置登录态"))
+        self.reset_login_button.setIcon(FluentIcon.DELETE)
+        self.reset_login_button.clicked.connect(self._reset_login_session)
+        # 插在右侧 stretch 之前
+        insert_idx = max(0, self.toolbar_layout.count() - 1)
+        self.toolbar_layout.insertWidget(insert_idx, self.reset_login_button)
+
+        self.hint_label = BodyLabel(og.app.tr("请登录森空岛账号，登录成功后将自动获取并填入地图同步 content"))
+        self.hint_label.setWordWrap(True)
+        self.main_layout.insertWidget(1, self.hint_label)
+
+        # 使用独立的非持久化 Profile，多账号切换不串号且不将登录 Cookie 留在默认全局目录
+        profile = QWebEngineProfile(self)
+        script = QWebEngineScript()
+        script.setName("ok_ef_hg_check_sniffer")
+        script.setSourceCode(build_hg_check_sniffer_js())
+        script.setInjectionPoint(QWebEngineScript.InjectionPoint.DocumentCreation)
+        script.setWorldId(QWebEngineScript.ScriptWorldId.MainWorld)
+        script.setRunsOnSubFrames(True)
+        profile.scripts().insert(script)
+
+        page = _HgCheckCapturePage(profile, self.web_view)
+        page.content_detected.connect(self._on_content_detected)
+        self._ephemeral_profile = profile
+        self._capture_page = page
+        self.web_view.setPage(page)
+
+    def _reset_login_session(self):
+        """清空当前弹窗的临时登录 Cookie 并重新打开登录页。"""
+        if self._ephemeral_profile is not None:
+            with contextlib.suppress(Exception):
+                self._ephemeral_profile.cookieStore().deleteAllCookies()
+        self.captured_content = ""
+        self.hint_label.setText(og.app.tr("已重置登录态，请重新登录森空岛账号"))
+        self._load_url()
+
+    def _on_content_detected(self, content: str):
+        cleaned = str(content or "").strip()
+        if not cleaned or self.captured_content:
+            return
+        self.captured_content = cleaned
+        self.hint_label.setText(og.app.tr("已获取地图同步 content，正在自动填入..."))
+        self.content_captured.emit(cleaned)
+        self.accept()
+
+    def _cleanup_web_page(self):
+        with contextlib.suppress(Exception):
+            self.web_view.setUrl(QUrl("about:blank"))
+        if self._capture_page is not None:
+            page = self._capture_page
+            self._capture_page = None
+            with contextlib.suppress(Exception):
+                self.web_view.setPage(None)
+            with contextlib.suppress(Exception):
+                page.deleteLater()
+
+    def done(self, result: int):
+        self._cleanup_web_page()
+        super().done(result)
+
+    def closeEvent(self, event):
+        self._cleanup_web_page()
+        QDialog.closeEvent(self, event)
 
 
 def show_webview_dialog(title: str, url: str, parent=None) -> WebViewDialog:

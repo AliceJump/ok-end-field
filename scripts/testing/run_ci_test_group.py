@@ -20,6 +20,7 @@ TEST_GROUPS: dict[str, tuple[str, tuple[str, ...]]] = {
             "TestAccountKeyConfig.py",
             "TestAccountOverrideMixin.py",
             "TestAccountScopeStore.py",
+            "TestMapContentLoginDialog.py",
             "TestLoginMixin.py",
         ),
     ),

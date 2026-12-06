@@ -258,11 +258,18 @@ class AccountConfigTab(CustomTab):
             "地图同步 content",
             "当前账号的 hg/check data.content 值，用于官方地图位置同步",
         )
+        map_content_layout = QHBoxLayout()
+        map_content_layout.setContentsMargins(0, 0, 0, 0)
+        map_content_layout.setSpacing(8)
         self.map_content_edit = LineEdit()
         self.map_content_edit.setMinimumWidth(160)
-        self.map_content_edit.setMaximumWidth(420)
+        self.map_content_edit.setMaximumWidth(360)
         self.map_content_edit.setPlaceholderText(og.app.tr("只填写 data.content 的字符串值"))
-        map_content_row.add_widget(self.map_content_edit, stretch=0)
+        self.fetch_map_content_button = PushButton(og.app.tr("网页登录获取"))
+        self.fetch_map_content_button.setIcon(FluentIcon.GLOBE)
+        map_content_layout.addWidget(self.map_content_edit, stretch=1)
+        map_content_layout.addWidget(self.fetch_map_content_button, stretch=0)
+        map_content_row.add_layout(map_content_layout, stretch=0)
         selector_layout.addWidget(map_content_row)
 
         task_selector_row = LabelAndWidget("任务", "选择任务后自动渲染属性控件")
@@ -325,6 +332,7 @@ class AccountConfigTab(CustomTab):
         self.add_card(og.app.tr("状态"), status_widget)
 
         self.save_base_button.clicked.connect(self.save_base_settings)
+        self.fetch_map_content_button.clicked.connect(self.open_map_content_login_dialog)
         self.account_selector.currentTextChanged.connect(self.on_account_changed)
         self.task_selector.currentTextChanged.connect(self.on_task_changed)
         self.only_diff_switch.checkedChanged.connect(self.on_view_mode_changed)
@@ -672,12 +680,44 @@ class AccountConfigTab(CustomTab):
         account_key = self._current_account_key()
         account_name = self._current_account_name()
         self.current_map_account_key = account_key
+        fetch_btn = getattr(self, "fetch_map_content_button", None)
         if not account_key:
             self.current_map_value = ""
             self.map_content_edit.setText("")
+            if fetch_btn is not None:
+                fetch_btn.setEnabled(False)
             return
+        if fetch_btn is not None:
+            fetch_btn.setEnabled(True)
         self.current_map_value = get_account_map_content(account_key, account_name=account_name)
         self.map_content_edit.setText(self.current_map_value)
+
+    def _apply_captured_map_content(self, content: str) -> bool:
+        """将网页拦截到的 hg/check data.content 填入输入框并立即保存。"""
+        cleaned = str(content or "").strip()
+        if not cleaned or not self.current_map_account_key:
+            return False
+        self.map_content_edit.setText(cleaned)
+        self._save_pending_changes(show_status=False)
+        account = self.current_account_name or self._get_account_name_by_key(self.current_map_account_key)
+        message = og.app.tr("已自动获取并保存地图同步 content")
+        self._set_status(f"{message}：{account}" if account else message)
+        return True
+
+    def open_map_content_login_dialog(self) -> bool:
+        """打开内嵌森空岛登录页，自动拦截 hg/check 的 data.content 并保存。"""
+        if not self.current_map_account_key:
+            self._set_status(og.app.tr("请先选择账号"))
+            return False
+        from src.gui.WebViewDialog import SklandMapContentDialog
+
+        parent = self.window() if hasattr(self, "window") else None
+        dialog = SklandMapContentDialog(parent=parent)
+        dialog.exec()
+        captured = str(getattr(dialog, "captured_content", "") or "").strip()
+        if not captured:
+            return False
+        return self._apply_captured_map_content(captured)
 
     def on_task_changed(self, _):
         """Handle task selector change event, saving pending changes and reloading task editor."""
