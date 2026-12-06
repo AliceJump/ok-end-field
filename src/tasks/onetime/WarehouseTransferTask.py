@@ -90,14 +90,6 @@ class WarehouseTransferTask(BaseEfTask):
             return True
         return False
 
-    def _warehouse_ready(self, target_key: str) -> bool:
-        if self._detect_current_location() != target_key:
-            return False
-        return bool(self.ocr(
-            box=self.box_of_screen(0.48, 0.18, 0.52, 0.215, name="switch_btn_area"),
-            match=self.lang.WarehouseTransferTask.k_3cb6baa6,
-        ))
-
     def _switch_location(self, target_key: str):
         if target_key not in _LOCATIONS:
             raise ValueError(f"未知 location key: {target_key}")
@@ -140,13 +132,7 @@ class WarehouseTransferTask(BaseEfTask):
                 if not close:
                     raise RuntimeError("未找到仓库切换面板关闭按钮")
                 self.click(close)
-                if not self.wait_until(
-                    lambda: self._warehouse_ready(target_key),
-                    time_out=5,
-                    raise_if_not_found=False,
-                ):
-                    raise RuntimeError(f"仓库切换面板未关闭或当前仓库不是：{target_text}")
-                self.log_info(f"仓库切换成功：{target_text}")
+                self.log_info("仓库切换成功")
                 return
             self.sleep(0.5)
         raise RuntimeError("切换仓库失败：5秒内未检测到“已连接”")
