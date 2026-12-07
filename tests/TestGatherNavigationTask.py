@@ -39,10 +39,12 @@ class TestGatherNavigationTask(unittest.TestCase):
             setattr(task, name, Mock(side_effect=AssertionError(f"must not call {name}")))
         return task
 
-    def test_registered_visible_task_has_only_navigation_configuration(self):
+    def test_registered_debug_only_task_has_only_navigation_configuration(self):
         with tempfile.TemporaryDirectory() as directory, patch.object(Config, "config_folder", directory):
-            task = GatherNavigationTestTask(SimpleNamespace(scene=None, pause_start=None), SimpleNamespace())
-        self.assertTrue(task.visible)
+            task = GatherNavigationTestTask(SimpleNamespace(scene=None, pause_start=None, debug=False), SimpleNamespace())
+            debug_task = GatherNavigationTestTask(SimpleNamespace(scene=None, pause_start=None, debug=True), SimpleNamespace())
+        self.assertFalse(task.visible)
+        self.assertTrue(debug_task.visible)
         self.assertEqual(set(task.default_config), {"淤积点序列", "循环次数"})
         self.assertEqual(set(task.config_type), set(task.default_config))
         self.assertEqual(

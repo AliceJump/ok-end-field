@@ -17,6 +17,7 @@ class TemplateMonitorTask(BaseEfTask, TriggerTask):
         self.description = "持续检测指定模板，支持HSV帧处理器和反转"
         self.icon = Icons.Navigation
         self.trigger_interval = 0.5
+        self.visible = self.debug
 
         feature_options = [member.value for member in fL]
         hsv_options = [member.name for member in hR]
@@ -50,6 +51,22 @@ class TemplateMonitorTask(BaseEfTask, TriggerTask):
             }
         )
         self.validate_unique_sub_config_parents()
+
+    def on_create(self):
+        self.visible = bool(self.debug)
+        super().on_create()
+        if not self.visible:
+            self._enabled = False
+            if self.config is not None and self.config.get("_enabled", False):
+                self.config["_enabled"] = False
+
+    def enable(self):
+        if not self.visible:
+            self._enabled = False
+            if self.config is not None and self.config.get("_enabled", False):
+                self.config["_enabled"] = False
+            return
+        super().enable()
 
     def _parse_box(self, box_str):
         if not box_str or not box_str.strip():

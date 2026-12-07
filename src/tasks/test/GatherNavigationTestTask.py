@@ -20,7 +20,7 @@ class GatherNavigationTestTask(BattleTask):
         self.group_name = "工具与调试"
         self.group_icon = FluentIcon.DEVELOPER_TOOLS
         self.icon = FluentIcon.SEARCH
-        self.visible = True
+        self.visible = self.debug
         self.default_config = {"淤积点序列": ["武陵城"], "循环次数": 5}
         self.config_description = {
             "淤积点序列": "按顺序执行，可重复添加同一淤积点；滑索路线沿用全局滑索配置。",

@@ -16,6 +16,7 @@ class TestReloginTask(LoginMixin, BaseEfTask):
         self.group_name = "工具与调试"
         self.description = "游戏内登出后用同一账号重新进入，不切换账号、不杀游戏进程"
         self.icon = FluentIcon.SYNC
+        self.visible = self.debug
 
     def run(self):
         try:

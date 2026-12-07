@@ -20,7 +20,7 @@ class LiaisonAlignmentTestTask(Common, LiaisonMixin):
         self.group_name = "工具与调试"
         self.group_icon = FluentIcon.DEVELOPER_TOOLS
         self.icon = FluentIcon.SEARCH
-        self.visible = True
+        self.visible = self.debug
         self.default_config = {"循环次数": 5}
         self.config_description = {"循环次数": "每轮重新传送并完成一次对中；0 表示持续循环，直到手动停止。"}
         self.config_type = {"循环次数": {"min": 0, "max": 100000}}

@@ -39,10 +39,12 @@ class TestLiaisonAlignmentTask(unittest.TestCase):
         task.send_key_up = Mock()
         return task
 
-    def test_registered_visible_task_has_only_loop_count(self):
+    def test_registered_debug_only_task_has_only_loop_count(self):
         with tempfile.TemporaryDirectory() as directory, patch.object(Config, "config_folder", directory):
-            task = LiaisonAlignmentTestTask(SimpleNamespace(scene=None, pause_start=None), SimpleNamespace())
-        self.assertTrue(task.visible)
+            task = LiaisonAlignmentTestTask(SimpleNamespace(scene=None, pause_start=None, debug=False), SimpleNamespace())
+            debug_task = LiaisonAlignmentTestTask(SimpleNamespace(scene=None, pause_start=None, debug=True), SimpleNamespace())
+        self.assertFalse(task.visible)
+        self.assertTrue(debug_task.visible)
         self.assertEqual(task.default_config, {"循环次数": 5})
         self.assertEqual(set(task.config_type), {"循环次数"})
         self.assertIn(
