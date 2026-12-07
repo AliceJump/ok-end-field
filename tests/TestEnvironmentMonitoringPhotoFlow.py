@@ -208,7 +208,6 @@ class TestEnvironmentMonitoringPhotoFlow(unittest.TestCase):
 
         attempts = iter((failed_transfer, lambda: {"name": "表象"}, lambda: None))
         task.prepare_observation.side_effect = lambda: next(attempts)()
-        task.navigate_observation.side_effect = None
         task.photograph_observation.side_effect = None
         task.photograph_observation.return_value = True
         self.assertTrue(EnvironmentMonitoringPhotoTask.run.__wrapped__(task))
@@ -219,7 +218,7 @@ class TestEnvironmentMonitoringPhotoFlow(unittest.TestCase):
     def test_all_observations_failed_reports_failure(self):
         task = self.task()
         task.prepare_observation.side_effect = [{"name": "小池荷"}, {"name": "表象"}, None]
-        task.navigate_observation.side_effect = RuntimeError("路线失败")
+        task.in_world.side_effect = RuntimeError("路线失败")
         self.assertFalse(EnvironmentMonitoringPhotoTask.run.__wrapped__(task))
         task.mark_task_failure.assert_called_once()
         message = task.mark_task_failure.call_args.args[0]
@@ -230,7 +229,7 @@ class TestEnvironmentMonitoringPhotoFlow(unittest.TestCase):
     def test_failed_recovery_stops_further_observations(self):
         task = self.task()
         task.prepare_observation.return_value = {"name": "小池荷"}
-        task.navigate_observation.side_effect = RuntimeError("路线失败")
+        task.in_world.side_effect = RuntimeError("路线失败")
         task.ensure_main.side_effect = RuntimeError("无法恢复主界面")
         self.assertFalse(EnvironmentMonitoringPhotoTask.run.__wrapped__(task))
         task.prepare_observation.assert_called_once()
@@ -239,7 +238,7 @@ class TestEnvironmentMonitoringPhotoFlow(unittest.TestCase):
     def test_success_before_failure_still_reports_success(self):
         task = self.task()
         task.prepare_observation.side_effect = [{"name": "小池荷"}, {"name": "表象"}, None]
-        task.navigate_observation.side_effect = [None, RuntimeError("路线失败")]
+        task.in_world.side_effect = [True, RuntimeError("路线失败")]
         task.photograph_observation.side_effect = None
         task.photograph_observation.return_value = True
         self.assertTrue(EnvironmentMonitoringPhotoTask.run.__wrapped__(task))
@@ -249,7 +248,6 @@ class TestEnvironmentMonitoringPhotoFlow(unittest.TestCase):
     def test_failed_photo_does_not_block_successful_observation(self):
         task = self.task()
         task.prepare_observation.side_effect = [{"name": "小池荷"}, {"name": "表象"}, None]
-        task.navigate_observation.side_effect = None
         task.photograph_observation.side_effect = [False, True]
         self.assertTrue(EnvironmentMonitoringPhotoTask.run.__wrapped__(task))
         self.assertEqual(task.completed_observations, {"pool_lotus", "thillu"})
@@ -298,13 +296,6 @@ class TestEnvironmentMonitoringPhotoFlow(unittest.TestCase):
         task.observation_key.side_effect = lambda title: EnvironmentMonitoringPhotoTask.observation_key(task, title)
         task.observation_route.side_effect = lambda title: EnvironmentMonitoringPhotoTask.observation_route(task, title)
 
-        def navigate_observation(observation):
-            route_class = task.observation_route(observation["name"])
-            if callable(route_class) and task.navigation is None:
-                task.navigation = route_class(task)
-            return EnvironmentMonitoringPhotoTask.navigate_observation(task, observation)
-
-        task.navigate_observation.side_effect = navigate_observation
         task.photograph_observation.side_effect = lambda: EnvironmentMonitoringPhotoTask.photograph_observation(task)
         task.process_observation.side_effect = lambda observation: EnvironmentMonitoringPhotoTask.process_observation(
             task, observation
@@ -697,18 +688,16 @@ class TestEnvironmentMonitoringPhotoFlow(unittest.TestCase):
             {"name": "表象", "terminal": "marker_stone"},
             None,
         ]
-        task.navigate_observation.side_effect = None
         task.photograph_observation.side_effect = None
         task.photograph_observation.return_value = True
         self.assertTrue(EnvironmentMonitoringPhotoTask.run.__wrapped__(task))
-        self.assertEqual(task.navigate_observation.call_count, 2)
+        self.assertEqual(task.in_world.call_count, 2)
         self.assertEqual(task.photograph_observation.call_count, 2)
         self.assertEqual(task.completed_observations, {"pool_lotus", "thillu"})
 
     def test_run_stops_after_six_observations(self):
         task = self.task()
         task.prepare_observation.side_effect = [{"name": "小池荷", "terminal": "outskirts"} for _ in range(7)]
-        task.navigate_observation.side_effect = None
         task.photograph_observation.side_effect = None
         task.photograph_observation.return_value = True
         self.assertTrue(EnvironmentMonitoringPhotoTask.run.__wrapped__(task))

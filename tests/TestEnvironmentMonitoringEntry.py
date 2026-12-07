@@ -60,7 +60,7 @@ class TestEnvironmentMonitoringEntry(unittest.TestCase):
 
         task.navigate_grid_to = Mock(side_effect=fail)
         with self.assertRaisesRegex(RuntimeError, "route failed"):
-            task.navigate_observation({"name": "古树"})
+            task.navigation.navigate_to_observation()
         self.assertIs(locator.search_entries, previous)
 
     def test_navigation_without_search_entries_does_not_start_position_service(self):
@@ -69,7 +69,7 @@ class TestEnvironmentMonitoringEntry(unittest.TestCase):
         task.navigation.run_route = Mock()
         task.observation_route = Mock(return_value=EnvironmentMonitoringRoute)
         task.ensure_runtime_position_service = Mock()
-        task.navigate_observation({"name": "桃树"})
+        task.navigation.navigate_to_observation()
         task.navigation.run_route.assert_called_once_with("原地取景", ())
         task.ensure_runtime_position_service.assert_not_called()
 
@@ -253,13 +253,15 @@ class TestEnvironmentMonitoringEntry(unittest.TestCase):
             ]
         )
         task.enter_observation = Mock()
-        task.navigate_observation = Mock(side_effect=RuntimeError("导航失败"))
         task.photograph_observation = Mock()
         task.mark_task_failure = Mock()
         task.tr = lambda text: text
-        with patch.object(TianshiPillarRoute, "transfer") as transfer:
+        with (
+            patch.object(TianshiPillarRoute, "transfer") as transfer,
+            patch.object(TianshiPillarRoute, "navigate_to_observation", side_effect=RuntimeError("导航失败")) as navigate,
+        ):
             self.assertFalse(EnvironmentMonitoringPhotoTask.run.__wrapped__(task))
-        task.navigate_observation.assert_called_once()
+        navigate.assert_called_once()
         transfer.assert_called_once()
         task.enter_observation.assert_called_once()
         task.photograph_observation.assert_not_called()

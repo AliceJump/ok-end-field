@@ -19,7 +19,7 @@ class EnvironmentMonitoringRoute:  # 共用传送后移动与状态检查
         self.transfer()
         self.confirm_arrival()
         self.task.log_info(f"[environment-monitoring] arrived: {self.task.selected_observation}")
-        self.task.navigate_observation(self.task.selected_observation)
+        self.navigate_to_observation()
         if not self.task.photograph_observation():
             raise RuntimeError("未能调整到满足条件的取景角度")
 
