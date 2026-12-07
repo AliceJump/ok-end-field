@@ -4,7 +4,7 @@ from typing import ClassVar
 from src.data.FeatureList import FeatureList as fL  # 复用地图传送点模板
 
 
-class EnvironmentMonitoringRoute:  # 到达传送落点后直接取景
+class EnvironmentMonitoringRoute:
     photo_direction = "right"  # 默认向右取景
 
     def __init__(self, task):  # 复用所属任务的输入与生命周期
@@ -53,22 +53,6 @@ class EnvironmentMonitoringRoute:  # 到达传送落点后直接取景
         if service is not None:
             service.invalidate_visual_position()
 
-class NavigatedObservationRoute(EnvironmentMonitoringRoute):
-    search_entries: ClassVar[dict[str, tuple[str, ...]] | None] = None
-    map_id = "map02"
-    name = "环境监测"
-    goal_tier = None
-
-    def navigate_to_observation(self):
-        service = self.task.ensure_runtime_position_service(force_start=True)
-        preselection = (
-            service.visual_cold_start_preselection(self.search_entries) if service is not None else nullcontext()
-        )
-        with preselection:
-            options = {"goal_tier": self.goal_tier} if self.goal_tier is not None else {}
-            if not self.task.navigate_grid_to(self.goal, map_id=self.map_id, **options):
-                raise RuntimeError(f"{self.name}导航失败")
-
     def hold_route_key(self, key, duration, sprint=False):  # 执行可中止的移动操作
         task = self.task  # 使用所属任务输入
         task._require_input_focus()  # 每段移动前确认焦点
@@ -91,24 +75,41 @@ class NavigatedObservationRoute(EnvironmentMonitoringRoute):
             raise RuntimeError(f"{name}路线结束后未恢复大世界")  # 不在异常状态进入相机
 
 
-class PoolLotusRoute(NavigatedObservationRoute):  # 小池荷传送后短路线
+class NavigatedObservationRoute(EnvironmentMonitoringRoute):
+    search_entries: ClassVar[dict[str, tuple[str, ...]] | None] = None
+    map_id = "map02"
+    name = "环境监测"
+    goal_tier = None
+
+    def navigate_to_observation(self):
+        service = self.task.ensure_runtime_position_service(force_start=True)
+        preselection = (
+            service.visual_cold_start_preselection(self.search_entries) if service is not None else nullcontext()
+        )
+        with preselection:
+            options = {"goal_tier": self.goal_tier} if self.goal_tier is not None else {}
+            if not self.task.navigate_grid_to(self.goal, map_id=self.map_id, **options):
+                raise RuntimeError(f"{self.name}导航失败")
+
+
+class PoolLotusRoute(EnvironmentMonitoringRoute):  # 小池荷传送后短路线
     def navigate_to_observation(self):  # 向前一步，再向右走到竹子旁
         self.run_route("小池荷", (("w", 0.5), ("d", 3)))  # 保留已验证的移动时长
 
 
-class MysteriousGraffitiRoute(NavigatedObservationRoute):  # 谜之生物涂鸦传送后路线
+class MysteriousGraffitiRoute(EnvironmentMonitoringRoute):  # 谜之生物涂鸦传送后路线
     photo_direction = "down"  # 向下取景
 
     def navigate_to_observation(self):  # 传送后前进
         self.run_route("谜之生物的涂鸦", (("w", 2),), sprint=True)  # 向前冲刺两秒
 
 
-class GlowingLankybeastRoute(NavigatedObservationRoute):  # 吐虫长股兽传送后短路线
+class GlowingLankybeastRoute(EnvironmentMonitoringRoute):  # 吐虫长股兽传送后短路线
     def navigate_to_observation(self):  # 传送后向后、向右移动
         self.run_route("吐虫长股兽", (("s", 1), ("d", 3)), sprint=True)  # 已验证的冲刺路线
 
 
-class CisternOriginiumSlugsRoute(NavigatedObservationRoute):  # 普通蓄水源石虫传送后短路线
+class CisternOriginiumSlugsRoute(EnvironmentMonitoringRoute):  # 普通蓄水源石虫传送后短路线
     photo_direction = "left"  # 向左取景
 
     def navigate_to_observation(self):  # 保持传送后的朝向，向后冲刺到取景位置
@@ -129,7 +130,7 @@ class AncientTreeRoute(NavigatedObservationRoute):  # 古树世界坐标路线
     name = "古树"
 
 
-class AnnularWaterfallRoute(NavigatedObservationRoute):  # 环形瀑布传送后路线
+class AnnularWaterfallRoute(EnvironmentMonitoringRoute):  # 环形瀑布传送后路线
     photo_direction = "up"  # 向上取景
 
     def navigate_to_observation(self):  # 先左走一步，再按顺序冲刺
