@@ -592,10 +592,12 @@ class TestEnvironmentMonitoringEntry(unittest.TestCase):
         task.get_runtime_position_service = Mock(return_value=service)
         task._wait_for_transfer_arrival.return_value = False
         with self.assertRaisesRegex(RuntimeError, "未确认到达"):
-            EnvironmentMonitoringRoute(task).confirm_arrival()
+            NavigatedObservationRoute(task).confirm_arrival()
         service.invalidate_visual_position.assert_not_called()
         task._wait_for_transfer_arrival.return_value = True
         EnvironmentMonitoringRoute(task).confirm_arrival()
+        task.get_runtime_position_service.assert_not_called()
+        NavigatedObservationRoute(task).confirm_arrival()
         service.invalidate_visual_position.assert_called_once_with()
 
     def test_generic_cancel_or_locator_alone_cannot_confirm_tracking(self):

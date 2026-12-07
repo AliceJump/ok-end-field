@@ -49,9 +49,6 @@ class EnvironmentMonitoringRoute:
     def confirm_arrival(self):  # 共用传送到达检查
         if not self.task._wait_for_transfer_arrival():  # 等待大世界稳定出现
             raise RuntimeError("环境监测传送后未确认到达")  # 不在异常界面继续
-        service = self.task.get_runtime_position_service()
-        if service is not None:
-            service.invalidate_visual_position()
 
     def hold_route_key(self, key, duration, sprint=False):  # 执行可中止的移动操作
         task = self.task  # 使用所属任务输入
@@ -80,6 +77,12 @@ class NavigatedObservationRoute(EnvironmentMonitoringRoute):
     map_id = "map02"
     name = "环境监测"
     goal_tier = None
+
+    def confirm_arrival(self):
+        super().confirm_arrival()
+        service = self.task.get_runtime_position_service()
+        if service is not None:
+            service.invalidate_visual_position()
 
     def navigate_to_observation(self):
         service = self.task.ensure_runtime_position_service(force_start=True)
