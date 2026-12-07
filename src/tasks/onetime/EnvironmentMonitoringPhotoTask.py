@@ -284,7 +284,7 @@ class EnvironmentMonitoringPhotoTask(ZipLineMixin, GridNavigationMixin, MapMixin
         if not self.wait_ui_stable():  # 等待地图上的按钮稳定
             raise RuntimeError("环境监测任务地图未稳定")  # 禁止点击过渡画面
 
-    def prepare_observation(self):  # 自动前往当前支持的观察点
+    def prepare_observation(self):  # 选择并接取当前支持的观察点
         self.selected_observation = None  # 清除上轮结果
         self.open_monitoring()  # 每次从明确入口开始
         for terminal in self.TERMINAL_LEFTS:  # 按固定左右顺序遍历两个终端
@@ -308,8 +308,6 @@ class EnvironmentMonitoringPhotoTask(ZipLineMixin, GridNavigationMixin, MapMixin
                 }  # 先记录点位以便失败后跳过
                 self.enter_observation(observation)  # 接取或继续所选观察点
                 self.navigation = navigation_class(self)  # 同一组件负责传送与后续移动
-                self.navigation.transfer()  # 根据点位选择传送方式
-                self.log_info(f"[environment-monitoring] arrived: {self.selected_observation}")  # 记录实际到达任务
                 return self.selected_observation  # 一次只处理一个观察点
         self.log_info("[environment-monitoring] 没有符合条件的观察点，跳过")  # 没有支持的委托属于正常结果
         return None  # 不需要传送或执行后续路线
@@ -469,7 +467,7 @@ class EnvironmentMonitoringPhotoTask(ZipLineMixin, GridNavigationMixin, MapMixin
         navigation_class = self.observation_route(name)  # 获取当前点位注册的导航类
         if not callable(navigation_class):  # 路线缺失时不得继续相机阶段
             raise RuntimeError(f"未支持观察点导航：{name}")  # 未注册或无效的路线直接停止
-        self.navigation.run()  # 每个点位统一通过 run 执行导航
+        self.navigation.navigate_to_observation()
 
     def photograph_observation(self):  # 共用取景与拍照流程
         if not self.prepare_photo()["photo_ready"]:  # 未满足条件时不拍照
@@ -479,9 +477,13 @@ class EnvironmentMonitoringPhotoTask(ZipLineMixin, GridNavigationMixin, MapMixin
 
     def process_observation(self, observation):
         self.selected_observation = observation
-        self.navigate_observation(observation)
-        if not self.photograph_observation():
-            raise RuntimeError("未能调整到满足条件的取景角度")
+        if self.navigation is None:
+            name = observation["name"]
+            route_class = self.observation_route(name)
+            if not callable(route_class):
+                raise RuntimeError(f"未支持观察点导航：{name}")
+            self.navigation = route_class(self)
+        self.navigation.run()
         self.completed_observations.add(self.observation_key(observation["name"]))
 
     def run(self):  # GUI 与一键日常共用完整流程
@@ -493,10 +495,10 @@ class EnvironmentMonitoringPhotoTask(ZipLineMixin, GridNavigationMixin, MapMixin
                 self.navigation = None  # 每轮清除上一次观察点的导航组件
                 self.selected_observation = None  # 避免入口失败误用上一轮点位
                 try:  # 仅已确定点位的失败可以跳过
-                    observation = self.prepare_observation()  # 自动选择当前支持的观察点并传送
+                    observation = self.prepare_observation()  # 选择并接取当前支持的观察点
                     if observation is None:  # 当前没有符合条件的观察点
                         break  # 汇总本次执行结果
-                    self.process_observation(observation)  # 导航并拍照
+                    self.process_observation(observation)  # 传送、导航并拍照
                     succeeded += 1  # 拍照成功后计数
                 except TaskDisabledException:  # 用户中止必须立即传递
                     raise  # 不继续下一个点位

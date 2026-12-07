@@ -15,6 +15,14 @@ class EnvironmentMonitoringRoute:  # 共用传送后移动与状态检查
         self.task = task  # 不创建独立执行器
 
     def run(self):
+        """Execute the selected observation from transfer through closing the photo preview."""
+        self.transfer()
+        self.task.log_info(f"[environment-monitoring] arrived: {self.task.selected_observation}")
+        self.task.navigate_observation(self.task.selected_observation)
+        if not self.task.photograph_observation():
+            raise RuntimeError("未能调整到满足条件的取景角度")
+
+    def navigate_to_observation(self):
         service = self.task.ensure_runtime_position_service(force_start=True)
         preselection = (
             service.visual_cold_start_preselection(self.search_entries) if service is not None else nullcontext()
@@ -80,26 +88,26 @@ class EnvironmentMonitoringRoute:  # 共用传送后移动与状态检查
 
 
 class PoolLotusRoute(EnvironmentMonitoringRoute):  # 小池荷传送后短路线
-    def run(self):  # 向前一步，再向右走到竹子旁
+    def navigate_to_observation(self):  # 向前一步，再向右走到竹子旁
         self.run_route("小池荷", (("w", 0.5), ("d", 3)))  # 保留已验证的移动时长
 
 
 class MysteriousGraffitiRoute(EnvironmentMonitoringRoute):  # 谜之生物涂鸦传送后路线
     photo_direction = "down"  # 向下取景
 
-    def run(self):  # 传送后前进
+    def navigate_to_observation(self):  # 传送后前进
         self.run_route("谜之生物的涂鸦", (("w", 2),), sprint=True)  # 向前冲刺两秒
 
 
 class GlowingLankybeastRoute(EnvironmentMonitoringRoute):  # 吐虫长股兽传送后短路线
-    def run(self):  # 传送后向后、向右移动
+    def navigate_to_observation(self):  # 传送后向后、向右移动
         self.run_route("吐虫长股兽", (("s", 1), ("d", 3)), sprint=True)  # 已验证的冲刺路线
 
 
 class CisternOriginiumSlugsRoute(EnvironmentMonitoringRoute):  # 普通蓄水源石虫传送后短路线
     photo_direction = "left"  # 向左取景
 
-    def run(self):  # 保持传送后的朝向，向后冲刺到取景位置
+    def navigate_to_observation(self):  # 保持传送后的朝向，向后冲刺到取景位置
         self.run_route("蓄水源石虫", (("s", 7),), sprint=True)  # 后退冲刺到取景位置
 
 
@@ -120,7 +128,7 @@ class AncientTreeRoute(EnvironmentMonitoringRoute):  # 古树世界坐标路线
 class AnnularWaterfallRoute(EnvironmentMonitoringRoute):  # 环形瀑布传送后路线
     photo_direction = "up"  # 向上取景
 
-    def run(self):  # 先左走一步，再按顺序冲刺
+    def navigate_to_observation(self):  # 先左走一步，再按顺序冲刺
         self.run_route("环形瀑布", (("a", 0.5),))  # 一步暂按半秒估计
         self.run_route("环形瀑布", (("w", 5), ("d", 2), ("w", 1)), sprint=True)  # 按指定时间冲刺
 
@@ -156,7 +164,7 @@ class EternalSunsetRoute(EnvironmentMonitoringRoute):  # 栖霞驻影世界坐�
 
 
 class StationaryObservationRoute(EnvironmentMonitoringRoute):  # 传送落点即可取景
-    def run(self):  # 原地等待传送后大世界稳定
+    def navigate_to_observation(self):  # 原地等待传送后大世界稳定
         self.run_route("原地取景", ())  # 原地等待大世界稳定
 
 
@@ -222,9 +230,9 @@ class TreeOfTheOldCourtyardRoute(EnvironmentMonitoringRoute):
     goal_tier = "scene_map02_lv004_layer_tips_2"
     name = "旧庭树"
 
-    def run(self):
+    def navigate_to_observation(self):
         self.run_route(self.name, (("w", 1), ("a", 3)), sprint=True)
-        super().run()
+        super().navigate_to_observation()
 
 
 class QiyunEcologyRoute(EnvironmentMonitoringRoute):

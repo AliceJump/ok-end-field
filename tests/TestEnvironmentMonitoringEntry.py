@@ -83,10 +83,10 @@ class TestEnvironmentMonitoringEntry(unittest.TestCase):
                     route = EnvironmentMonitoringRoute(task)
                     route.goal = (1.0, 2.0)
                     if success:
-                        route.run()
+                        route.navigate_to_observation()
                     else:
                         with self.assertRaisesRegex(RuntimeError, "环境监测导航失败"):
-                            route.run()
+                            route.navigate_to_observation()
                     task.navigate_grid_to.assert_called_once_with((1.0, 2.0), map_id="map02")
 
     @staticmethod
@@ -719,7 +719,7 @@ class TestEnvironmentMonitoringEntry(unittest.TestCase):
         task = self.prepare_task([{"name": "古树"}], [requested, {"name": "枯枝"}])
         result = task.prepare_observation()
         task.enter_observation.assert_called_once_with(requested)
-        task.open_observation_map.assert_called_once_with()
+        task.open_observation_map.assert_not_called()
         self.assertEqual(result["name"], "“小池荷”")
         self.assertEqual(result["terminal"], "marker_stone")
         self.assertEqual(
@@ -801,11 +801,11 @@ class TestEnvironmentMonitoringEntry(unittest.TestCase):
         task.navigate_grid_to = Mock(return_value=True)
         route = IndoorCropsRoute(task)
         self.assertEqual(route.photo_direction, "left")
-        route.run()
+        route.navigate_to_observation()
         task.navigate_grid_to.assert_called_once_with((-1371.23, -540.71), map_id="map02")
         task.navigate_grid_to.return_value = False
         with self.assertRaisesRegex(RuntimeError, "室内作物导航失败"):
-            route.run()
+            route.navigate_to_observation()
 
     def test_hanging_vines_transfer_uses_lower_right_map_region(self):
         task = Mock()
@@ -839,10 +839,10 @@ class TestEnvironmentMonitoringEntry(unittest.TestCase):
                 route = AutumnGoldRoute(task)
                 self.assertEqual(route.photo_direction, "right")
                 if success:
-                    route.run()
+                    route.navigate_to_observation()
                 else:
                     with self.assertRaisesRegex(RuntimeError, "金秋时导航失败"):
-                        route.run()
+                        route.navigate_to_observation()
                 task.navigate_grid_to.assert_called_once_with((-1628.62, -1267.79), map_id="map02")
 
     def test_tianshi_pillar_matches_title_with_missing_character(self):
@@ -949,8 +949,9 @@ class TestEnvironmentMonitoringEntry(unittest.TestCase):
         track = Box(1817, 976, 34, 34)
         task.find_one.side_effect = lambda feature, **kwargs: track if feature == fL.transfer_go else None
         task._wait_for_transfer_arrival.return_value = False
+        task.prepare_observation()
         with self.assertRaisesRegex(RuntimeError, "未确认到达"):
-            task.prepare_observation()
+            task.navigation.run()
         task.to_near_transfer_point.assert_called_once_with(need_track=False)
         self.assertEqual(task.selected_observation["name"], "小池荷")
         self.assertFalse(any("arrived:" in str(c) for c in task.log_info.call_args_list))
@@ -987,10 +988,10 @@ class TestEnvironmentMonitoringEntry(unittest.TestCase):
 
                 task.navigate_grid_to = Mock(side_effect=navigate)
                 if success:
-                    route.run()
+                    route.navigate_to_observation()
                 else:
                     with self.assertRaisesRegex(RuntimeError, "旧庭树导航失败"):
-                        route.run()
+                        route.navigate_to_observation()
                 task.navigate_grid_to.assert_called_once_with(
                     (-1322.59, -1001.68),
                     map_id="map02",
