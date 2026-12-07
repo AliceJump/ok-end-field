@@ -34,6 +34,7 @@ TEST_GROUPS: dict[str, tuple[str, tuple[str, ...]]] = {
             "TestParamPreviewPopupLifecycle.py",
             "TestTaskConfigLockPatch.py",
             "TestTaskConfigUiAudit.py",
+            "TestTemplateMonitorTask.py",
             "TestConditionalRotationGui.py",
         ),
     ),
