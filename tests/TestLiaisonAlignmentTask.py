@@ -41,8 +41,12 @@ class TestLiaisonAlignmentTask(unittest.TestCase):
 
     def test_registered_debug_only_task_has_only_loop_count(self):
         with tempfile.TemporaryDirectory() as directory, patch.object(Config, "config_folder", directory):
-            task = LiaisonAlignmentTestTask(SimpleNamespace(scene=None, pause_start=None, debug=False), SimpleNamespace())
-            debug_task = LiaisonAlignmentTestTask(SimpleNamespace(scene=None, pause_start=None, debug=True), SimpleNamespace())
+            task = LiaisonAlignmentTestTask(
+                SimpleNamespace(scene=None, pause_start=None, debug=False), SimpleNamespace()
+            )
+            debug_task = LiaisonAlignmentTestTask(
+                SimpleNamespace(scene=None, pause_start=None, debug=True), SimpleNamespace()
+            )
         self.assertFalse(task.visible)
         self.assertTrue(debug_task.visible)
         self.assertEqual(task.default_config, {"循环次数": 5})
