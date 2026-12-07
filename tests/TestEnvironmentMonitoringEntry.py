@@ -583,7 +583,7 @@ class TestEnvironmentMonitoringEntry(unittest.TestCase):
         task.find_one.assert_any_call(fL.one_task_to_map, box=task.box.bottom_right)
         task.wait_click_feature.assert_not_called()
         task.to_near_transfer_point.assert_called_once_with(need_track=False)
-        task._wait_for_transfer_arrival.assert_called_once_with()
+        task._wait_for_transfer_arrival.assert_not_called()
 
     def test_only_confirmed_transfer_invalidates_previous_visual_anchor(self):
         task = self.task()

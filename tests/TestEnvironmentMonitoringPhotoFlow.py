@@ -92,7 +92,7 @@ class TestEnvironmentMonitoringPhotoFlow(unittest.TestCase):
         EnvironmentMonitoringRoute(task).transfer()
         task.open_observation_map.assert_called_once_with()
         task.to_near_transfer_point.assert_called_once_with(need_track=False)
-        task._wait_for_transfer_arrival.assert_called_once_with()
+        task._wait_for_transfer_arrival.assert_not_called()
 
     def test_quick_transfer_failure_does_not_check_arrival(self):
         task = self.task()
@@ -134,7 +134,7 @@ class TestEnvironmentMonitoringPhotoFlow(unittest.TestCase):
         task.clear_icon_in_map.assert_called_once()
         task.zoom_map_out.assert_called_once()
         task._wait_click_transfer_go.assert_called_once_with()
-        task._wait_for_transfer_arrival.assert_called_once_with()
+        task._wait_for_transfer_arrival.assert_not_called()
         task.wait_click_feature.assert_called_once_with(
             fL.transfer_point,
             box=task.box_of_screen(0.05, 0.02, 0.5, 0.5),
@@ -150,7 +150,6 @@ class TestEnvironmentMonitoringPhotoFlow(unittest.TestCase):
                 "zoom_map_out",
                 "wait_click_feature",
                 "_wait_click_transfer_go",
-                "_wait_for_transfer_arrival",
             ],
         )
 

@@ -17,6 +17,7 @@ class EnvironmentMonitoringRoute:  # 共用传送后移动与状态检查
     def run(self):
         """Execute the selected observation from transfer through closing the photo preview."""
         self.transfer()
+        self.confirm_arrival()
         self.task.log_info(f"[environment-monitoring] arrived: {self.task.selected_observation}")
         self.task.navigate_observation(self.task.selected_observation)
         if not self.task.photograph_observation():
@@ -36,7 +37,6 @@ class EnvironmentMonitoringRoute:  # 共用传送后移动与状态检查
         self.task.open_observation_map()  # 共用任务追踪与地图检查
         if not self.task.to_near_transfer_point(need_track=False):  # 使用快捷传送
             raise RuntimeError("环境监测快捷传送失败")  # 不在传送失败后继续
-        self.confirm_arrival()  # 验证传送完成
 
     def transfer_from_map_region(self, region, region_name, open_map=True):  # 按指定地图区域选择传送点
         task = self.task  # 复用所属任务的地图操作
@@ -56,7 +56,6 @@ class EnvironmentMonitoringRoute:  # 共用传送后移动与状态检查
             raise RuntimeError(f"未找到{region_name}传送点")  # 不盲目传送
         if not task._wait_click_transfer_go():  # 点击所选传送点的传送按钮
             raise RuntimeError("未找到传送按钮")  # 不把选中当成传送
-        self.confirm_arrival()  # 验证传送完成
 
     def confirm_arrival(self):  # 共用传送到达检查
         if not self.task._wait_for_transfer_arrival():  # 等待大世界稳定出现
@@ -195,7 +194,7 @@ class HangingVinesRoute(EnvironmentMonitoringRoute):  # 垂藤的地图传送入
     name = "垂藤"
 
     def transfer(self):  # 垂藤从地图右下半区寻找传送点
-        self.transfer_from_map_region((0.5, 0.5, 1.0, 1.0), "右下方")  # 复用清标记、缩图和传送确认
+        self.transfer_from_map_region((0.5, 0.5, 1.0, 1.0), "右下方")
 
 
 class PlantObservationRoute(HangingVinesRoute):
