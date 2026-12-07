@@ -24,7 +24,7 @@ from src.tasks.onetime.EnvironmentMonitoringRoute import (
     HangingVinesRoute,
     IndoorCropsRoute,
     PoolLotusRoute,
-    StationaryObservationRoute,
+    NavigatedObservationRoute,
     TianshiPillarRoute,
 )
 
@@ -35,7 +35,7 @@ class TestEnvironmentMonitoringEntry(unittest.TestCase):
     def test_navigation_uses_route_search_entries_and_exits_on_failure(self):
         task = self.task()
         layers = {"map02": ("__main__", "floor_a")}
-        task.navigation = EnvironmentMonitoringRoute(task)
+        task.navigation = NavigatedObservationRoute(task)
         task.navigation.search_entries = layers
         task.navigation.goal = (1.0, 2.0)
         task.observation_route = Mock(return_value=EnvironmentMonitoringRoute)
@@ -65,12 +65,11 @@ class TestEnvironmentMonitoringEntry(unittest.TestCase):
 
     def test_navigation_without_search_entries_does_not_start_position_service(self):
         task = self.task()
-        task.navigation = StationaryObservationRoute(task)
-        task.navigation.run_route = Mock()
-        task.observation_route = Mock(return_value=EnvironmentMonitoringRoute)
+        task.navigation = EnvironmentMonitoringRoute(task)
         task.ensure_runtime_position_service = Mock()
+        task.navigate_grid_to = Mock()
         task.navigation.navigate_to_observation()
-        task.navigation.run_route.assert_called_once_with("原地取景", ())
+        task.navigate_grid_to.assert_not_called()
         task.ensure_runtime_position_service.assert_not_called()
 
     def test_grid_route_without_visual_source_still_delegates_to_navigation(self):
@@ -80,7 +79,7 @@ class TestEnvironmentMonitoringEntry(unittest.TestCase):
                     task = self.task()
                     task.ensure_runtime_position_service.return_value = service
                     task.navigate_grid_to = Mock(return_value=success)
-                    route = EnvironmentMonitoringRoute(task)
+                    route = NavigatedObservationRoute(task)
                     route.goal = (1.0, 2.0)
                     if success:
                         route.navigate_to_observation()
@@ -157,8 +156,8 @@ class TestEnvironmentMonitoringEntry(unittest.TestCase):
 
     def test_peach_tree_uses_stationary_navigation(self):
         task = self.task()
-        self.assertIs(task.observation_route("念念家的桃树"), StationaryObservationRoute)
-        self.assertIs(task.observation_route("桃树"), StationaryObservationRoute)
+        self.assertIs(task.observation_route("念念家的桃树"), EnvironmentMonitoringRoute)
+        self.assertIs(task.observation_route("桃树"), EnvironmentMonitoringRoute)
 
     def test_cleansing_jade_uses_stationary_route_in_all_locales(self):
         self.assert_localized_routes(
@@ -171,9 +170,9 @@ class TestEnvironmentMonitoringEntry(unittest.TestCase):
                 "ko_KR": "수옥",
                 "es_ES": "Jade purificador",
             },
-            StationaryObservationRoute,
+            EnvironmentMonitoringRoute,
         )
-        self.assertEqual(StationaryObservationRoute.photo_direction, "right")
+        self.assertEqual(EnvironmentMonitoringRoute.photo_direction, "right")
 
     def test_stationary_points_match_localized_titles(self):
         titles = {
@@ -196,12 +195,12 @@ class TestEnvironmentMonitoringEntry(unittest.TestCase):
         }
         locales = ("zh_CN", "zh_TW", "en_US", "ja_JP", "ko_KR")
         for key, localized in titles.items():
-            self.assert_localized_routes(key, dict(zip(locales, localized, strict=True)), StationaryObservationRoute)
+            self.assert_localized_routes(key, dict(zip(locales, localized, strict=True)), EnvironmentMonitoringRoute)
 
     def test_observant_fowlbeast_matches_short_chinese_title(self):
         task = self.task()
         task.lang.environment_monitoring.observant_fowlbeast = "东张西望"
-        self.assertIs(task.observation_route("东张西望"), StationaryObservationRoute)
+        self.assertIs(task.observation_route("东张西望"), EnvironmentMonitoringRoute)
 
     def color_task(self, frame):
         height, width = frame.shape[:2]
@@ -879,7 +878,7 @@ class TestEnvironmentMonitoringEntry(unittest.TestCase):
                 for example in (title, f"“{title}”"):
                     with self.subTest(locale=locale, point=key, title=example):
                         self.assertEqual(task.observation_key(example), key)
-        self.assert_localized_routes("thillu", {"es_ES": ("Éthillu", "“Éthillu”")}, StationaryObservationRoute)
+        self.assert_localized_routes("thillu", {"es_ES": ("Éthillu", "“Éthillu”")}, EnvironmentMonitoringRoute)
 
     def test_normal_slug_matches_without_accepting_vigorous_title_in_all_locales(self):
         data = self.language_data()

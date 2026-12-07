@@ -22,7 +22,7 @@ from src.tasks.onetime.EnvironmentMonitoringRoute import (
     GlowingLankybeastRoute,
     MysteriousGraffitiRoute,
     PoolLotusRoute,
-    StationaryObservationRoute,
+    NavigatedObservationRoute,
 )
 
 
@@ -79,7 +79,7 @@ class TestEnvironmentMonitoringPhotoFlow(unittest.TestCase):
     def test_route_photo_directions(self):
         for route, direction in (
             (PoolLotusRoute, "right"),
-            (StationaryObservationRoute, "right"),
+            (EnvironmentMonitoringRoute, "right"),
             (CisternOriginiumSlugsRoute, "left"),
             (AnnularWaterfallRoute, "up"),
             (EternalSunsetRoute, "up"),
@@ -238,7 +238,7 @@ class TestEnvironmentMonitoringPhotoFlow(unittest.TestCase):
     def test_success_before_failure_still_reports_success(self):
         task = self.task()
         task.prepare_observation.side_effect = [{"name": "小池荷"}, {"name": "表象"}, None]
-        task.in_world.side_effect = [True, RuntimeError("路线失败")]
+        task._wait_for_transfer_arrival.side_effect = [True, False]
         task.photograph_observation.side_effect = None
         task.photograph_observation.return_value = True
         self.assertTrue(EnvironmentMonitoringPhotoTask.run.__wrapped__(task))
@@ -313,7 +313,7 @@ class TestEnvironmentMonitoringPhotoFlow(unittest.TestCase):
             with self.subTest(error=type(error).__name__):
                 task = self.task()
                 task.sleep.side_effect = error
-                navigation = EnvironmentMonitoringRoute(task)
+                navigation = NavigatedObservationRoute(task)
                 with self.assertRaises(type(error)):
                     navigation.hold_route_key("w", 0.5)
                 task.send_key_down.assert_called_once_with("up")
@@ -322,7 +322,7 @@ class TestEnvironmentMonitoringPhotoFlow(unittest.TestCase):
     def test_failed_focus_prevents_movement_key_down(self):
         task = self.task()
         task._require_input_focus.side_effect = RuntimeError("no focus")
-        navigation = EnvironmentMonitoringRoute(task)
+        navigation = NavigatedObservationRoute(task)
         with self.assertRaisesRegex(RuntimeError, "no focus"):
             navigation.hold_route_key("d", 3)
         task.send_key_down.assert_not_called()
@@ -583,14 +583,17 @@ class TestEnvironmentMonitoringPhotoFlow(unittest.TestCase):
 
     def test_thillu_navigation_stays_at_transfer_point(self):
         task = self.task()
-        task.in_world.return_value = True
-        task.wait_until.side_effect = lambda condition, **kwargs: condition()
-        StationaryObservationRoute(task).navigate_to_observation()
+        route = EnvironmentMonitoringRoute(task)
+        task.photograph_observation.side_effect = None
+        task.photograph_observation.return_value = True
+        stages = Mock()
+        stages.attach_mock(task.to_near_transfer_point, "transfer")
+        stages.attach_mock(task._wait_for_transfer_arrival, "arrival")
+        stages.attach_mock(task.photograph_observation, "photo")
+        route.run()
+        self.assertEqual(stages.mock_calls, [call.transfer(need_track=False), call.arrival(), call.photo()])
         task.send_key_down.assert_not_called()
-        task.press_key.assert_not_called()
-        task.wait_until.assert_called_once()
-        self.assertIs(task.wait_until.call_args.args[0], task.in_world)
-        self.assertGreater(task.wait_until.call_args.kwargs["settle_time"], 0)
+        task.navigate_grid_to.assert_not_called()
 
     def test_slug_route_runs_backward_then_enters_shared_camera_flow(self):
         task = self.task()
@@ -691,7 +694,7 @@ class TestEnvironmentMonitoringPhotoFlow(unittest.TestCase):
         task.photograph_observation.side_effect = None
         task.photograph_observation.return_value = True
         self.assertTrue(EnvironmentMonitoringPhotoTask.run.__wrapped__(task))
-        self.assertEqual(task.in_world.call_count, 2)
+        self.assertEqual(task._wait_for_transfer_arrival.call_count, 2)
         self.assertEqual(task.photograph_observation.call_count, 2)
         self.assertEqual(task.completed_observations, {"pool_lotus", "thillu"})
 

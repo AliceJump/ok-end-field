@@ -14,6 +14,7 @@ from src.tasks.onetime.EnvironmentMonitoringRoute import (  # 各观察点导航
     AnnularWaterfallRoute,  # 环形瀑布路线
     AutumnGoldRoute,
     CisternOriginiumSlugsRoute,  # 普通源石虫短路线
+    EnvironmentMonitoringRoute,
     EternalSunsetRoute,  # 栖霞驻影网格路线
     GlowingLankybeastRoute,  # 吐虫长股兽短路线
     HangingVinesRoute,  # 垂藤右下区域传送与网格路线
@@ -25,7 +26,6 @@ from src.tasks.onetime.EnvironmentMonitoringRoute import (  # 各观察点导航
     QiyunEcologyRoute,
     SerenityGardenTianshiPillarRoute,
     SevenColorScaleRoute,
-    StationaryObservationRoute,  # 传送后原地取景
     TianshiPillarRoute,  # 天师桩网格路线
     TreeOfTheOldCourtyardRoute,
     VigorousCisternSlugRoute,  # 活力源石虫网格路线
@@ -49,19 +49,19 @@ class EnvironmentMonitoringPhotoTask(ZipLineMixin, GridNavigationMixin, MapMixin
         "pool_lotus": (PoolLotusRoute, "edit_distance"),  # 小池荷向右取景
         "vigorous_cistern_slug": (VigorousCisternSlugRoute, "edit_distance"),  # 活力源石虫向左取景
         "cistern_originium_slugs": (CisternOriginiumSlugsRoute, "edit_distance"),  # 普通源石虫向左取景
-        "thillu": (StationaryObservationRoute, "edit_distance"),  # 表象在传送落点向右取景
-        "peach_tree": (StationaryObservationRoute, "contains"),  # 桃树在传送落点即可取景
-        "pier_waterwheel": (StationaryObservationRoute, "edit_distance"),  # 码头水车在传送落点即可取景
+        "thillu": (EnvironmentMonitoringRoute, "edit_distance"),  # 表象在传送落点向右取景
+        "peach_tree": (EnvironmentMonitoringRoute, "contains"),  # 桃树在传送落点即可取景
+        "pier_waterwheel": (EnvironmentMonitoringRoute, "edit_distance"),  # 码头水车在传送落点即可取景
         "annular_waterfall": (AnnularWaterfallRoute, "edit_distance"),  # 环形瀑布向上取景
         "eternal_sunset": (EternalSunsetRoute, "edit_distance"),  # 栖霞驻影向上取景
         "collapsed_tianshi_pillar": (TianshiPillarRoute, "edit_distance"),  # 天师桩向右取景
         "mini_shellbeast": (MiniShellbeastRoute, "edit_distance"),  # 小壳兽向左取景
         "xiranite_nexus": (XiraniteNexusRoute, "edit_distance"),  # 枢壤仪向右取景
-        "feranmut_heart": (StationaryObservationRoute, "edit_distance"),  # 巨兽心脏原地向右搜索
-        "observant_fowlbeast": (StationaryObservationRoute, "contains"),  # 雉羽兽原地向右搜索
-        "water_lantern_bug": (StationaryObservationRoute, "edit_distance"),  # 水灯虫原地向右取景
-        "withered_branches": (StationaryObservationRoute, "edit_distance"),  # 枯枝原地向右取景
-        "cleansing_jade": (StationaryObservationRoute, "edit_distance"),  # 漱玉原地向右取景
+        "feranmut_heart": (EnvironmentMonitoringRoute, "edit_distance"),  # 巨兽心脏原地向右搜索
+        "observant_fowlbeast": (EnvironmentMonitoringRoute, "contains"),  # 雉羽兽原地向右搜索
+        "water_lantern_bug": (EnvironmentMonitoringRoute, "edit_distance"),  # 水灯虫原地向右取景
+        "withered_branches": (EnvironmentMonitoringRoute, "edit_distance"),  # 枯枝原地向右取景
+        "cleansing_jade": (EnvironmentMonitoringRoute, "edit_distance"),  # 漱玉原地向右取景
         "glowing_lankybeast": (GlowingLankybeastRoute, "edit_distance"),  # 吐虫长股兽向右取景
         "mysterious_graffiti": (MysteriousGraffitiRoute, "edit_distance"),  # 涂鸦向下取景
     }
