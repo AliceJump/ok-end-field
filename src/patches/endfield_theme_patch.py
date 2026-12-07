@@ -96,8 +96,13 @@ Card > #card, EmptyCard > #card {{
 }}
 
 /* 卡片页眉与展开容器自身不画底色，让父卡片自绘的面板填充透上来 */
-QScrollArea > QWidget#qt_scrollarea_viewport, QAbstractScrollArea > QWidget#qt_scrollarea_viewport {{
+QScrollArea,
+QScrollArea > QWidget#qt_scrollarea_viewport,
+QAbstractScrollArea > QWidget#qt_scrollarea_viewport,
+QScrollArea > QWidget > QWidget#scrollContents,
+QWidget#scrollContents {{
     background: transparent !important;
+    background-color: transparent !important;
     border: none !important;
 }}
 
@@ -207,6 +212,15 @@ def _kit_endfield_override_qss(dark: bool) -> str:
 /* ENDFIELD-KIT-OVERRIDE */
 KitWindow, QWidget#kitRoot {{
     background: {c["canvas"]};
+}}
+QScrollArea,
+QScrollArea > QWidget#qt_scrollarea_viewport,
+QAbstractScrollArea > QWidget#qt_scrollarea_viewport,
+QScrollArea > QWidget > QWidget#scrollContents,
+QWidget#scrollContents {{
+    background: transparent;
+    background-color: transparent;
+    border: none;
 }}
 QWidget#kitTitleBar {{
     background: {c["navigation"]};
@@ -464,10 +478,15 @@ RoundCornerContainer {{
     border-radius: 0px !important;
 }}
 
-/* 2.1 滚动容器透明：ExpandSettingCard / TaskCard 本身就是 QScrollArea，
-   若给 QScrollArea 上色会盖住它们自绘的硬直角面板 */
-QScrollArea {{
+/* 2.1 滚动容器与 scrollContents 透明：ExpandSettingCard / TaskCard 本身是 QScrollArea，
+   Tab / AboutTab 的内容区是 #scrollContents，透明后露出底部深浅等高线画布 */
+QScrollArea,
+QScrollArea > QWidget#qt_scrollarea_viewport,
+QAbstractScrollArea > QWidget#qt_scrollarea_viewport,
+QScrollArea > QWidget > QWidget#scrollContents,
+QWidget#scrollContents {{
     background: transparent !important;
+    background-color: transparent !important;
     border: none !important;
     border-radius: 0px !important;
 }}
@@ -954,17 +973,26 @@ def update_application_theme_qss(theme: Theme | None = None) -> None:
         is_dark = _resolve_is_dark(theme)
         qss = _qss_for_theme(is_dark)
         targets = _prune_endfield_windows()
-        for target in targets:
-            with suppress(RuntimeError):
-                target.setStyleSheet(qss)
-        if not targets:
+        applied_count = 0
+        if targets:
+            for target in targets:
+                with suppress(RuntimeError):
+                    if getattr(target, "_endfield_applied_dark", None) == is_dark and target.styleSheet() == qss:
+                        continue
+                    target.setStyleSheet(qss)
+                    target._endfield_applied_dark = is_dark
+                    applied_count += 1
+        elif getattr(app_inst, "_endfield_applied_dark", None) != is_dark or app_inst.styleSheet() != qss:
             app_inst.setStyleSheet(qss)
-        logger.info(
-            "Endfield theme QSS applied to %d window(s): %s in %.1f ms",
-            len(targets),
-            "DARK" if is_dark else "LIGHT",
-            (time.perf_counter() - started) * 1000,
-        )
+            app_inst._endfield_applied_dark = is_dark
+            applied_count += 1
+        if applied_count:
+            logger.info(
+                "Endfield theme QSS applied to %d window(s): %s in %.1f ms",
+                applied_count,
+                "DARK" if is_dark else "LIGHT",
+                (time.perf_counter() - started) * 1000,
+            )
     except Exception as exc:
         logger.warning("Failed to apply theme QSS: %s", exc)
 
@@ -1006,6 +1034,24 @@ def _apply_kit_theme_tokens(kit_theme_mod: Any, kit_window_mod: Any) -> None:
         kit_window_mod.ContentLayer.RADIUS = 0
 
 
+def _sync_kit_theme_state(kit_theme: Any, target_mode: Any, dark: bool, backdrop_none: Any) -> None:
+    target_accent = QColor(ENDFIELD_ACCENT_DARK if dark else ENDFIELD_ACCENT_LIGHT)
+    roots_sig = tuple(id(r()) for r in kit_theme._live_roots() if r() is not None)
+    state = (target_mode, bool(dark), target_accent.rgba(), roots_sig)
+    kit_theme._backdrop = backdrop_none
+    if (
+        kit_theme.mode == target_mode
+        and kit_theme._accent == target_accent
+        and getattr(kit_theme, "_endfield_sync_state", None) == state
+    ):
+        return
+    kit_theme._mode = target_mode
+    kit_theme._accent = target_accent
+    kit_theme._watch_system()
+    kit_theme._endfield_sync_state = state
+    kit_theme._refresh()
+
+
 def _patch_kit_theme_manager(kit_theme_mod: Any) -> None:
     ThemeManager = kit_theme_mod.ThemeManager
     Backdrop = kit_theme_mod.Backdrop
@@ -1042,7 +1088,7 @@ def _patch_kit_theme_manager(kit_theme_mod: Any) -> None:
                 qconfig._cfg.theme = Theme.AUTO
             if qconfig.theme == prev and scheme in (Qt.ColorScheme.Dark, Qt.ColorScheme.Light):
                 qconfig._cfg._theme = Theme.DARK if scheme == Qt.ColorScheme.Dark else Theme.LIGHT
-            orig_on_scheme(self, scheme)
+            _sync_kit_theme_state(self, KitTheme.AUTO, _resolve_is_dark(Theme.AUTO), Backdrop.NONE)
             qconfig.themeChanged.emit(Theme.AUTO)
             return
         orig_on_scheme(self, scheme)
@@ -1078,13 +1124,11 @@ def _bind_kit_theme_to_qconfig(kit_theme_mod: Any) -> None:
         configured = th if th in (Theme.LIGHT, Theme.DARK, Theme.AUTO) else qconfig.get(qconfig.themeMode)
         if configured == Theme.AUTO:
             target_mode = KitTheme.AUTO
+            dark = _resolve_is_dark(Theme.AUTO)
         else:
-            target_mode = KitTheme.DARK if _resolve_is_dark(th) else KitTheme.LIGHT
-        kit_theme._backdrop = Backdrop.NONE
-        if kit_theme.mode != target_mode:
-            kit_theme.set_theme(target_mode)
-        else:
-            kit_theme._refresh()
+            dark = _resolve_is_dark(configured)
+            target_mode = KitTheme.DARK if dark else KitTheme.LIGHT
+        _sync_kit_theme_state(kit_theme, target_mode, dark, Backdrop.NONE)
 
     if not getattr(kit_theme, "_endfield_qconfig_bound", False):
         kit_theme._endfield_qconfig_bound = True
@@ -1372,7 +1416,7 @@ def install_endfield_theme_patch() -> None:
             nav = getattr(win, "navigation", None)
             if nav is None or not getattr(nav, "_endfield_styled", False):
                 return
-            narrow = win.width() < ENDFIELD_MIN_EXPAND_WIDTH and not win.isMaximized()
+            narrow = win.width() < ENDFIELD_MIN_EXPAND_WIDTH
             if narrow:
                 if getattr(win, "_endfield_narrow_manual_compact", None) is False:
                     return
@@ -1418,25 +1462,32 @@ def install_endfield_theme_patch() -> None:
             theme_map = {"light": Theme.LIGHT, "dark": Theme.DARK, "auto": Theme.AUTO}
             desired_qtheme = theme_map.get(mode_str, Theme.AUTO)
             auto_refreshed = False
+            qtheme_changed_via_set = False
             if qconfig.get(qconfig.themeMode) != desired_qtheme:
+                prev_theme = qconfig.theme
                 qconfig.set(qconfig.themeMode, desired_qtheme, save=False)
+                qtheme_changed_via_set = qconfig.theme != prev_theme
             elif desired_qtheme == Theme.AUTO:
                 prev_resolved = qconfig.theme
                 with suppress(Exception):
                     qconfig._cfg.theme = Theme.AUTO
                 auto_refreshed = qconfig.theme != prev_resolved
             target_kit_mode = KitTheme(mode_str if mode_str in ("light", "dark", "auto") else "auto")
-            kit_theme._backdrop = Backdrop.NONE
-            if kit_theme.mode != target_kit_mode:
-                kit_theme.set_theme(target_kit_mode)
+            if desired_qtheme == Theme.DARK:
+                dark = True
+            elif desired_qtheme == Theme.LIGHT:
+                dark = False
             else:
-                kit_theme._refresh()
-            dark = kit_theme.is_dark()
-            kit_theme.set_accent(QColor(ENDFIELD_ACCENT_DARK if dark else ENDFIELD_ACCENT_LIGHT))
+                dark = _resolve_is_dark(Theme.AUTO)
+            _sync_kit_theme_state(kit_theme, target_kit_mode, dark, Backdrop.NONE)
             _patched_sync_system_accent_color(self, refresh=False)
             if auto_refreshed:
                 qconfig.themeChanged.emit(Theme.AUTO)
-            elif getattr(self, "_endfield_theme_slot", None) is not None:
+            elif (
+                not qtheme_changed_via_set
+                and getattr(self, "_endfield_theme_slot", None) is not None
+                and getattr(self, "_endfield_applied_dark", None) != dark
+            ):
                 update_application_theme_qss(desired_qtheme)
 
         def _patched_kit_init(self: Any, *args: Any, **kwargs: Any) -> None:
@@ -1639,7 +1690,7 @@ def install_endfield_theme_patch() -> None:
                         return
                     win_self.ok_config["navigation_expanded"] = not compact
                     win_self._endfield_auto_compacted = False
-                    if win_self.width() < ENDFIELD_MIN_EXPAND_WIDTH and not win_self.isMaximized():
+                    if win_self.width() < ENDFIELD_MIN_EXPAND_WIDTH:
                         win_self._endfield_narrow_manual_compact = compact
 
                 self._endfield_nav_compact_slot = MethodType(_on_nav_compact_changed, self)
@@ -1828,20 +1879,47 @@ def install_endfield_theme_patch() -> None:
                 _on_theme_changed(qconfig.get(qconfig.themeMode))
                 logger.info("Endfield UI architecture applied to KitWindow successfully.")
             except Exception as e:
-                if not getattr(self, "_endfield_workspaces", None):
-                    for item in pending_tabs:
-                        with suppress(Exception):
-                            orig_add_page(
-                                self,
-                                item["widget"],
-                                item["icon"],
-                                item["text"],
-                                item.get("section"),
-                                bool(item.get("bottom", False)),
-                            )
                 logger.exception("Error applying Endfield UI architecture in KitWindow: %s", e)
+                for tab in getattr(self, "_endfield_task_tabs", ()):
+                    if isValid(tab):
+                        with suppress(Exception):
+                            if hasattr(tab, "dispose"):
+                                tab.dispose()
+                            tab.deleteLater()
+                for ws in getattr(self, "_endfield_workspaces", ()):
+                    if isValid(ws):
+                        with suppress(Exception):
+                            ws.deleteLater()
+                registered_pages = set(getattr(self, "_pages", {}).values())
+                for item in pending_tabs:
+                    w = item.get("widget")
+                    if isinstance(w, QWidget) and isValid(w) and w not in registered_pages:
+                        with suppress(Exception):
+                            cleanup = getattr(w, "dispose", None) or getattr(w, "stop_worker", None)
+                            if callable(cleanup):
+                                cleanup()
+                            w.deleteLater()
+                for sig, slot_attr in (
+                    (qconfig.themeChanged, "_endfield_theme_slot"),
+                    (qconfig.themeChangedFinished, "_endfield_theme_finished_slot"),
+                ):
+                    slot = getattr(self, slot_attr, None)
+                    if slot is not None:
+                        with suppress(Exception):
+                            sig.disconnect(slot)
+                with suppress(Exception):
+                    from ok.ui.qt.common.config import cfg as ui_cfg
+
+                    ui_cfg.theme_changed.disconnect(self._sync_kit_theme)
+                if self in _ENDFIELD_WINDOWS:
+                    _ENDFIELD_WINDOWS.remove(self)
+                with suppress(Exception):
+                    MainWindow.dispose(self)
+                with suppress(Exception):
+                    self.hide()
+                    self.deleteLater()
                 raise
-            finally:
+            else:
                 workspaces_ready = True
                 self.update_imported_tabs()
 
@@ -2214,12 +2292,21 @@ def patch_about_content_layout() -> None:
                 from ok.ui.qt.kit.theme import theme as kit_theme_mgr
 
                 kit_theme_mgr.uninstall(self)
-                self.setStyleSheet("")
+            self.setAutoFillBackground(False)
+            self.setStyleSheet(
+                "QScrollArea, QWidget#qt_scrollarea_viewport, QWidget#scrollContents "
+                "{ background: transparent; background-color: transparent; border: none; }"
+            )
             scroll = self.findChild(QScrollArea)
-            if scroll is not None and scroll.viewport() is not None:
-                watcher = _AboutViewportWatcher(self)
-                self._endfield_viewport_watcher = watcher
-                scroll.viewport().installEventFilter(watcher)
+            if scroll is not None:
+                scroll.setAutoFillBackground(False)
+                if scroll.viewport() is not None:
+                    scroll.viewport().setAutoFillBackground(False)
+                    watcher = _AboutViewportWatcher(self)
+                    self._endfield_viewport_watcher = watcher
+                    scroll.viewport().installEventFilter(watcher)
+                if scroll.widget() is not None:
+                    scroll.widget().setAutoFillBackground(False)
 
         def _about_show(self: Any, event: Any) -> None:
             about_show(self, event)
@@ -2738,7 +2825,33 @@ def patch_widget_paint_bridge() -> None:
         from ok.ui.qt.widget.Tab import Tab
 
         if not getattr(Tab.__init__, "_endfield_patched", False):
+            from qfluentwidgets.common.style_sheet import getStyleSheet as get_fluent_qss  # type: ignore
+
             original_tab_init = Tab.__init__
+            original_tab_show = Tab.showEvent
+
+            def _refresh_tab_qss(tab_self: Any) -> None:
+                if not isValid(tab_self):
+                    return
+                want_dark = qconfig.theme == Theme.DARK
+                if getattr(tab_self, "_endfield_tab_dark", None) == want_dark and not tab_self.property("dirty-qss"):
+                    return
+                tab_self._endfield_tab_dark = want_dark
+                tab_self.setProperty("dirty-qss", False)
+                with suppress(Exception):
+                    tab_self.setStyleSheet(get_fluent_qss(OkStyleSheet.TAB, Theme.DARK if want_dark else Theme.LIGHT))
+
+            def _on_tab_theme_changed(tab_self: Any, *_args: Any) -> None:
+                if not isValid(tab_self):
+                    return
+                if tab_self.isVisible():
+                    _refresh_tab_qss(tab_self)
+                else:
+                    tab_self.setProperty("dirty-qss", True)
+
+            def _disconnect_tab_slot(slot: Any) -> None:
+                with suppress(Exception):
+                    qconfig.themeChanged.disconnect(slot)
 
             def _tab_init(self: Any, *args: Any, **kwargs: Any) -> None:
                 original_tab_init(self, *args, **kwargs)
@@ -2747,13 +2860,28 @@ def patch_widget_paint_bridge() -> None:
 
                     kit_theme_mgr.uninstall(self)
                     self.setStyleSheet("")
+                self.setAutoFillBackground(False)
+                if self.viewport() is not None:
+                    self.viewport().setAutoFillBackground(False)
+                if getattr(self, "view", None) is not None:
+                    self.view.setAutoFillBackground(False)
                 self.vBoxLayout.setContentsMargins(16, 16, 16, 16)
                 self.vBoxLayout.setSpacing(12)
+                self._endfield_tab_dark = None
+                _refresh_tab_qss(self)
+                slot = MethodType(_on_tab_theme_changed, self)
+                self._endfield_tab_theme_slot = slot
                 with suppress(Exception):
-                    OkStyleSheet.TAB.apply(self)
+                    qconfig.themeChanged.connect(slot)
+                    self.destroyed.connect(lambda *_a, s=slot: _disconnect_tab_slot(s))
+
+            def _tab_show(self: Any, event: Any) -> None:
+                _refresh_tab_qss(self)
+                original_tab_show(self, event)
 
             _tab_init._endfield_patched = True  # type: ignore
             Tab.__init__ = _tab_init  # type: ignore
+            Tab.showEvent = _tab_show  # type: ignore
 
         if not getattr(Card.__init__, "_endfield_patched", False):
             original_card_init = Card.__init__

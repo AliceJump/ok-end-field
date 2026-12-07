@@ -1,5 +1,6 @@
 """Square geometry on Fluent and ok-script 3.x kit controls while retaining native state and input handling."""
 
+from collections import OrderedDict
 from contextlib import suppress
 from typing import Any
 
@@ -27,11 +28,26 @@ from src.gui.EndfieldPrimitives import (
     cut_polygon,
     draw_fluent_icon,
     draw_focus_ring,
+    widget_pointer_hovered,
 )
 from src.gui.EndfieldTheme import DARK, LIGHT, TRI_STRIP, palette
 from src.gui.EndfieldTypography import field_font, ui_font
 
-_MONO_ICON_CACHE: dict[int, bool] = {}
+_MONO_ICON_CACHE_MAX = 256
+_MONO_ICON_CACHE: OrderedDict[int, bool] = OrderedDict()
+
+
+def _is_mono_qicon(source: QIcon, checker: Any) -> bool:
+    key = int(source.cacheKey())
+    cached = _MONO_ICON_CACHE.get(key)
+    if cached is not None:
+        _MONO_ICON_CACHE.move_to_end(key)
+        return cached
+    mono = bool(checker(source))
+    _MONO_ICON_CACHE[key] = mono
+    while len(_MONO_ICON_CACHE) > _MONO_ICON_CACHE_MAX:
+        _MONO_ICON_CACHE.popitem(last=False)
+    return mono
 
 
 def _dark() -> bool:
@@ -210,8 +226,9 @@ def install_button_shape() -> None:
                 ring = colors["on_signal"]
             else:
                 ring = colors["on_go"] if isinstance(self, PrimaryPushButton) else colors["text"]
+            cut = (7 if self.height() <= 30 else 8) if self.height() >= 24 else 0
             painter = QPainter(self)
-            draw_focus_ring(painter, QRectF(self.rect()), ring)
+            draw_focus_ring(painter, QRectF(self.rect()), ring, cut=cut)
             painter.end()
 
     def hover_icon(original: Any) -> Any:
@@ -342,11 +359,7 @@ def _draw_kit_button_icon(painter: QPainter, source: Any, rect: QRectF, ink: str
         draw_fluent_icon(painter, source, rect, ink, enabled)
         return
     if isinstance(source, QIcon) and not source.isNull():
-        key = int(source.cacheKey())
-        mono = _MONO_ICON_CACHE.get(key)
-        if mono is None:
-            mono = is_single_color(source)
-            _MONO_ICON_CACHE[key] = mono
+        mono = _is_mono_qicon(source, is_single_color)
         painter.save()
         if not enabled:
             painter.setOpacity(0.55)
@@ -394,6 +407,19 @@ def install_kit_button_paint() -> None:
         ani.setEndValue(target)
         ani.start()
 
+    def button_update_icon_only(self: Any) -> None:
+        icon_only = (
+            not self._text_label.text() and not self._hint_label.text() and _kit_button_has_icon(self._icon_source)
+        )
+        if icon_only:
+            self.setFixedWidth(self.height())
+            self.layout().setContentsMargins(0, 0, 0, 0)
+        else:
+            self.setMinimumWidth(0)
+            self.setMaximumWidth(16777215)
+            padding = SIZES[self._size][1]
+            self.layout().setContentsMargins(padding, 0, padding, 0)
+
     def button_init(self: Any, *args: Any, **kwargs: Any) -> None:
         self._ef_wipe = 0.0
         self._ef_keyboard_focus = False
@@ -411,20 +437,24 @@ def install_kit_button_paint() -> None:
             self.setFocusPolicy(Qt.TabFocus)
         with suppress(Exception):
             qconfig.themeChanged.connect(self.update)
+        self._update_icon_only()
         self.updateGeometry()
 
     def button_set_text(self: Any, text: str) -> None:
         orig_set_text(self, text)
+        self._update_icon_only()
         self.updateGeometry()
         self.update()
 
     def button_set_hint(self: Any, hint: Any) -> None:
         orig_set_hint(self, hint)
+        self._update_icon_only()
         self.updateGeometry()
         self.update()
 
     def button_set_icon(self: Any, icon: Any) -> None:
         orig_set_icon(self, icon)
+        self._update_icon_only()
         self.updateGeometry()
         self.update()
 
@@ -459,12 +489,17 @@ def install_kit_button_paint() -> None:
 
     def button_change(self: Any, event: Any) -> None:
         orig_change(self, event)
-        if event.type() == QEvent.Type.EnabledChange and not self.isEnabled():
-            ani = getattr(self, "_ef_wipe_ani", None)
-            if ani is not None:
-                ani.stop()
-            self._ef_wipe = 0.0
-            self.update()
+        if event.type() == QEvent.Type.EnabledChange:
+            if not self.isEnabled():
+                ani = getattr(self, "_ef_wipe_ani", None)
+                if ani is not None:
+                    ani.stop()
+                self._ef_wipe = 0.0
+                self.update()
+            elif not _is_kit_stepper(self) and widget_pointer_hovered(self):
+                _run_wipe(self, 1.0)
+            else:
+                self.update()
 
     def button_size_hint(self: Any) -> QSize:
         height, padding, icon_side = SIZES[self._size]
@@ -521,11 +556,9 @@ def install_kit_button_paint() -> None:
             wipe = 0.0
         elif wipe >= 1.0:
             base, ink, wipe = band, band_ink, 0.0
-        elif wipe >= 0.35:
-            ink = band_ink
 
         w, h = self.width(), self.height()
-        cut = 6 if h <= 30 else 8
+        cut = (6 if h <= 30 else 8) if chamfered else 0
         shape = cut_path(w, h, cut) if chamfered else QPainterPath()
         if not chamfered:
             shape.addRect(0, 0, w, h)
@@ -548,41 +581,64 @@ def install_kit_button_paint() -> None:
         hint_w = (QFontMetrics(hint_font).horizontalAdvance(hint) + 12) if hint else 0
         parts_w = [p for p in (icon_side if has_icon else 0, text_w, hint_w) if p > 0]
         total_w = sum(parts_w) + 6 * max(0, len(parts_w) - 1)
-        x = (w - total_w) / 2 - (2 if chamfered and not icon_only else 0)
+        start_x = (w - total_w) / 2 - (2 if chamfered and not icon_only else 0)
+        enabled = self.isEnabled()
+        focused = self.hasFocus() and getattr(self, "_ef_keyboard_focus", False) and not stepper
 
-        if has_icon:
-            icon_rect = QRectF(x, (h - icon_side) / 2, icon_side, icon_side)
-            _draw_kit_button_icon(painter, self._icon_source, icon_rect, ink, self.isEnabled())
-            x += icon_side + 6
+        def _paint_foreground(fg_ink: str) -> None:
+            x = start_x
+            if has_icon:
+                icon_rect = QRectF(x, (h - icon_side) / 2, icon_side, icon_side)
+                _draw_kit_button_icon(painter, self._icon_source, icon_rect, fg_ink, enabled)
+                x += icon_side + 6
 
-        if text:
-            painter.setPen(QColor(ink))
-            painter.setFont(text_font)
-            painter.drawText(QRectF(x, 0, text_w + 2, h), Qt.AlignLeft | Qt.AlignVCenter, text)
-            x += text_w + 6
+            if text:
+                painter.setPen(QColor(fg_ink))
+                painter.setFont(text_font)
+                painter.drawText(QRectF(x, 0, text_w + 2, h), Qt.AlignLeft | Qt.AlignVCenter, text)
+                x += text_w + 6
 
-        if hint:
-            badge_h = 18 if self._size == "normal" else 16
-            badge_rect = QRectF(round(x), round((h - badge_h) / 2), hint_w, badge_h)
+            if hint:
+                badge_h = 18 if self._size == "normal" else 16
+                badge_rect = QRectF(round(x), round((h - badge_h) / 2), hint_w, badge_h)
+                painter.save()
+                painter.setRenderHint(QPainter.Antialiasing, False)
+                badge_fill = QColor(fg_ink)
+                badge_fill.setAlpha(24)
+                badge_border = QColor(fg_ink)
+                badge_border.setAlpha(96)
+                painter.setBrush(badge_fill)
+                painter.setPen(QPen(badge_border, 1))
+                painter.drawRect(badge_rect.adjusted(0, 0, -1, -1))
+                painter.setPen(QColor(fg_ink))
+                painter.setFont(hint_font)
+                painter.drawText(badge_rect, Qt.AlignCenter, hint)
+                painter.restore()
+
+            if focused:
+                draw_focus_ring(painter, QRectF(0, 0, w, h), fg_ink, cut=cut)
+
+        if 0.0 < wipe < 1.0:
+            split_x = w * wipe
+            unwiped_clip = QPainterPath()
+            unwiped_clip.addRect(QRectF(split_x, 0, max(0.0, w - split_x), h))
             painter.save()
-            painter.setRenderHint(QPainter.Antialiasing, False)
-            badge_fill = QColor(ink)
-            badge_fill.setAlpha(24)
-            badge_border = QColor(ink)
-            badge_border.setAlpha(96)
-            painter.setBrush(badge_fill)
-            painter.setPen(QPen(badge_border, 1))
-            painter.drawRect(badge_rect.adjusted(0, 0, -1, -1))
-            painter.setPen(QColor(ink))
-            painter.setFont(hint_font)
-            painter.drawText(badge_rect, Qt.AlignCenter, hint)
+            painter.setClipPath(shape.intersected(unwiped_clip))
+            _paint_foreground(ink)
             painter.restore()
 
-        if self.hasFocus() and getattr(self, "_ef_keyboard_focus", False) and not stepper:
-            draw_focus_ring(painter, QRectF(0, 0, w, h), ink)
+            wiped_clip = QPainterPath()
+            wiped_clip.addRect(QRectF(0, 0, split_x, h))
+            painter.save()
+            painter.setClipPath(shape.intersected(wiped_clip))
+            _paint_foreground(band_ink)
+            painter.restore()
+        else:
+            _paint_foreground(ink)
         painter.end()
 
     button_paint._endfield_patched = True  # type: ignore[attr-defined]
+    Button._update_icon_only = button_update_icon_only
     Button.__init__ = button_init
     Button.setText = button_set_text
     Button.set_hint = button_set_hint

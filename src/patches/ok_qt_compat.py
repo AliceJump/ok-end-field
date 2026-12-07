@@ -2040,7 +2040,19 @@ def _install_settings_start_about_modules() -> None:
                 if k not in group_set:
                     scoped_type[k] = {"hidden": True}
                 elif k in raw_type and isinstance(raw_type[k], dict):
-                    cleaned = {tk: tv for tk, tv in raw_type[k].items() if tk != "sub_configs"}
+                    cleaned = dict(raw_type[k])
+                    raw_sub = cleaned.get("sub_configs")
+                    if isinstance(raw_sub, dict):
+                        scoped_sub: dict[Any, list[str]] = {}
+                        for choice, child_vals in raw_sub.items():
+                            seq = [child_vals] if isinstance(child_vals, str) else list(child_vals or [])
+                            kept = [c for c in seq if c in group_set]
+                            if kept:
+                                scoped_sub[choice] = kept
+                        if scoped_sub:
+                            cleaned["sub_configs"] = scoped_sub
+                        else:
+                            cleaned.pop("sub_configs", None)
                     if cleaned:
                         scoped_type[k] = cleaned
             defaults = option.default_config or {}
@@ -2087,6 +2099,7 @@ def _install_settings_start_about_modules() -> None:
             inner_row = self.config_widget_by_key.get(self._toggle_key)
             if inner_row is not None and hasattr(inner_row, "update_value"):
                 inner_row.update_value()
+            self._ConfigContentMixin__apply_sub_config_visibility()
 
         def reset_clicked(self) -> None:
             for key in self._group_keys:
@@ -2128,7 +2141,7 @@ def _install_settings_start_about_modules() -> None:
                 if not str(k).startswith("_")
                 and not (isinstance(raw_type.get(k), dict) and raw_type[k].get("hidden", False))
             ]
-            sub_map: dict[str, list[str]] = {}
+            direct_sub_map: dict[str, list[str]] = {}
             controlled: set[str] = set()
             for k in all_keys:
                 meta = raw_type.get(k)
@@ -2142,9 +2155,44 @@ def _install_settings_start_about_modules() -> None:
                                 children.append(child)
                                 controlled.add(child)
                     if children:
-                        sub_map[k] = children
+                        direct_sub_map[k] = children
 
-            if not sub_map:
+            if not direct_sub_map:
+                card = GlobalConfigCard(self.config, self.option)
+                self.taskCardLayout.addWidget(card)
+                self.config_groups.append(card)
+                return
+
+            roots = [k for k in all_keys if k in direct_sub_map and k not in controlled]
+
+            def _collect_descendants(start: str) -> list[str]:
+                result: list[str] = []
+                seen: set[str] = {start}
+                queue = list(direct_sub_map.get(start, ()))
+                while queue:
+                    cur = queue.pop(0)
+                    if cur in seen:
+                        continue
+                    seen.add(cur)
+                    result.append(cur)
+                    for nxt in direct_sub_map.get(cur, ()):
+                        if nxt not in seen:
+                            queue.append(nxt)
+                return result
+
+            sub_map: dict[str, list[str]] = {}
+            claimed: set[str] = set()
+            has_shared_child = False
+            for r in roots:
+                desc = _collect_descendants(r)
+                group_keys = {r, *desc}
+                if claimed & group_keys:
+                    has_shared_child = True
+                    break
+                claimed |= group_keys
+                sub_map[r] = desc
+
+            if not roots or has_shared_child or (controlled - claimed):
                 card = GlobalConfigCard(self.config, self.option)
                 self.taskCardLayout.addWidget(card)
                 self.config_groups.append(card)

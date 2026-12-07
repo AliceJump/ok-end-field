@@ -166,7 +166,7 @@ class EndfieldTabButton(QPushButton):
         painter.setFont(ui_font(14, QFont.Bold if self.is_active else QFont.Medium))
         painter.drawText(QRectF(12, 18, w - 20, 20), Qt.AlignLeft | Qt.AlignVCenter, self.text())
         if self.hasFocus() and self._keyboard_focus:
-            draw_focus_ring(painter, QRectF(0, 0, w, h), ink)
+            draw_focus_ring(painter, QRectF(0, 0, w, h), ink, cut=7 if self.is_active else 0)
         painter.end()
 
 
@@ -654,8 +654,14 @@ class EndfieldWorkspaceTab(QWidget):
             return
         self.stack.removeWidget(container)
         if container is not widget:
-            widget.setParent(self)
-            widget.deleteLater()
+            with suppress(Exception):
+                widget.destroyed.disconnect(container.deleteLater)
+            lay = QWidget.layout(container)
+            if lay is not None:
+                lay.removeWidget(widget)
+            widget.setParent(None)
+            container.hide()
+            container.deleteLater()
         widget.hide()
 
     def _page_removed(self, index: int):

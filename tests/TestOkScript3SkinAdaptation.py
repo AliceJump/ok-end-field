@@ -1,10 +1,11 @@
 import os
 import tempfile
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
-from ok import BaseTask, TriggerTask, og
+from ok import BaseTask, ConfigOption, TriggerTask, og
 from ok.gui.Communicate import communicate as gui_communicate
 from ok.gui.settings.SettingTab import SettingTab
 from ok.ui.qt.common.config import cfg
@@ -19,11 +20,13 @@ from ok.ui.qt.shell.connection import ConnectionPopover
 from ok.ui.qt.shell.log_page import LogPage
 from ok.ui.qt.tasks import config_editors
 from ok.ui.qt.tasks.tasks_page import TaskDetail
+from ok.util.config import Config
 from ok.util.handler import ExitEvent
-from PySide6.QtCore import QEvent, QPointF
-from PySide6.QtGui import QEnterEvent, QIcon
+from PySide6.QtCore import QAbstractAnimation, QEvent, QPoint, QPointF, Qt
+from PySide6.QtGui import QEnterEvent, QFocusEvent, QIcon, QImage
 from PySide6.QtWidgets import QApplication, QWidget
-from qfluentwidgets import Theme, qconfig
+from qfluentwidgets import Theme, qconfig, setTheme
+from shiboken6 import isValid
 
 import src.patches.startup_patches as startup_patches
 from src.core.dynamic_config_keys import DYNAMIC_DROPDOWN_KEYS
@@ -100,6 +103,18 @@ class TestOkScript3SkinAdaptation(unittest.TestCase):
         startup_patches.install_startup_patches()
 
     def setUp(self):
+        self._tmp_cfg_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp_cfg_dir.cleanup)
+        self._cfg_folder_patch = patch.object(Config, "config_folder", self._tmp_cfg_dir.name)
+        self._cfg_folder_patch.start()
+        self.addCleanup(self._cfg_folder_patch.stop)
+        self._orig_ui_cfg_path = cfg.path
+        cfg.path = os.path.join(self._tmp_cfg_dir.name, "ui_config.json")
+        self.addCleanup(lambda: setattr(cfg, "path", self._orig_ui_cfg_path))
+        self._orig_qconfig_file = qconfig.file
+        qconfig.file = Path(self._tmp_cfg_dir.name) / "qfluent_config.json"
+        self.addCleanup(lambda: setattr(qconfig, "file", self._orig_qconfig_file))
+
         self._saved_theme = cfg.get(cfg.themeMode)
         self._saved_lang = cfg.get(cfg.language)
         self._saved_og = {
@@ -130,6 +145,7 @@ class TestOkScript3SkinAdaptation(unittest.TestCase):
             self.assertEqual(kit_theme.is_dark(), target_theme == Theme.DARK)
             built_qss = kit_qss.build_stylesheet(kit_theme)
             self.assertIn("border-radius: 0px", built_qss)
+            self.assertIn("QWidget#scrollContents", built_qss)
             if target_theme == Theme.DARK:
                 self.assertIn("#FFFA00", built_qss.upper())
 
@@ -145,11 +161,8 @@ class TestOkScript3SkinAdaptation(unittest.TestCase):
         self.assertTrue(reset_btn.isVisible())
 
         from ok.ui.qt.tasks.LabelAndTextEdit import LabelAndTextEdit
-        from ok.util.config import Config
 
-        tmp_cfg_dir = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp_cfg_dir.cleanup)
-        txt_cfg = Config("test_plain_text_edit", {"markup": "<b>raw</b>\nline2"}, folder=tmp_cfg_dir.name)
+        txt_cfg = Config("test_plain_text_edit", {"markup": "<b>raw</b>\nline2"}, folder=self._tmp_cfg_dir.name)
         txt_ed = LabelAndTextEdit({}, txt_cfg, "markup")
         self.addCleanup(txt_ed.deleteLater)
         self.assertEqual(txt_ed.text_edit.toPlainText(), "<b>raw</b>\nline2")
@@ -252,19 +265,25 @@ class TestOkScript3SkinAdaptation(unittest.TestCase):
         from PySide6.QtCore import QSignalBlocker
         from qfluentwidgets import SwitchButton
 
+        from src.gui import EndfieldControls
         from src.gui.EndfieldEntryCards import EndfieldEntryNumbering
 
-        # 1. kit.Button: 45-degree bottom-right cut corner, readable contrast & yellow wipe
-        primary_btn = Button("启动游戏", "power", "primary", hint="F9")
+        # 1. kit.Button: 45-degree bottom-right cut corner, split-clip wipe contrast, hint width & focus chamfer
+        primary_btn = Button("■■■■■■■■■■", "power", "primary", hint="F9")
         shot_btn = Button("截图", "camera", "secondary", "small")
+        hint_only_btn = Button("", "power", "primary", hint="F9")
         num_box = NumberBox(5, 0, 10)
-        for widget in (primary_btn, shot_btn, num_box):
+        for widget in (primary_btn, shot_btn, hint_only_btn, num_box):
             self.addCleanup(widget.deleteLater)
             widget.resize(widget.sizeHint())
             widget.show()
 
-        from PySide6.QtCore import QPoint, Qt
-        from PySide6.QtGui import QImage
+        self.assertGreater(hint_only_btn.sizeHint().width(), 60)
+        self.assertGreater(hint_only_btn.maximumWidth(), 60)
+        hint_only_btn.set_hint("")
+        self.assertEqual(hint_only_btn.width(), hint_only_btn.height())
+        hint_only_btn.set_hint("F9")
+        self.assertGreater(hint_only_btn.maximumWidth(), 60)
 
         def render_transparent(w: QWidget) -> QImage:
             img = QImage(w.size(), QImage.Format.Format_ARGB32_Premultiplied)
@@ -273,16 +292,35 @@ class TestOkScript3SkinAdaptation(unittest.TestCase):
             return img
 
         for target_theme in (Theme.LIGHT, Theme.DARK):
+            primary_btn._ef_wipe_ani.stop()
+            primary_btn._ef_wipe = 0.0
+            primary_btn.update()
             qconfig.set(cfg.themeMode, target_theme)
             self.app.processEvents()
+            primary_btn._ef_wipe_ani.stop()
+            primary_btn._ef_wipe = 0.0
             img_primary = render_transparent(primary_btn)
-            # Cut corner leaves bottom-right pixel transparent while body is opaque
             self.assertEqual(img_primary.pixelColor(primary_btn.width() - 1, primary_btn.height() - 1).alpha(), 0)
             expected_base = "#ECECEB" if target_theme == Theme.DARK else "#161616"
             self.assertEqual(img_primary.pixelColor(4, 4).name().upper(), expected_base)
 
             img_shot = render_transparent(shot_btn)
             self.assertEqual(img_shot.pixelColor(shot_btn.width() - 1, shot_btn.height() - 1).alpha(), 0)
+
+            if target_theme == Theme.LIGHT:
+                # Partial wipe (36%) keeps white foreground on unwiped black right half while left half is yellow
+                primary_btn._ef_wipe = 0.36
+                primary_btn.update()
+                self.app.processEvents()
+                mid_img = render_transparent(primary_btn)
+                self.assertEqual(mid_img.pixelColor(4, 4).name().upper(), "#FFFA00")
+                right_start = int(primary_btn.width() * 0.45)
+                has_white_glyph = any(
+                    mid_img.pixelColor(px, py).lightness() > 200
+                    for px in range(right_start, primary_btn.width() - 12)
+                    for py in range(6, primary_btn.height() - 6)
+                )
+                self.assertTrue(has_white_glyph, "Unwiped right side lost white text/badge contrast at 36% wipe")
 
             # Hover wipe fills button with #FFFA00 signal yellow
             primary_btn._ef_wipe = 1.0
@@ -294,9 +332,35 @@ class TestOkScript3SkinAdaptation(unittest.TestCase):
             primary_btn._ef_wipe = 0.0
             primary_btn.update()
 
-            # NumberBox steppers stay rectangular (opaque bottom-right pixel on hover)
             minus_btn = num_box.minus_button
             self.assertGreaterEqual(minus_btn.width(), 30)
+
+        # Chamfered keyboard focus ring respects cut corner (does not draw across bottom-right chamfer)
+        qconfig.set(cfg.themeMode, Theme.DARK)
+        QApplication.sendEvent(primary_btn, QFocusEvent(QEvent.Type.FocusIn, Qt.FocusReason.TabFocusReason))
+        with patch.object(primary_btn, "hasFocus", return_value=True):
+            focus_img = render_transparent(primary_btn)
+        # Top-left ring pixel (4, 4) is drawn in on_go (#161616), while bottom-right (w - 4, h - 4) outside the
+        # 8px 45-degree chamfer remains transparent (alpha == 0) instead of being crossed by a 90-degree corner.
+        self.assertLess(focus_img.pixelColor(4, 4).lightness(), 80)
+        self.assertEqual(focus_img.pixelColor(primary_btn.width() - 4, primary_btn.height() - 4).alpha(), 0)
+
+        # Disabled -> re-enabled while hovered starts wipe animation automatically
+        with patch.object(primary_btn, "underMouse", return_value=True):
+            primary_btn.setEnabled(False)
+            self.assertEqual(primary_btn._ef_wipe, 0.0)
+            primary_btn.setEnabled(True)
+            self.assertEqual(primary_btn._ef_wipe_ani.state(), QAbstractAnimation.State.Running)
+            primary_btn._ef_wipe_ani.stop()
+            primary_btn._ef_wipe = 0.0
+
+        # Bounded _MONO_ICON_CACHE eviction
+        EndfieldControls._MONO_ICON_CACHE.clear()
+        for fake_key in range(EndfieldControls._MONO_ICON_CACHE_MAX + 20):
+            fake_icon = MagicMock(spec=QIcon)
+            fake_icon.cacheKey.return_value = fake_key
+            EndfieldControls._is_mono_qicon(fake_icon, lambda _ic: True)
+        self.assertLessEqual(len(EndfieldControls._MONO_ICON_CACHE), EndfieldControls._MONO_ICON_CACHE_MAX)
 
         # 2. kit.Switch & qfluent SwitchButton: sharp 0px Endfield signal-yellow track + #161616 square knob
         sw = Switch(checked=True)
@@ -305,7 +369,6 @@ class TestOkScript3SkinAdaptation(unittest.TestCase):
         sw.show()
         self.app.processEvents()
         sw_img = sw.grab().toImage()
-        # Sharp top-left corner (0, 0) is painted opaque #FFFA00 (not rounded transparent)
         self.assertEqual(sw_img.pixelColor(0, 0).alpha(), 255)
         self.assertEqual(sw_img.pixelColor(6, sw.height() // 2).name().upper(), "#FFFA00")
         self.assertEqual(sw_img.pixelColor(sw.width() - 8, sw.height() // 2).name().upper(), "#161616")
@@ -323,9 +386,12 @@ class TestOkScript3SkinAdaptation(unittest.TestCase):
             "#161616",
         )
 
-        # 3. 01 · SYSTEM -> 通知 (EndfieldNotificationTab): Tab layout + 01..10 numbered cards + two-way switch sync
+        # 3. 01 · SYSTEM -> 通知 (EndfieldNotificationTab): isolated Config, sub_configs visibility, nested & shared
         gcfg = GlobalConfig([notification_options])
         notif_cfg = gcfg.get_config(notification_options)
+        notif_cfg["Discord Webhook"] = "https://discord.example/webhook"
+        notif_cfg["Discord Notification"] = False
+
         notif_tab = EndfieldNotificationTab(notif_cfg, notification_options)
         ws = EndfieldWorkspaceTab("ENVIRONMENT", "系统与环境", [("通知", None, notif_tab)])
         self.addCleanup(ws.deleteLater)
@@ -343,17 +409,70 @@ class TestOkScript3SkinAdaptation(unittest.TestCase):
         indices = [card._endfield_entry_index.text() for card in notif_tab.config_groups]
         self.assertEqual(indices, [f"{i:02d}" for i in range(1, 11)])
 
-        bark_card = next(c for c in notif_tab.config_groups if getattr(c, "_toggle_key", None) == "Bark Notification")
-        self.assertFalse(bool(notif_cfg["Bark Notification"]))
-        bark_card.enable_switch.setChecked(True)
+        # Discord sub_configs visibility across initial OFF -> ON -> OFF while preserving saved webhook
+        discord_card = next(
+            c for c in notif_tab.config_groups if getattr(c, "_toggle_key", None) == "Discord Notification"
+        )
+        webhook_row = discord_card.config_widget_by_key["Discord Webhook"]
+        self.assertTrue(webhook_row.isHidden())
+        self.assertEqual(notif_cfg["Discord Webhook"], "https://discord.example/webhook")
+
+        discord_card.enable_switch.setChecked(True)
         self.app.processEvents()
-        self.assertTrue(bool(notif_cfg["Bark Notification"]))
-        self.assertTrue(bark_card.config_widget_by_key["Bark Notification"].switch_button.isChecked())
+        self.assertFalse(webhook_row.isHidden())
+        self.assertEqual(webhook_row.line_edit.text(), "https://discord.example/webhook")
+
+        discord_card.enable_switch.setChecked(False)
+        self.app.processEvents()
+        self.assertTrue(webhook_row.isHidden())
+        self.assertEqual(notif_cfg["Discord Webhook"], "https://discord.example/webhook")
+
         notif_tab.reset_clicked()
         self.app.processEvents()
-        self.assertFalse(bark_card.enable_switch.isChecked())
+        self.assertFalse(discord_card.enable_switch.isChecked())
 
-    def test_plugin_workspace_imported_tabs_lifecycle(self):
+        # Nested sub_configs (A -> B -> C) stay reachable in root card
+        nested_opt = ConfigOption(
+            "NestedTest",
+            {"Root": False, "Mid": False, "Leaf": "val"},
+            config_type={
+                "Root": {"sub_configs": {True: ["Mid"]}},
+                "Mid": {"sub_configs": {True: ["Leaf"]}},
+            },
+        )
+        nested_cfg = Config("nested_test_cfg", nested_opt.default_config, folder=self._tmp_cfg_dir.name)
+        nested_tab = EndfieldNotificationTab(nested_cfg, nested_opt)
+        self.addCleanup(nested_tab.deleteLater)
+        self.assertEqual(len(nested_tab.config_groups), 1)
+        root_card = nested_tab.config_groups[0]
+        self.assertIn("Leaf", root_card.config_widget_by_key)
+        self.assertTrue(root_card.config_widget_by_key["Leaf"].isHidden())
+        root_card.enable_switch.setChecked(True)
+        self.app.processEvents()
+        self.assertFalse(root_card.config_widget_by_key["Mid"].isHidden())
+        self.assertTrue(root_card.config_widget_by_key["Leaf"].isHidden())
+        root_card.config_widget_by_key["Mid"].switch_button.setChecked(True)
+        self.app.processEvents()
+        self.assertFalse(root_card.config_widget_by_key["Leaf"].isHidden())
+
+        # Shared sub_configs child (P1 -> Shared, P2 -> Shared) creates only one editor
+        shared_opt = ConfigOption(
+            "SharedTest",
+            {"P1": True, "P2": True, "Shared": "abc"},
+            config_type={
+                "P1": {"sub_configs": {True: ["Shared"]}},
+                "P2": {"sub_configs": {True: ["Shared"]}},
+            },
+        )
+        shared_cfg = Config("shared_test_cfg", shared_opt.default_config, folder=self._tmp_cfg_dir.name)
+        shared_tab = EndfieldNotificationTab(shared_cfg, shared_opt)
+        self.addCleanup(shared_tab.deleteLater)
+        total_shared_editors = sum(
+            1 for card in shared_tab.config_groups if "Shared" in getattr(card, "config_widget_by_key", {})
+        )
+        self.assertEqual(total_shared_editors, 1)
+
+    def test_plugin_workspace_imported_tabs_and_wrapped_page_removal(self):
         from ok.ui.qt.plugins.imported_tabs import Icon
 
         overview = QWidget()
@@ -364,16 +483,36 @@ class TestOkScript3SkinAdaptation(unittest.TestCase):
         ws.show()
         self.app.processEvents()
 
+        # Overview was wrapped in a banner container; removing it frees the wrapper while preserving overview alive
+        wrapper = ws._page_containers[overview]
+        self.assertIsNot(wrapper, overview)
+        ws.remove_page(overview)
+        self.app.processEvents()
+        self.assertTrue(isValid(overview))
+        self.assertFalse(ws.has_child(overview))
+        ws.add_page(overview, "插件总览")
+        self.addCleanup(overview.deleteLater)
+        self.assertTrue(ws.has_child(overview))
+
         plugin_a = QWidget()
         plugin_a.setObjectName("imported_plugin_alpha")
         plugin_b = QWidget()
         plugin_b.setObjectName("imported_plugin_beta")
+        plugin_c = QWidget()
+        plugin_c.setObjectName("imported_plugin_gamma")
+        for p in (plugin_a, plugin_b, plugin_c):
+            self.addCleanup(p.deleteLater)
 
         ws.add_page(plugin_a, Icon.APPLICATION, "插件 Alpha", "run")
         ws.add_page(plugin_b, title="插件 Beta", icon="grid")
+        ret_c = ws.add_page(plugin_c, "grid", "插件 Gamma")
         self.app.processEvents()
-        self.assertEqual(len(ws.child_tabs), 3)
-        self.assertEqual([b.text() for b in ws.tab_bar.buttons], ["插件总览", "插件 Alpha", "插件 Beta"])
+        self.assertEqual(ret_c, "imported_plugin_gamma")
+        self.assertEqual(len(ws.child_tabs), 4)
+        self.assertEqual(
+            [b.text() for b in ws.tab_bar.buttons],
+            ["插件总览", "插件 Alpha", "插件 Beta", "插件 Gamma"],
+        )
 
         ws.switch_to_child(plugin_a)
         self.app.processEvents()
@@ -381,7 +520,7 @@ class TestOkScript3SkinAdaptation(unittest.TestCase):
 
         ws.remove_page(plugin_a)
         self.app.processEvents()
-        self.assertEqual(len(ws.child_tabs), 2)
+        self.assertEqual(len(ws.child_tabs), 3)
         self.assertFalse(ws.has_child(plugin_a))
         self.assertTrue(ws.has_child(plugin_b))
 
@@ -467,6 +606,7 @@ class TestOkScript3SkinAdaptation(unittest.TestCase):
         self.addCleanup(shortcut_patcher.stop)
         self.addCleanup(update_patcher.stop)
 
+        setTheme(Theme.LIGHT)
         win = MainWindow(
             app_stub,
             app_cfg,
@@ -495,7 +635,7 @@ class TestOkScript3SkinAdaptation(unittest.TestCase):
         self.assertIsNotNone(brand)
         self.assertIsNotNone(win.navigation.findChild(EndfieldRunDock))
 
-        # Event-bus navigation & sidebar update badge
+        # Event-bus navigation & sidebar update badge via UpdateCard signal
         qt_communicate.tab.emit("trigger")
         self.app.processEvents()
         self.assertEqual(win.current_page().category_code, "COMBAT")
@@ -507,18 +647,28 @@ class TestOkScript3SkinAdaptation(unittest.TestCase):
         self.assertEqual(win.current_page().category_code, "DEVELOPER")
 
         env_ws = next(ws for ws in workspaces if ws.category_code == "ENVIRONMENT")
-        win._set_about_update_available(True)
+        self.assertIsNotNone(win.about_tab.update_card)
+        win.about_tab.update_card.update_available_changed.emit(True)
         self.assertTrue(win.navigation.item(env_ws.objectName())._endfield_badge)
-        win._set_about_update_available(False)
+        win.about_tab.update_card.update_available_changed.emit(False)
         self.assertFalse(win.navigation.item(env_ws.objectName())._endfield_badge)
 
-        # Narrow 600x723 auto-collapses sidebar to 48px without clobbering saved preference;
-        # widening to 1440x900 auto-restores expanded sidebar & reflows AboutTab to 2 columns.
+        # Narrow 600x723 (including maximized narrow screen) auto-collapses sidebar to 48px
         win.resize(600, 723)
         self.app.processEvents()
         self.assertTrue(win.navigation.is_compact())
         self.assertEqual(win.navigation.width(), 48)
         self.assertTrue(win.ok_config["navigation_expanded"])
+
+        win.resize(1440, 900)
+        self.app.processEvents()
+        self.assertFalse(win.navigation.is_compact())
+        with patch.object(win, "isMaximized", return_value=True):
+            win.resize(960, 600)
+            self.app.processEvents()
+            self.assertTrue(win.navigation.is_compact())
+        win.resize(600, 723)
+        self.app.processEvents()
 
         win.navigate_tab("about")
         self.app.processEvents()
@@ -537,11 +687,58 @@ class TestOkScript3SkinAdaptation(unittest.TestCase):
         self.app.processEvents()
         self.assertEqual(brand.width(), 196)
 
+        # Single window QSS apply & single kit_theme.changed per theme switch + Dark #scrollContents transparency
+        qss_calls = []
+        orig_win_set_qss = win.setStyleSheet
+
+        def _spy_set_qss(s: str) -> None:
+            qss_calls.append(len(s))
+            orig_win_set_qss(s)
+
+        kit_changed_count = [0]
+
+        def _on_kit_changed() -> None:
+            kit_changed_count[0] += 1
+
+        kit_theme.changed.connect(_on_kit_changed)
+        self.addCleanup(lambda: kit_theme.changed.disconnect(_on_kit_changed))
+        win.setStyleSheet = _spy_set_qss
+        try:
+            # Switch LIGHT -> DARK while on DAILY tab (SettingTab and AboutTab are hidden!)
+            win.navigate_tab("onetime")
+            self.app.processEvents()
+            qss_calls.clear()
+            kit_changed_count[0] = 0
+            setTheme(Theme.DARK)
+            self.app.processEvents()
+            self.assertEqual(len(qss_calls), 1)
+            self.assertEqual(kit_changed_count[0], 1)
+
+            # Verify SettingTab & AboutTab render dark canvas (#1C1C1C), NOT #F3F3F3 / #EFEFEF white background
+            win.switch_to(win.setting_tab)
+            self.app.processEvents()
+            self.assertNotIn("background-color: #FFFFFF !important;", win.setting_tab.styleSheet())
+            dark_setting_img = win.grab().toImage()
+            self.assertLess(dark_setting_img.pixelColor(800, 800).lightness(), 60)
+
+            win.navigate_tab("about")
+            self.app.processEvents()
+            dark_about_img = win.grab().toImage()
+            self.assertLess(dark_about_img.pixelColor(800, 820).lightness(), 60)
+
+            # Switch DARK -> LIGHT also applies QSS once and emits kit_theme.changed once
+            qss_calls.clear()
+            kit_changed_count[0] = 0
+            setTheme(Theme.LIGHT)
+            self.app.processEvents()
+            self.assertEqual(len(qss_calls), 1)
+            self.assertEqual(kit_changed_count[0], 1)
+        finally:
+            win.setStyleSheet = orig_win_set_qss
+
         # AUTO theme mode on dark OS -> light OS
         from ok.ui.qt.kit.theme import Theme as KitTheme
 
-        qconfig.set(cfg.themeMode, Theme.LIGHT, save=False)
-        self.app.processEvents()
         with patch("qfluentwidgets.common.config.darkdetect.theme", return_value="Dark"):
             cfg.set_theme_mode("auto")
             self.app.processEvents()
@@ -549,8 +746,10 @@ class TestOkScript3SkinAdaptation(unittest.TestCase):
             self.assertTrue(kit_theme.is_dark())
             self.assertIn("DARK", win.styleSheet()[:200])
         with patch("qfluentwidgets.common.config.darkdetect.theme", return_value="Light"):
-            win._sync_kit_theme()
+            kit_changed_count[0] = 0
+            kit_theme._on_system_scheme_changed(Qt.ColorScheme.Light)
             self.app.processEvents()
+            self.assertEqual(kit_changed_count[0], 1)
             self.assertEqual(kit_theme.mode, KitTheme.AUTO)
             self.assertFalse(kit_theme.is_dark())
             self.assertIn("LIGHT", win.styleSheet()[:200])
@@ -561,7 +760,7 @@ class TestOkScript3SkinAdaptation(unittest.TestCase):
         self.app.processEvents()
 
         for theme_mode in (Theme.LIGHT, Theme.DARK):
-            qconfig.set(cfg.themeMode, theme_mode)
+            setTheme(theme_mode)
             self.app.processEvents()
             pix = win.grab()
             self.assertFalse(pix.isNull())
@@ -574,6 +773,36 @@ class TestOkScript3SkinAdaptation(unittest.TestCase):
             QApplication.sendEvent(nav_items[0], ev)
             QApplication.sendEvent(nav_items[0], QEvent(QEvent.Type.Leave))
             self.app.processEvents()
+
+        # Verify MainWindow init failure disposes upstream resources and skips ImportedTabs.refresh
+        from ok.ui.qt.plugins.imported_tabs import ImportedTabs
+
+        with (
+            patch(
+                "src.patches.endfield_theme_patch.route_endfield_tabs",
+                side_effect=RuntimeError("boom"),
+            ),
+            patch.object(MainWindow, "dispose", wraps=MainWindow.dispose) as spy_dispose,
+            patch.object(ImportedTabs, "refresh") as spy_plugin_refresh,
+        ):
+            with self.assertRaisesRegex(RuntimeError, "boom"):
+                MainWindow(
+                    app_stub,
+                    app_cfg,
+                    dict(ok_cfg),
+                    QIcon(),
+                    "ok-ef",
+                    "v3.0.18-test",
+                    debug=True,
+                    about="Endfield Tactical UI",
+                    exit_event=exit_event,
+                    global_config=global_cfg,
+                    executor=executor,
+                    handler=og.handler,
+                )
+            self.app.processEvents()
+            self.assertEqual(spy_dispose.call_count, 1)
+            spy_plugin_refresh.assert_not_called()
 
         exit_event.set()
         win.dispose()
