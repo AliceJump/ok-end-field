@@ -476,3 +476,8 @@ checkout(LFS)
 - OCR locale/schema：`src/data/lang/__init__.py`
 - 测试范围：`tests/*.py`
 - 发布：`.github/workflows/*.yml`
+
+
+## 常用图标模板
+
+勾、叉、旋转箭头的选型、灰度与反色复用条件，以及截图匹配实测见 [常用模板](常用模板.md)。API 示例见 [图像模板匹配示例](图像模板匹配示例.md)。
