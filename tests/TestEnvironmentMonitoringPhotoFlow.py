@@ -21,8 +21,8 @@ from src.tasks.onetime.EnvironmentMonitoringRoute import (
     EternalSunsetRoute,
     GlowingLankybeastRoute,
     MysteriousGraffitiRoute,
-    PoolLotusRoute,
     NavigatedObservationRoute,
+    PoolLotusRoute,
 )
 
 
