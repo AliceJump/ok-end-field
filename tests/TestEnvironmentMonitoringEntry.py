@@ -23,8 +23,8 @@ from src.tasks.onetime.EnvironmentMonitoringRoute import (
     EternalSunsetRoute,
     HangingVinesRoute,
     IndoorCropsRoute,
-    PoolLotusRoute,
     NavigatedObservationRoute,
+    PoolLotusRoute,
     TianshiPillarRoute,
 )
 
@@ -257,7 +257,9 @@ class TestEnvironmentMonitoringEntry(unittest.TestCase):
         task.tr = lambda text: text
         with (
             patch.object(TianshiPillarRoute, "transfer") as transfer,
-            patch.object(TianshiPillarRoute, "navigate_to_observation", side_effect=RuntimeError("导航失败")) as navigate,
+            patch.object(
+                TianshiPillarRoute, "navigate_to_observation", side_effect=RuntimeError("导航失败")
+            ) as navigate,
         ):
             self.assertFalse(EnvironmentMonitoringPhotoTask.run.__wrapped__(task))
         navigate.assert_called_once()
