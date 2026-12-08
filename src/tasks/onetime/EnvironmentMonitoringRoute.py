@@ -4,31 +4,28 @@ from typing import ClassVar
 from src.data.FeatureList import FeatureList as fL  # 复用地图传送点模板
 
 
-class EnvironmentMonitoringRoute:  # 共用传送后移动与状态检查
+class EnvironmentMonitoringRoute:
     photo_direction = "right"  # 默认向右取景
-    search_entries: ClassVar[dict[str, tuple[str, ...]] | None] = None
-    map_id = "map02"
-    name = "环境监测"
-    goal_tier = None
 
     def __init__(self, task):  # 复用所属任务的输入与生命周期
         self.task = task  # 不创建独立执行器
 
     def run(self):
-        service = self.task.ensure_runtime_position_service(force_start=True)
-        preselection = (
-            service.visual_cold_start_preselection(self.search_entries) if service is not None else nullcontext()
-        )
-        with preselection:
-            options = {"goal_tier": self.goal_tier} if self.goal_tier is not None else {}
-            if not self.task.navigate_grid_to(self.goal, map_id=self.map_id, **options):
-                raise RuntimeError(f"{self.name}导航失败")
+        """Execute the selected observation from transfer through closing the photo preview."""
+        self.transfer()
+        self.confirm_arrival()
+        self.task.log_info(f"[environment-monitoring] arrived: {self.task.selected_observation}")
+        self.navigate_to_observation()
+        if not self.task.photograph_observation():
+            raise RuntimeError("未能调整到满足条件的取景角度")
+
+    def navigate_to_observation(self):
+        """The transfer destination is already the observation point."""
 
     def transfer(self):  # 默认使用委托的快捷传送
         self.task.open_observation_map()  # 共用任务追踪与地图检查
         if not self.task.to_near_transfer_point(need_track=False):  # 使用快捷传送
             raise RuntimeError("环境监测快捷传送失败")  # 不在传送失败后继续
-        self.confirm_arrival()  # 验证传送完成
 
     def transfer_from_map_region(self, region, region_name, open_map=True):  # 按指定地图区域选择传送点
         task = self.task  # 复用所属任务的地图操作
@@ -48,14 +45,10 @@ class EnvironmentMonitoringRoute:  # 共用传送后移动与状态检查
             raise RuntimeError(f"未找到{region_name}传送点")  # 不盲目传送
         if not task._wait_click_transfer_go():  # 点击所选传送点的传送按钮
             raise RuntimeError("未找到传送按钮")  # 不把选中当成传送
-        self.confirm_arrival()  # 验证传送完成
 
     def confirm_arrival(self):  # 共用传送到达检查
         if not self.task._wait_for_transfer_arrival():  # 等待大世界稳定出现
             raise RuntimeError("环境监测传送后未确认到达")  # 不在异常界面继续
-        service = self.task.get_runtime_position_service()
-        if service is not None:
-            service.invalidate_visual_position()
 
     def hold_route_key(self, key, duration, sprint=False):  # 执行可中止的移动操作
         task = self.task  # 使用所属任务输入
@@ -79,38 +72,61 @@ class EnvironmentMonitoringRoute:  # 共用传送后移动与状态检查
             raise RuntimeError(f"{name}路线结束后未恢复大世界")  # 不在异常状态进入相机
 
 
+class NavigatedObservationRoute(EnvironmentMonitoringRoute):
+    search_entries: ClassVar[dict[str, tuple[str, ...]] | None] = None
+    map_id = "map02"
+    name = "环境监测"
+    goal_tier = None
+
+    def confirm_arrival(self):
+        super().confirm_arrival()
+        service = self.task.get_runtime_position_service()
+        if service is not None:
+            service.invalidate_visual_position()
+
+    def navigate_to_observation(self):
+        service = self.task.ensure_runtime_position_service(force_start=True)
+        preselection = (
+            service.visual_cold_start_preselection(self.search_entries) if service is not None else nullcontext()
+        )
+        with preselection:
+            options = {"goal_tier": self.goal_tier} if self.goal_tier is not None else {}
+            if not self.task.navigate_grid_to(self.goal, map_id=self.map_id, **options):
+                raise RuntimeError(f"{self.name}导航失败")
+
+
 class PoolLotusRoute(EnvironmentMonitoringRoute):  # 小池荷传送后短路线
-    def run(self):  # 向前一步，再向右走到竹子旁
+    def navigate_to_observation(self):  # 向前一步，再向右走到竹子旁
         self.run_route("小池荷", (("w", 0.5), ("d", 3)))  # 保留已验证的移动时长
 
 
 class MysteriousGraffitiRoute(EnvironmentMonitoringRoute):  # 谜之生物涂鸦传送后路线
     photo_direction = "down"  # 向下取景
 
-    def run(self):  # 传送后前进
+    def navigate_to_observation(self):  # 传送后前进
         self.run_route("谜之生物的涂鸦", (("w", 2),), sprint=True)  # 向前冲刺两秒
 
 
 class GlowingLankybeastRoute(EnvironmentMonitoringRoute):  # 吐虫长股兽传送后短路线
-    def run(self):  # 传送后向后、向右移动
+    def navigate_to_observation(self):  # 传送后向后、向右移动
         self.run_route("吐虫长股兽", (("s", 1), ("d", 3)), sprint=True)  # 已验证的冲刺路线
 
 
 class CisternOriginiumSlugsRoute(EnvironmentMonitoringRoute):  # 普通蓄水源石虫传送后短路线
     photo_direction = "left"  # 向左取景
 
-    def run(self):  # 保持传送后的朝向，向后冲刺到取景位置
+    def navigate_to_observation(self):  # 保持传送后的朝向，向后冲刺到取景位置
         self.run_route("蓄水源石虫", (("s", 7),), sprint=True)  # 后退冲刺到取景位置
 
 
-class VigorousCisternSlugRoute(EnvironmentMonitoringRoute):  # 活力蓄水源石虫路线
+class VigorousCisternSlugRoute(NavigatedObservationRoute):  # 活力蓄水源石虫路线
     search_entries: ClassVar[dict[str, tuple[str, ...]]] = {"map02": ("__main__",)}
     photo_direction = "left"  # 向左取景
     goal = (-1068.79, -559.33)
     name = "充满活力的蓄水源石虫"
 
 
-class AncientTreeRoute(EnvironmentMonitoringRoute):  # 古树世界坐标路线
+class AncientTreeRoute(NavigatedObservationRoute):  # 古树世界坐标路线
     search_entries: ClassVar[dict[str, tuple[str, ...]]] = {"map02": ("__main__",)}
     photo_direction = "up"  # 向上取景
     goal = (-957.16, -1636.97)
@@ -120,32 +136,32 @@ class AncientTreeRoute(EnvironmentMonitoringRoute):  # 古树世界坐标路线
 class AnnularWaterfallRoute(EnvironmentMonitoringRoute):  # 环形瀑布传送后路线
     photo_direction = "up"  # 向上取景
 
-    def run(self):  # 先左走一步，再按顺序冲刺
+    def navigate_to_observation(self):  # 先左走一步，再按顺序冲刺
         self.run_route("环形瀑布", (("a", 0.5),))  # 一步暂按半秒估计
         self.run_route("环形瀑布", (("w", 5), ("d", 2), ("w", 1)), sprint=True)  # 按指定时间冲刺
 
 
-class XiraniteNexusRoute(EnvironmentMonitoringRoute):  # 枢壤仪世界坐标路线
+class XiraniteNexusRoute(NavigatedObservationRoute):  # 枢壤仪世界坐标路线
     search_entries: ClassVar[dict[str, tuple[str, ...]]] = {"map02": ("__main__",)}
     goal = (-1433.03, -503.42)
     name = "枢壤仪"
 
 
-class MiniShellbeastRoute(EnvironmentMonitoringRoute):  # 小壳兽世界坐标路线
+class MiniShellbeastRoute(NavigatedObservationRoute):  # 小壳兽世界坐标路线
     search_entries: ClassVar[dict[str, tuple[str, ...]]] = {"map02": ("__main__",)}
     photo_direction = "left"  # 向左取景
     goal = (-1454.48, -545.85)
     name = "小壳兽"
 
 
-class TianshiPillarRoute(EnvironmentMonitoringRoute):  # 天师桩世界坐标路线
+class TianshiPillarRoute(NavigatedObservationRoute):  # 天师桩世界坐标路线
     search_entries: ClassVar[dict[str, tuple[str, ...]]] = {"map02": ("__main__",)}
     photo_direction = "right"  # 向右取景
     goal = (-1166.03, -1711.93)
     name = "天师桩"
 
 
-class EternalSunsetRoute(EnvironmentMonitoringRoute):  # 栖霞驻影世界坐标路线
+class EternalSunsetRoute(NavigatedObservationRoute):  # 栖霞驻影世界坐标路线
     search_entries: ClassVar[dict[str, tuple[str, ...]]] = {"map02": ("__main__",)}
     photo_direction = "up"  # 向上取景
     goal = (-908.95, -1179.31)
@@ -155,39 +171,34 @@ class EternalSunsetRoute(EnvironmentMonitoringRoute):  # 栖霞驻影世界坐�
         self.transfer_from_map_region((0.05, 0.02, 0.5, 0.5), "左上方")  # 复用地图传送流程
 
 
-class StationaryObservationRoute(EnvironmentMonitoringRoute):  # 传送落点即可取景
-    def run(self):  # 原地等待传送后大世界稳定
-        self.run_route("原地取景", ())  # 原地等待大世界稳定
-
-
-class AutumnGoldRoute(EnvironmentMonitoringRoute):
+class AutumnGoldRoute(NavigatedObservationRoute):
     search_entries: ClassVar[dict[str, tuple[str, ...]]] = {"map02": ("__main__",)}
     photo_direction = "right"
     goal = (-1628.62, -1267.79)
     name = "金秋时"
 
 
-class WaterTemperatureControllerRoute(EnvironmentMonitoringRoute):
+class WaterTemperatureControllerRoute(NavigatedObservationRoute):
     search_entries: ClassVar[dict[str, tuple[str, ...]]] = {"map02": ("__main__",)}
     photo_direction = "left"
     goal = (-1595.8, -1081.94)
     name = "净水温控装置"
 
 
-class SevenColorScaleRoute(EnvironmentMonitoringRoute):
+class SevenColorScaleRoute(NavigatedObservationRoute):
     search_entries: ClassVar[dict[str, tuple[str, ...]]] = {"map02": ("__main__",)}
     goal = (-1102.26, -1765.04)
     name = "七彩鳞"
 
 
-class HangingVinesRoute(EnvironmentMonitoringRoute):  # 垂藤的地图传送入口
+class HangingVinesRoute(NavigatedObservationRoute):  # 垂藤的地图传送入口
     search_entries: ClassVar[dict[str, tuple[str, ...]]] = {"map02": ("__main__",)}
     photo_direction = "right"  # 向右搜索垂藤
     goal = (-1359.5, -1127.5)
     name = "垂藤"
 
     def transfer(self):  # 垂藤从地图右下半区寻找传送点
-        self.transfer_from_map_region((0.5, 0.5, 1.0, 1.0), "右下方")  # 复用清标记、缩图和传送确认
+        self.transfer_from_map_region((0.5, 0.5, 1.0, 1.0), "右下方")
 
 
 class PlantObservationRoute(HangingVinesRoute):
@@ -199,21 +210,21 @@ class PlantObservationRoute(HangingVinesRoute):
     name = "植物观察点"
 
 
-class SerenityGardenTianshiPillarRoute(EnvironmentMonitoringRoute):
+class SerenityGardenTianshiPillarRoute(NavigatedObservationRoute):
     search_entries: ClassVar[dict[str, tuple[str, ...]]] = {"map02": ("__main__",)}
     photo_direction = "up"
     goal = (-1670.55, -1299.16)
     name = "安思园的天师桩"
 
 
-class IndoorCropsRoute(EnvironmentMonitoringRoute):
+class IndoorCropsRoute(NavigatedObservationRoute):
     search_entries: ClassVar[dict[str, tuple[str, ...]]] = {"map02": ("__main__",)}
     photo_direction = "left"
     goal = (-1371.23, -540.71)
     name = "室内作物"
 
 
-class TreeOfTheOldCourtyardRoute(EnvironmentMonitoringRoute):
+class TreeOfTheOldCourtyardRoute(NavigatedObservationRoute):
     search_entries: ClassVar[dict[str, tuple[str, ...]]] = {
         "map02": ("__main__", "scene_map02_lv004_layer_tips_2"),
     }
@@ -222,12 +233,12 @@ class TreeOfTheOldCourtyardRoute(EnvironmentMonitoringRoute):
     goal_tier = "scene_map02_lv004_layer_tips_2"
     name = "旧庭树"
 
-    def run(self):
+    def navigate_to_observation(self):
         self.run_route(self.name, (("w", 1), ("a", 3)), sprint=True)
-        super().run()
+        super().navigate_to_observation()
 
 
-class QiyunEcologyRoute(EnvironmentMonitoringRoute):
+class QiyunEcologyRoute(NavigatedObservationRoute):
     search_entries: ClassVar[dict[str, tuple[str, ...]]] = {"map02": ("__main__",)}
     photo_direction = "left"
     goal = (-1466.77, -1393.27)

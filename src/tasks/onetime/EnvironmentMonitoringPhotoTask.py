@@ -6,6 +6,7 @@ from qfluentwidgets import FluentIcon  # 复用日常任务分组图标
 
 from src.data.FeatureList import FeatureList as fL  # 复用任务定位、地图和相机模板
 from src.tasks.mixin.common import edit_distance  # 复用已有的有界编辑距离
+from src.tasks.mixin.environment_monitoring_camera import EnvironmentMonitoringCameraMixin
 from src.tasks.navigation.mixin.grid_navigation_mixin import GridNavigationMixin  # 复用世界坐标导航
 from src.tasks.navigation.mixin.map_mixin import MapMixin  # 复用传送及到达确认
 from src.tasks.navigation.mixin.zip_line_mixin import ZipLineMixin  # 提供网格导航的滑索支持
@@ -14,6 +15,7 @@ from src.tasks.onetime.EnvironmentMonitoringRoute import (  # 各观察点导航
     AnnularWaterfallRoute,  # 环形瀑布路线
     AutumnGoldRoute,
     CisternOriginiumSlugsRoute,  # 普通源石虫短路线
+    EnvironmentMonitoringRoute,
     EternalSunsetRoute,  # 栖霞驻影网格路线
     GlowingLankybeastRoute,  # 吐虫长股兽短路线
     HangingVinesRoute,  # 垂藤右下区域传送与网格路线
@@ -25,7 +27,6 @@ from src.tasks.onetime.EnvironmentMonitoringRoute import (  # 各观察点导航
     QiyunEcologyRoute,
     SerenityGardenTianshiPillarRoute,
     SevenColorScaleRoute,
-    StationaryObservationRoute,  # 传送后原地取景
     TianshiPillarRoute,  # 天师桩网格路线
     TreeOfTheOldCourtyardRoute,
     VigorousCisternSlugRoute,  # 活力源石虫网格路线
@@ -34,7 +35,7 @@ from src.tasks.onetime.EnvironmentMonitoringRoute import (  # 各观察点导航
 )
 
 
-class EnvironmentMonitoringPhotoTask(ZipLineMixin, GridNavigationMixin, MapMixin):  # 共用接取、传送与相机流程
+class EnvironmentMonitoringPhotoTask(EnvironmentMonitoringCameraMixin, ZipLineMixin, GridNavigationMixin, MapMixin):
     OBSERVATIONS: ClassVar = {
         "cloudrest_eco_site": (QiyunEcologyRoute, "edit_distance"),  # 点位语言键、路线与匹配方式
         "tree_of_the_old_courtyard": (TreeOfTheOldCourtyardRoute, "edit_distance"),
@@ -49,19 +50,19 @@ class EnvironmentMonitoringPhotoTask(ZipLineMixin, GridNavigationMixin, MapMixin
         "pool_lotus": (PoolLotusRoute, "edit_distance"),  # 小池荷向右取景
         "vigorous_cistern_slug": (VigorousCisternSlugRoute, "edit_distance"),  # 活力源石虫向左取景
         "cistern_originium_slugs": (CisternOriginiumSlugsRoute, "edit_distance"),  # 普通源石虫向左取景
-        "thillu": (StationaryObservationRoute, "edit_distance"),  # 表象在传送落点向右取景
-        "peach_tree": (StationaryObservationRoute, "contains"),  # 桃树在传送落点即可取景
-        "pier_waterwheel": (StationaryObservationRoute, "edit_distance"),  # 码头水车在传送落点即可取景
+        "thillu": (EnvironmentMonitoringRoute, "edit_distance"),  # 表象在传送落点向右取景
+        "peach_tree": (EnvironmentMonitoringRoute, "contains"),  # 桃树在传送落点即可取景
+        "pier_waterwheel": (EnvironmentMonitoringRoute, "edit_distance"),  # 码头水车在传送落点即可取景
         "annular_waterfall": (AnnularWaterfallRoute, "edit_distance"),  # 环形瀑布向上取景
         "eternal_sunset": (EternalSunsetRoute, "edit_distance"),  # 栖霞驻影向上取景
         "collapsed_tianshi_pillar": (TianshiPillarRoute, "edit_distance"),  # 天师桩向右取景
         "mini_shellbeast": (MiniShellbeastRoute, "edit_distance"),  # 小壳兽向左取景
         "xiranite_nexus": (XiraniteNexusRoute, "edit_distance"),  # 枢壤仪向右取景
-        "feranmut_heart": (StationaryObservationRoute, "edit_distance"),  # 巨兽心脏原地向右搜索
-        "observant_fowlbeast": (StationaryObservationRoute, "contains"),  # 雉羽兽原地向右搜索
-        "water_lantern_bug": (StationaryObservationRoute, "edit_distance"),  # 水灯虫原地向右取景
-        "withered_branches": (StationaryObservationRoute, "edit_distance"),  # 枯枝原地向右取景
-        "cleansing_jade": (StationaryObservationRoute, "edit_distance"),  # 漱玉原地向右取景
+        "feranmut_heart": (EnvironmentMonitoringRoute, "edit_distance"),  # 巨兽心脏原地向右搜索
+        "observant_fowlbeast": (EnvironmentMonitoringRoute, "contains"),  # 雉羽兽原地向右搜索
+        "water_lantern_bug": (EnvironmentMonitoringRoute, "edit_distance"),  # 水灯虫原地向右取景
+        "withered_branches": (EnvironmentMonitoringRoute, "edit_distance"),  # 枯枝原地向右取景
+        "cleansing_jade": (EnvironmentMonitoringRoute, "edit_distance"),  # 漱玉原地向右取景
         "glowing_lankybeast": (GlowingLankybeastRoute, "edit_distance"),  # 吐虫长股兽向右取景
         "mysterious_graffiti": (MysteriousGraffitiRoute, "edit_distance"),  # 涂鸦向下取景
     }
@@ -284,7 +285,7 @@ class EnvironmentMonitoringPhotoTask(ZipLineMixin, GridNavigationMixin, MapMixin
         if not self.wait_ui_stable():  # 等待地图上的按钮稳定
             raise RuntimeError("环境监测任务地图未稳定")  # 禁止点击过渡画面
 
-    def prepare_observation(self):  # 自动前往当前支持的观察点
+    def prepare_observation(self):  # 选择并接取当前支持的观察点
         self.selected_observation = None  # 清除上轮结果
         self.open_monitoring()  # 每次从明确入口开始
         for terminal in self.TERMINAL_LEFTS:  # 按固定左右顺序遍历两个终端
@@ -308,8 +309,6 @@ class EnvironmentMonitoringPhotoTask(ZipLineMixin, GridNavigationMixin, MapMixin
                 }  # 先记录点位以便失败后跳过
                 self.enter_observation(observation)  # 接取或继续所选观察点
                 self.navigation = navigation_class(self)  # 同一组件负责传送与后续移动
-                self.navigation.transfer()  # 根据点位选择传送方式
-                self.log_info(f"[environment-monitoring] arrived: {self.selected_observation}")  # 记录实际到达任务
                 return self.selected_observation  # 一次只处理一个观察点
         self.log_info("[environment-monitoring] 没有符合条件的观察点，跳过")  # 没有支持的委托属于正常结果
         return None  # 不需要传送或执行后续路线
@@ -320,168 +319,15 @@ class EnvironmentMonitoringPhotoTask(ZipLineMixin, GridNavigationMixin, MapMixin
         ):  # 复用现有前台输入接口并有界等待
             raise RuntimeError("游戏窗口未获得输入焦点")  # 不把未送达的按键当成完成
 
-    def _wait_camera_open(self, time_out=5, settle_time=0):
-        return bool(self.wait_until(self._check_camera_open, time_out=time_out, settle_time=settle_time))
-
-    def _check_camera_open(self, frame=None):
-        frame = self.frame if frame is None else frame
-        return bool(
-            self.find_one(fL.esc, box=self.box_of_screen(0.90, 0.55, 0.96, 0.61), frame=frame)
-            and self.find_one(fL.plus_button, box=self.box_of_screen(0.59, 0.90, 0.64, 0.96), frame=frame)
-        )
-
-    def _camera_wheel_selected(self):  # 左上指针和亮弧同时出现表示选中相机
-        white = {"r": (220, 255), "g": (220, 255), "b": (220, 255)}  # 截图中的白色指针和亮弧
-        frame = self.frame  # 两个区域必须使用同一帧
-        regions = (  # 根据 1920x1080 截图估计指针及亮弧内部区域
-            (794, 373, 806, 385),  # 白色指针
-            (778, 431, 786, 439),  # 亮弧下段
-            (814, 385, 822, 393),  # 亮弧中段
-            (855, 355, 863, 363),  # 亮弧上段
-        )
-        return all(  # 所有区域必须在同一帧达到默认白色占比
-            self.find_color(
-                white, self.box_of_screen(x1 / 1920, y1 / 1080, x2 / 1920, y2 / 1080), frame=frame
-            )  # 按屏幕尺寸换算
-            for x1, y1, x2, y2 in regions  # 依次检查指针和亮弧
-        )
-
-    def open_camera(self):  # 选择工具与进入拍照分开验证
-        if self._wait_camera_open():  # 已在相机时不再按 R 切换视角
-            return  # 保持当前取景状态
-        self._require_input_focus()  # 轮盘悬停使用真实光标
-        tool_key = self._resolve_config_key("r", "common")  # 遵循快捷工具键设置
-        self.send_key_down(tool_key)  # 长按打开工具轮盘
-        try:  # 中止或异常也要释放工具键
-            white = {"r": (220, 255), "g": (220, 255), "b": (220, 255)}  # 相机图标白色主体
-            icon = self.box_of_screen(735 / 1920, 319 / 1080, 786 / 1920, 355 / 1080)  # 截图估计的图标区域
-            if not self.wait_color(
-                white, icon, threshold=0.45, time_out=5, settle_time=0.2, raise_if_not_found=False
-            ):  # 等待相机图标出现
-                raise RuntimeError("工具轮盘未展开")  # 识别失败不移动光标
-            self._require_input_focus()  # 真实光标移动前再次检查目标窗口
-            self.smooth_drag((0.5, 0.5), (0.396, 0.312), duration=0.3)  # 实测左上相机位置；此接口仅移动光标，不按鼠标
-            if not self.wait_until(
-                self._camera_wheel_selected, time_out=3, settle_time=0.2, raise_if_not_found=False
-            ):  # 等待相机扇区亮起
-                raise RuntimeError("工具轮盘未选中相机")  # 选中失败不按拍照键
-        finally:  # 不留下长按状态
-            self.send_key_up(tool_key)  # 松开确认工具选择
-        if not self._wait_camera_open():  # 松键后逐帧验证是否直接进入相机
-            self._require_input_focus()  # 确认短按可送达
-            self.press_key("r", down_time=0.15)  # 装备完成后再短按进入相机
-            if not self._wait_camera_open():  # 短按后验证相机双模板
-                raise RuntimeError("未进入拍照界面")  # 不将固定输入当作成功打开相机
-
-    def photo_condition_met(self, frame=None):  # 仅检查相机界面与条件圆勾
-        if not self._check_camera_open(frame):  # 排除大世界或轮盘
-            return False  # 非相机界面不能报告条件满足
-        marker = self.find_one(  # 识别相机目标行的圆勾模板
-            fL.photo_target_checked, box=self.box_of_screen(0.02, 0.655, 0.055, 0.715), frame=frame
-        )  # 只在目标标记区域寻找圆勾
-        return bool(marker)  # 圆勾出现表示拍摄条件满足
-
-    def rotate_photo_view(self, direction="right"):  # 在画面中央按点位方向拖动，不触碰快门
-        if direction not in ("left", "right", "up", "down"):  # 仅支持已注册的取景方向
-            raise ValueError(f"不支持的取景方向：{direction}")  # 禁止静默执行未知方向
-        self._require_input_focus()  # 旋转视角需要实际光标移动
-        if not self._wait_camera_open():  # 手势前确认仍在相机
-            raise RuntimeError("调整视角前相机界面已关闭")  # 禁止在大世界发出鼠标手势
-        start, end = (0.5, 0.45), (0.625, 0.45)  # 画面中央横向一小段，远离快门和左下目标
-        if direction == "left":  # 普通源石虫向左搜索
-            end = (0.375, 0.45)  # 与右移等幅，保持纵坐标不变
-        elif direction == "up":  # 瀑布向上搜索
-            end = (0.5, 0.325)  # 小步上移，实际方向和幅度待游戏内验证
-        elif direction == "down":  # 涂鸦向下搜索
-            end = (0.5, 0.575)  # 与上移等幅
-        self.mouse_down(*self.normalize_pos(start), key="left")  # 按住旋转视角用的左键
-        try:  # 中止也必须释放鼠标
-            self.smooth_drag(start, end, duration=0.3)  # 复用已有客户端坐标移动接口
-        finally:  # 清理旋转手势
-            self.mouse_up(key="left")  # 松开后才能检查稳定画面
-
-    def adjust_photo_view(self):  # 有界寻找满足条件的朝向，不移动角色
-        direction = self.navigation.photo_direction  # 使用当前观察点路线的取景方向
-        if not self._wait_camera_open(settle_time=0.5):  # 确认相机界面已就绪
-            raise RuntimeError("相机界面未就绪")  # 不在过渡画面判断或转动
-        max_steps = 8  # 各点位共用最大调整次数
-        self.next_frame()  # 先检查初始角度的新画面
-        if self.photo_condition_met():  # 已满足条件时不转动
-            return True  # 保留当前角度
-        for step in range(max_steps):  # 有界微调并等待每次调整后的圆勾
-            self.log_info(
-                f"[environment-monitoring] 取景条件未识别，向{direction}调整：{step + 1}/{max_steps}"
-            )  # 记录转动原因
-            self.rotate_photo_view(direction=direction)  # 只旋转镜头，不发出移动按键
-            if self.wait_until(
-                self.photo_condition_met, time_out=1, settle_time=0, raise_if_not_found=False
-            ):  # 等待拍照条件
-                return True  # 圆勾出现后停止调整
-        return False  # 有限范围内未找到时如实返回
-
-    def prepare_photo(self):  # 进入相机并检查取景条件
-        name = (self.selected_observation or {}).get("name", "")  # 返回实际观察点名称，不绑定小池荷
-        self.open_camera()  # 装备并进入相机
-        self.adjust_photo_view()  # 先检查条件，必要时小步转动镜头
-        if not self._wait_camera_open():  # 检查最后一次调整后实际保留的界面
-            raise RuntimeError("取景结束时相机界面已关闭")  # 不返回与现场不符的 camera_open=True
-        ready = bool(
-            self.wait_until(  # 等待圆勾恢复，避免用过渡帧直接判失败
-                self.photo_condition_met, time_out=2, settle_time=0, raise_if_not_found=False
-            )
-        )
-        self.log_info(
-            f"[environment-monitoring] camera_open=True target={name} photo_ready={ready} shutter=False"
-        )  # 如实记录取景状态
-        return {
-            "name": name,  # 保留入口实际识别结果
-            "camera_open": True,
-            "photo_ready": ready,
-            "photo_taken": False,
-        }  # 不触发快门或提交委托
-
-    def take_photo(self):  # 已取景后拍照并关闭照片预览，不返回终端确认收录
-        self._require_input_focus()  # 快门点击前确认焦点
-        white = {"r": (220, 255), "g": (220, 255), "b": (220, 255)}
-        shutter_icon = self.box_of_screen(1612 / 1920, 851 / 1080, 1622 / 1920, 883 / 1080)
-        if not self.wait_color(white, shutter_icon, time_out=2, raise_if_not_found=False):
-            raise RuntimeError("拍照前未识别到快门图标")
-        if not self.wait_until(
-            self.photo_condition_met, time_out=2, settle_time=0, raise_if_not_found=False
-        ):  # 等待相机与目标黄勾
-            raise RuntimeError("拍照前目标条件已失效")  # 不根据旧取景结果盲拍
-        self.click_relative(0.856, 0.803)  # 相机布局已确认，点击固定快门位置
-        if not self.wait_click_feature(
-            fL.close,
-            box=self.box_of_screen(0.94, 0, 0.98, 0.08),
-            use_gray_scale=True,
-            time_out=8,
-            raise_if_not_found=False,
-        ):
-            raise RuntimeError("拍照后未出现照片预览关闭按钮")  # 不将输入发送成功当作拍照成功
-        if not self.wait_until(
-            lambda: self._check_camera_open() or self.in_world(), time_out=5, raise_if_not_found=False
-        ):  # 等待离开照片预览
-            raise RuntimeError("拍照后照片预览未关闭")  # 关闭失败须如实报告
-
-    def navigate_observation(self, observation):  # 按观察点注册表执行导航
-        name = observation["name"]  # 保留实际识别名称用于错误提示
-        navigation_class = self.observation_route(name)  # 获取当前点位注册的导航类
-        if not callable(navigation_class):  # 路线缺失时不得继续相机阶段
-            raise RuntimeError(f"未支持观察点导航：{name}")  # 未注册或无效的路线直接停止
-        self.navigation.run()  # 每个点位统一通过 run 执行导航
-
-    def photograph_observation(self):  # 共用取景与拍照流程
-        if not self.prepare_photo()["photo_ready"]:  # 未满足条件时不拍照
-            return False  # 由循环记录当前点位失败
-        self.take_photo()  # 拍照并关闭照片预览
-        return True  # 预览关闭后才报告成功
-
     def process_observation(self, observation):
         self.selected_observation = observation
-        self.navigate_observation(observation)
-        if not self.photograph_observation():
-            raise RuntimeError("未能调整到满足条件的取景角度")
+        if self.navigation is None:
+            name = observation["name"]
+            route_class = self.observation_route(name)
+            if not callable(route_class):
+                raise RuntimeError(f"未支持观察点导航：{name}")
+            self.navigation = route_class(self)
+        self.navigation.run()
         self.completed_observations.add(self.observation_key(observation["name"]))
 
     def run(self):  # GUI 与一键日常共用完整流程
@@ -493,10 +339,10 @@ class EnvironmentMonitoringPhotoTask(ZipLineMixin, GridNavigationMixin, MapMixin
                 self.navigation = None  # 每轮清除上一次观察点的导航组件
                 self.selected_observation = None  # 避免入口失败误用上一轮点位
                 try:  # 仅已确定点位的失败可以跳过
-                    observation = self.prepare_observation()  # 自动选择当前支持的观察点并传送
+                    observation = self.prepare_observation()  # 选择并接取当前支持的观察点
                     if observation is None:  # 当前没有符合条件的观察点
                         break  # 汇总本次执行结果
-                    self.process_observation(observation)  # 导航并拍照
+                    self.process_observation(observation)  # 传送、导航并拍照
                     succeeded += 1  # 拍照成功后计数
                 except TaskDisabledException:  # 用户中止必须立即传递
                     raise  # 不继续下一个点位
