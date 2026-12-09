@@ -500,6 +500,7 @@ class EndfieldWorkspaceTab(QWidget):
                     content.addWidget(banner)
                     content.addWidget(tab_widget, 1)
                     # stack 持有外层容器，内页销毁时让容器一起退出页签。
+                    container._ef_destroy_bound = True
                     tab_widget.destroyed.connect(container.deleteLater)
             self.add_page(tab_widget, name, icon, container=container)
             if plain_page:
@@ -652,17 +653,21 @@ class EndfieldWorkspaceTab(QWidget):
         container = self._page_containers.get(widget)
         if container is None:
             return
-        self.stack.removeWidget(container)
         if container is not widget:
-            with suppress(Exception):
-                widget.destroyed.disconnect(container.deleteLater)
+            if getattr(container, "_ef_destroy_bound", False):
+                container._ef_destroy_bound = False
+                with suppress(Exception):
+                    widget.destroyed.disconnect(container.deleteLater)
             lay = QWidget.layout(container)
             if lay is not None:
                 lay.removeWidget(widget)
             widget.setParent(None)
+        self.stack.removeWidget(container)
+        if container is not widget:
             container.hide()
             container.deleteLater()
-        widget.hide()
+        if not self.has_child(widget) and widget.parentWidget() is not self.stack:
+            widget.hide()
 
     def _page_removed(self, index: int):
         # Qt 在显式移除或销毁 stack 页时都发出此信号，两个入口共用一次清理。

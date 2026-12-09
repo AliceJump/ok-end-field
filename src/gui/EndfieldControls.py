@@ -28,6 +28,7 @@ from src.gui.EndfieldPrimitives import (
     cut_polygon,
     draw_fluent_icon,
     draw_focus_ring,
+    snap_wipe_split,
     widget_pointer_hovered,
 )
 from src.gui.EndfieldTheme import DARK, LIGHT, TRI_STRIP, palette
@@ -412,11 +413,21 @@ def install_kit_button_paint() -> None:
             not self._text_label.text() and not self._hint_label.text() and _kit_button_has_icon(self._icon_source)
         )
         if icon_only:
-            self.setFixedWidth(self.height())
+            if getattr(self, "_ef_saved_width_bounds", None) is None:
+                self._ef_saved_width_bounds = (self.minimumWidth(), self.maximumWidth())
+            target_w = self.height()
+            self._ef_icon_only_width = target_w
+            self.setFixedWidth(target_w)
             self.layout().setContentsMargins(0, 0, 0, 0)
         else:
-            self.setMinimumWidth(0)
-            self.setMaximumWidth(16777215)
+            saved_bounds = getattr(self, "_ef_saved_width_bounds", None)
+            locked_w = getattr(self, "_ef_icon_only_width", None)
+            if saved_bounds is not None:
+                self._ef_saved_width_bounds = None
+                self._ef_icon_only_width = None
+                if locked_w is None or (self.minimumWidth() == locked_w and self.maximumWidth() == locked_w):
+                    self.setMinimumWidth(saved_bounds[0])
+                    self.setMaximumWidth(saved_bounds[1])
             padding = SIZES[self._size][1]
             self.layout().setContentsMargins(padding, 0, padding, 0)
 
@@ -558,22 +569,16 @@ def install_kit_button_paint() -> None:
             base, ink, wipe = band, band_ink, 0.0
 
         w, h = self.width(), self.height()
+        split_px, total_px, split_x = snap_wipe_split(w, wipe, self.devicePixelRatioF()) if wipe > 0 else (0, 1, 0.0)
+        if wipe > 0:
+            if split_px >= total_px:
+                base, ink, wipe = band, band_ink, 0.0
+            elif split_px <= 0:
+                wipe = 0.0
         cut = (6 if h <= 30 else 8) if chamfered else 0
         shape = cut_path(w, h, cut) if chamfered else QPainterPath()
         if not chamfered:
             shape.addRect(0, 0, w, h)
-
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.Antialiasing, chamfered)
-        painter.setPen(Qt.NoPen)
-        if base is not None:
-            painter.setBrush(QColor(base))
-            painter.drawPath(shape)
-        if wipe > 0:
-            wiped = QPainterPath()
-            wiped.addRect(QRectF(0, 0, w * wipe, h))
-            painter.setBrush(QColor(band))
-            painter.drawPath(shape.intersected(wiped))
 
         icon_side = SIZES[self._size][2]
         text_font, hint_font = _fonts(self)
@@ -584,6 +589,8 @@ def install_kit_button_paint() -> None:
         start_x = (w - total_w) / 2 - (2 if chamfered and not icon_only else 0)
         enabled = self.isEnabled()
         focused = self.hasFocus() and getattr(self, "_ef_keyboard_focus", False) and not stepper
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing, chamfered)
 
         def _paint_foreground(fg_ink: str) -> None:
             x = start_x
@@ -619,21 +626,29 @@ def install_kit_button_paint() -> None:
                 draw_focus_ring(painter, QRectF(0, 0, w, h), fg_ink, cut=cut)
 
         if 0.0 < wipe < 1.0:
-            split_x = w * wipe
-            unwiped_clip = QPainterPath()
-            unwiped_clip.addRect(QRectF(split_x, 0, max(0.0, w - split_x), h))
             painter.save()
-            painter.setClipPath(shape.intersected(unwiped_clip))
-            _paint_foreground(ink)
-            painter.restore()
-
-            wiped_clip = QPainterPath()
-            wiped_clip.addRect(QRectF(0, 0, split_x, h))
-            painter.save()
-            painter.setClipPath(shape.intersected(wiped_clip))
+            painter.setClipRect(QRectF(0, 0, split_x, h))
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(QColor(band))
+            painter.drawPath(shape)
+            painter.setClipPath(shape, Qt.IntersectClip)
             _paint_foreground(band_ink)
             painter.restore()
+
+            painter.save()
+            painter.setClipRect(QRectF(split_x, 0, max(0.0, w - split_x), h))
+            if base is not None:
+                painter.setPen(Qt.NoPen)
+                painter.setBrush(QColor(base))
+                painter.drawPath(shape)
+            painter.setClipPath(shape, Qt.IntersectClip)
+            _paint_foreground(ink)
+            painter.restore()
         else:
+            if base is not None:
+                painter.setPen(Qt.NoPen)
+                painter.setBrush(QColor(base))
+                painter.drawPath(shape)
             _paint_foreground(ink)
         painter.end()
 

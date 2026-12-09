@@ -30,8 +30,11 @@ from typing import Any
 _FINDER_REGISTERED = False
 _COMPAT_INSTALLED = False
 _CONFIG_BRIDGED = False
+_UTIL_APP_PATCHED = False
 _BUILDING_COMPAT = False
 _LOADING_CONFIG = False
+_LOADING_UTIL_APP = False
+_EXECUTING_UTIL_APP = False
 
 _COMPAT_MODULE_NAMES = frozenset(
     {
@@ -114,6 +117,27 @@ class _ConfigPostImportLoader(importlib.abc.Loader):
         _install_config_compat()
 
 
+class _UtilAppPostImportLoader(importlib.abc.Loader):
+    def __init__(self, inner_loader: Any) -> None:
+        self.inner_loader = inner_loader
+
+    def create_module(self, spec):
+        if hasattr(self.inner_loader, "create_module"):
+            return self.inner_loader.create_module(spec)
+        return None
+
+    def exec_module(self, module) -> None:
+        global _EXECUTING_UTIL_APP
+        prev = _EXECUTING_UTIL_APP
+        _EXECUTING_UTIL_APP = True
+        try:
+            self.inner_loader.exec_module(module)
+        finally:
+            _EXECUTING_UTIL_APP = prev
+        _install_config_compat()
+        _patch_util_app_module(module)
+
+
 class _OkQtCompatFinder(importlib.abc.MetaPathFinder):
     """Redirect ``ok.gui.*`` and lazily materialize removed ``ok.ui.qt.*`` shims."""
 
@@ -121,7 +145,7 @@ class _OkQtCompatFinder(importlib.abc.MetaPathFinder):
     TARGET = "ok.ui.qt"
 
     def find_spec(self, fullname: str, path=None, target=None):
-        global _LOADING_CONFIG
+        global _LOADING_CONFIG, _LOADING_UTIL_APP
         if fullname == self.PREFIX or fullname.startswith(self.PREFIX + "."):
             mapped = self.TARGET + fullname[len(self.PREFIX) :]
             try:
@@ -151,6 +175,19 @@ class _OkQtCompatFinder(importlib.abc.MetaPathFinder):
                         return spec
             finally:
                 _LOADING_CONFIG = False
+
+        if fullname == "ok.ui.qt.util.app" and not _LOADING_UTIL_APP and not _UTIL_APP_PATCHED:
+            _LOADING_UTIL_APP = True
+            try:
+                for finder in sys.meta_path:
+                    if finder is self:
+                        continue
+                    spec = finder.find_spec(fullname, path, target)
+                    if spec is not None and spec.loader is not None:
+                        spec.loader = _UtilAppPostImportLoader(spec.loader)
+                        return spec
+            finally:
+                _LOADING_UTIL_APP = False
         return None
 
 
@@ -190,6 +227,51 @@ def _unwrap_language(value: Any) -> Any:
     if isinstance(value, ConfigItem):
         return value.value
     return value
+
+
+def _patch_util_app_module(util_app: Any) -> None:
+    global _UTIL_APP_PATCHED
+    if getattr(util_app, "_ok_qt_compat_patched", False):
+        _UTIL_APP_PATCHED = True
+        return
+
+    import ok.ui.qt.common.config as cfg_mod
+
+    cfg = cfg_mod.cfg
+
+    def compat_install_translator(app: Any):
+        from PySide6.QtCore import QCoreApplication, QTranslator
+
+        if util_app._translator is not None:
+            app.removeTranslator(util_app._translator)
+            util_app._translator.deleteLater()
+            util_app._translator = None
+        lang = _unwrap_language(cfg.language)
+        locale = lang.value
+        translator = QTranslator(app)
+        if translator.load(locale.name(), ":/i18n"):
+            app.installTranslator(translator)
+            util_app._translator = translator
+            util_app.logger.info(
+                f"translator install success {locale}, {QCoreApplication.translate('MainWindow', 'Debug')}"
+            )
+        else:
+            translator.deleteLater()
+            util_app.logger.info(f"No translation available for {locale}, falling back to English/default.")
+        return locale
+
+    def compat_get_localized_app_config(config: dict, key: str):
+        lang = _unwrap_language(cfg.language)
+        locale = lang.value.name()
+        config_dict = config.get(locale) or config.get("default")
+        if config_dict:
+            return config_dict.get(key)
+        return None
+
+    util_app.install_translator = compat_install_translator
+    util_app.get_localized_app_config = compat_get_localized_app_config
+    util_app._ok_qt_compat_patched = True
+    _UTIL_APP_PATCHED = True
 
 
 def _install_config_compat() -> None:
@@ -324,44 +406,34 @@ def _install_config_compat() -> None:
             cfg.save()
             cfg.theme_changed.emit()
 
+    qcfg_cls = qconfig.__class__
+    if not getattr(qcfg_cls.set, "_ok_qt_compat_patched", False):
+        orig_qcfg_set = qcfg_cls.set
+
+        def _compat_qcfg_set(self_qcfg: Any, item: Any, value: Any, save: bool = True, copy: bool = True) -> None:
+            is_theme_change = item is self_qcfg._cfg.themeMode and item.value != value
+            if not is_theme_change:
+                orig_qcfg_set(self_qcfg, item, value, save=save, copy=copy)
+                return
+            prev_pending = getattr(self_qcfg._cfg, "_compat_theme_emit_pending", False)
+            self_qcfg._cfg._compat_theme_emit_pending = True
+            try:
+                orig_qcfg_set(self_qcfg, item, value, save=save, copy=copy)
+            finally:
+                self_qcfg._cfg._compat_theme_emit_pending = prev_pending
+
+        _compat_qcfg_set._ok_qt_compat_patched = True  # type: ignore[attr-defined]
+        qcfg_cls.set = _compat_qcfg_set
+
     language_item.valueChanged.connect(_on_language_item_changed)
     qconfig.themeMode.valueChanged.connect(_on_theme_item_changed)
     cfg._compat_lang_slot = _on_language_item_changed
     cfg._compat_theme_slot = _on_theme_item_changed
 
-    import ok.ui.qt.util.app as util_app
+    if not _EXECUTING_UTIL_APP:
+        import ok.ui.qt.util.app as util_app
 
-    def compat_install_translator(app: Any):
-        from PySide6.QtCore import QCoreApplication, QTranslator
-
-        if util_app._translator is not None:
-            app.removeTranslator(util_app._translator)
-            util_app._translator.deleteLater()
-            util_app._translator = None
-        lang = _unwrap_language(cfg.language)
-        locale = lang.value
-        translator = QTranslator(app)
-        if translator.load(locale.name(), ":/i18n"):
-            app.installTranslator(translator)
-            util_app._translator = translator
-            util_app.logger.info(
-                f"translator install success {locale}, {QCoreApplication.translate('MainWindow', 'Debug')}"
-            )
-        else:
-            translator.deleteLater()
-            util_app.logger.info(f"No translation available for {locale}, falling back to English/default.")
-        return locale
-
-    def compat_get_localized_app_config(config: dict, key: str):
-        lang = _unwrap_language(cfg.language)
-        locale = lang.value.name()
-        config_dict = config.get(locale) or config.get("default")
-        if config_dict:
-            return config_dict.get(key)
-        return None
-
-    util_app.install_translator = compat_install_translator
-    util_app.get_localized_app_config = compat_get_localized_app_config
+        _patch_util_app_module(util_app)
 
     import ok.ui.qt.about.UpdateCard as update_card_mod
 
@@ -1034,7 +1106,7 @@ def _install_task_modules() -> None:
             super().__init__(config_desc, config, key)
             if og.ok is not None:
                 with QSignalBlocker(self.switch_button):
-                    self.switch_button.setChecked(og.ok._mcp_server is not None)
+                    self.switch_button.setChecked(getattr(og.ok, "_mcp_server", None) is not None)
 
         def check_changed(self, checked: bool) -> None:
             if checked:
@@ -2512,6 +2584,8 @@ def register_ok_qt_compat_finder() -> None:
         _FINDER_REGISTERED = True
     if "ok.ui.qt.common.config" in sys.modules and not _CONFIG_BRIDGED:
         _install_config_compat()
+    if "ok.ui.qt.util.app" in sys.modules and not _UTIL_APP_PATCHED and not _EXECUTING_UTIL_APP:
+        _patch_util_app_module(sys.modules["ok.ui.qt.util.app"])
 
 
 def install_ok_qt_compat() -> None:

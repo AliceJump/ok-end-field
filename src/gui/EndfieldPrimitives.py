@@ -72,6 +72,14 @@ def cut_path(width: float, height: float, cut: float) -> QPainterPath:
     return path
 
 
+def snap_wipe_split(width: int, wipe: float, dpr: float) -> tuple[int, int, float]:
+    """Snap horizontal wipe progress to an integer physical pixel column."""
+    scale = float(dpr) if dpr and dpr > 0 else 1.0
+    total_px = max(1, round(width * scale))
+    split_px = min(total_px, max(0, round(width * wipe * scale)))
+    return split_px, total_px, split_px / scale
+
+
 def draw_focus_ring(painter: QPainter, rect: QRectF, color: Any, inset: float = 3, cut: float = 0) -> None:
     """2px ring inside the control, drawn only for keyboard focus; follows 45° chamfer when ``cut > 0``."""
     outer = rect.adjusted(inset, inset, -inset, -inset)
@@ -255,23 +263,21 @@ class EndfieldActionButton(QPushButton):
         elif wipe >= 1.0:
             base, ink, wipe = band, band_ink, 0.0
         w, h = self.width(), self.height()
+        split_px, total_px, split_x = snap_wipe_split(w, wipe, self.devicePixelRatioF()) if wipe > 0 else (0, 1, 0.0)
+        if wipe > 0:
+            if split_px >= total_px:
+                base, ink, wipe = band, band_ink, 0.0
+            elif split_px <= 0:
+                wipe = 0.0
         cut = (7 if h <= 30 else 8) if self.chamfered else 0
         shape = cut_path(w, h, cut) if self.chamfered else QPainterPath()
         if not self.chamfered:
             shape.addRect(0, 0, w, h)
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.Antialiasing, self.chamfered)
-        painter.setPen(Qt.NoPen)
-        painter.setBrush(QColor(base))
-        painter.drawPath(shape)
-        if wipe > 0:
-            wiped = QPainterPath()
-            wiped.addRect(QRectF(0, 0, w * wipe, h))
-            painter.setBrush(QColor(band))
-            painter.drawPath(shape.intersected(wiped))
         icon_width = self._icon_width()
         text_width = self.fontMetrics().horizontalAdvance(self.text())
         left = (w - text_width - icon_width) // 2 - (2 if self.chamfered else 0)
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing, self.chamfered)
 
         def _paint_foreground(fg_ink: str) -> None:
             if icon_width:
@@ -285,21 +291,27 @@ class EndfieldActionButton(QPushButton):
                 draw_focus_ring(painter, QRectF(0, 0, w, h), fg_ink, cut=cut)
 
         if 0.0 < wipe < 1.0:
-            split_x = w * wipe
-            unwiped_clip = QPainterPath()
-            unwiped_clip.addRect(QRectF(split_x, 0, max(0.0, w - split_x), h))
             painter.save()
-            painter.setClipPath(shape.intersected(unwiped_clip))
-            _paint_foreground(ink)
-            painter.restore()
-
-            wiped_clip = QPainterPath()
-            wiped_clip.addRect(QRectF(0, 0, split_x, h))
-            painter.save()
-            painter.setClipPath(shape.intersected(wiped_clip))
+            painter.setClipRect(QRectF(0, 0, split_x, h))
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(QColor(band))
+            painter.drawPath(shape)
+            painter.setClipPath(shape, Qt.IntersectClip)
             _paint_foreground(band_ink)
             painter.restore()
+
+            painter.save()
+            painter.setClipRect(QRectF(split_x, 0, max(0.0, w - split_x), h))
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(QColor(base))
+            painter.drawPath(shape)
+            painter.setClipPath(shape, Qt.IntersectClip)
+            _paint_foreground(ink)
+            painter.restore()
         else:
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(QColor(base))
+            painter.drawPath(shape)
             _paint_foreground(ink)
         painter.end()
 

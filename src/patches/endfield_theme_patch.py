@@ -1049,7 +1049,11 @@ def _sync_kit_theme_state(kit_theme: Any, target_mode: Any, dark: bool, backdrop
     kit_theme._accent = target_accent
     kit_theme._watch_system()
     kit_theme._endfield_sync_state = state
-    kit_theme._refresh()
+    try:
+        kit_theme._refresh()
+    except Exception:
+        kit_theme._endfield_sync_state = None
+        raise
 
 
 def _patch_kit_theme_manager(kit_theme_mod: Any) -> None:
@@ -1084,12 +1088,20 @@ def _patch_kit_theme_manager(kit_theme_mod: Any) -> None:
     def _on_system_scheme_changed(self: Any, scheme: Any) -> None:
         if self._mode == KitTheme.AUTO and qconfig.get(qconfig.themeMode) == Theme.AUTO:
             prev = qconfig.theme
-            with suppress(Exception):
-                qconfig._cfg.theme = Theme.AUTO
-            if qconfig.theme == prev and scheme in (Qt.ColorScheme.Dark, Qt.ColorScheme.Light):
-                qconfig._cfg._theme = Theme.DARK if scheme == Qt.ColorScheme.Dark else Theme.LIGHT
-            _sync_kit_theme_state(self, KitTheme.AUTO, _resolve_is_dark(Theme.AUTO), Backdrop.NONE)
-            qconfig.themeChanged.emit(Theme.AUTO)
+            if scheme in (Qt.ColorScheme.Dark, Qt.ColorScheme.Light):
+                resolved = Theme.DARK if scheme == Qt.ColorScheme.Dark else Theme.LIGHT
+                self._endfield_explicit_scheme = resolved
+                qconfig._cfg._theme = resolved
+            else:
+                self._endfield_explicit_scheme = None
+                with suppress(Exception):
+                    qconfig._cfg.theme = Theme.AUTO
+                resolved = qconfig.theme
+            _sync_kit_theme_state(self, KitTheme.AUTO, resolved == Theme.DARK, Backdrop.NONE)
+            if resolved != prev:
+                qconfig.themeChanged.emit(Theme.AUTO)
+            else:
+                update_application_theme_qss(Theme.AUTO)
             return
         orig_on_scheme(self, scheme)
 
@@ -1126,6 +1138,7 @@ def _bind_kit_theme_to_qconfig(kit_theme_mod: Any) -> None:
             target_mode = KitTheme.AUTO
             dark = _resolve_is_dark(Theme.AUTO)
         else:
+            kit_theme._endfield_explicit_scheme = None
             dark = _resolve_is_dark(configured)
             target_mode = KitTheme.DARK if dark else KitTheme.LIGHT
         _sync_kit_theme_state(kit_theme, target_mode, dark, Backdrop.NONE)
@@ -1461,16 +1474,24 @@ def install_endfield_theme_patch() -> None:
             mode_str = str(getattr(ui_config, "theme_mode", "auto")).lower()
             theme_map = {"light": Theme.LIGHT, "dark": Theme.DARK, "auto": Theme.AUTO}
             desired_qtheme = theme_map.get(mode_str, Theme.AUTO)
+            emit_pending = bool(getattr(qconfig._cfg, "_compat_theme_emit_pending", False))
+            if desired_qtheme != Theme.AUTO or emit_pending:
+                kit_theme._endfield_explicit_scheme = None
             auto_refreshed = False
             qtheme_changed_via_set = False
             if qconfig.get(qconfig.themeMode) != desired_qtheme:
+                kit_theme._endfield_explicit_scheme = None
                 prev_theme = qconfig.theme
                 qconfig.set(qconfig.themeMode, desired_qtheme, save=False)
                 qtheme_changed_via_set = qconfig.theme != prev_theme
             elif desired_qtheme == Theme.AUTO:
                 prev_resolved = qconfig.theme
-                with suppress(Exception):
-                    qconfig._cfg.theme = Theme.AUTO
+                explicit_scheme = getattr(kit_theme, "_endfield_explicit_scheme", None)
+                if explicit_scheme in (Theme.DARK, Theme.LIGHT):
+                    qconfig._cfg._theme = explicit_scheme
+                else:
+                    with suppress(Exception):
+                        qconfig._cfg.theme = Theme.AUTO
                 auto_refreshed = qconfig.theme != prev_resolved
             target_kit_mode = KitTheme(mode_str if mode_str in ("light", "dark", "auto") else "auto")
             if desired_qtheme == Theme.DARK:
@@ -1481,10 +1502,11 @@ def install_endfield_theme_patch() -> None:
                 dark = _resolve_is_dark(Theme.AUTO)
             _sync_kit_theme_state(kit_theme, target_kit_mode, dark, Backdrop.NONE)
             _patched_sync_system_accent_color(self, refresh=False)
-            if auto_refreshed:
+            if auto_refreshed and not emit_pending:
                 qconfig.themeChanged.emit(Theme.AUTO)
             elif (
                 not qtheme_changed_via_set
+                and not emit_pending
                 and getattr(self, "_endfield_theme_slot", None) is not None
                 and getattr(self, "_endfield_applied_dark", None) != dark
             ):
@@ -1534,13 +1556,12 @@ def install_endfield_theme_patch() -> None:
             self.update_imported_tabs = _update_imported_tabs
 
             try:
-                orig_init(self, *args, **kwargs)
-            finally:
-                self.add_page = lambda widget, icon, text, section=None, bottom=False: orig_add_page(
-                    self, widget, icon, text, section, bottom
-                )
-
-            try:
+                try:
+                    orig_init(self, *args, **kwargs)
+                finally:
+                    self.add_page = lambda widget, icon, text, section=None, bottom=False: orig_add_page(
+                        self, widget, icon, text, section, bottom
+                    )
                 # Dispose upstream monolithic TasksPage and synthesize Endfield's per-group tabs
                 if getattr(self, "tasks_page", None) is not None:
                     with suppress(Exception):
@@ -1783,6 +1804,7 @@ def install_endfield_theme_patch() -> None:
                                     cleanup()
                     for sig, slot_attr in (
                         (qconfig.themeChanged, "_endfield_theme_slot"),
+                        (qconfig.themeChanged, "_endfield_mark_switch_slot"),
                         (qconfig.themeChangedFinished, "_endfield_theme_finished_slot"),
                     ):
                         slot = getattr(self, slot_attr, None)
@@ -1872,11 +1894,14 @@ def install_endfield_theme_patch() -> None:
                     logger.info("Endfield theme switch completed in %.1f ms", elapsed)
 
                 self._endfield_theme_finished_slot = _on_theme_finished
+                self._endfield_mark_switch_slot = lambda *_a: _mark_theme_switch_start()
                 with suppress(Exception):
                     qconfig.themeChangedFinished.connect(self._endfield_theme_finished_slot)
-                    qconfig.themeChanged.connect(_mark_theme_switch_start)
+                    qconfig.themeChanged.connect(self._endfield_mark_switch_slot)
 
                 _on_theme_changed(qconfig.get(qconfig.themeMode))
+                workspaces_ready = True
+                self.update_imported_tabs()
                 logger.info("Endfield UI architecture applied to KitWindow successfully.")
             except Exception as e:
                 logger.exception("Error applying Endfield UI architecture in KitWindow: %s", e)
@@ -1888,6 +1913,12 @@ def install_endfield_theme_patch() -> None:
                             tab.deleteLater()
                 for ws in getattr(self, "_endfield_workspaces", ()):
                     if isValid(ws):
+                        for _title, _icon, child in getattr(ws, "child_tabs", ()):
+                            if isValid(child):
+                                cleanup = getattr(child, "dispose", None) or getattr(child, "stop_worker", None)
+                                if callable(cleanup):
+                                    with suppress(Exception):
+                                        cleanup()
                         with suppress(Exception):
                             ws.deleteLater()
                 registered_pages = set(getattr(self, "_pages", {}).values())
@@ -1901,6 +1932,7 @@ def install_endfield_theme_patch() -> None:
                             w.deleteLater()
                 for sig, slot_attr in (
                     (qconfig.themeChanged, "_endfield_theme_slot"),
+                    (qconfig.themeChanged, "_endfield_mark_switch_slot"),
                     (qconfig.themeChangedFinished, "_endfield_theme_finished_slot"),
                 ):
                     slot = getattr(self, slot_attr, None)
@@ -1911,17 +1943,52 @@ def install_endfield_theme_patch() -> None:
                     from ok.ui.qt.common.config import cfg as ui_cfg
 
                     ui_cfg.theme_changed.disconnect(self._sync_kit_theme)
+                with suppress(Exception):
+                    from ok.ui.qt.kit.theme import theme as kit_theme_mgr
+
+                    for root_w in (self, getattr(self, "title_bar", None), getattr(self, "navigation", None)):
+                        if root_w is not None:
+                            kit_theme_mgr.uninstall(root_w)
                 if self in _ENDFIELD_WINDOWS:
                     _ENDFIELD_WINDOWS.remove(self)
-                with suppress(Exception):
+                disposed_cleanly = False
+                try:
                     MainWindow.dispose(self)
+                    disposed_cleanly = True
+                except Exception:
+                    pass
+                if not disposed_cleanly:
+                    import threading
+
+                    with suppress(Exception):
+                        if hasattr(self, "tray") and self.tray is not None:
+                            self.tray.hide()
+                    with suppress(Exception):
+                        if hasattr(self, "run_bar") and self.run_bar is not None:
+                            self.run_bar.dispose()
+                    with suppress(Exception):
+                        nm = getattr(self, "notification_manager", None)
+                        if nm is not None:
+                            threading.Thread(target=nm.stop, name="NotificationStop", daemon=True).start()
+                    with suppress(Exception):
+                        ctrl = getattr(self, "_imported_tab_controller", None)
+                        if ctrl is not None:
+                            ctrl.dispose()
+                    for page in list(getattr(self, "_pages", {}).values()):
+                        if isValid(page):
+                            cleanup = getattr(page, "dispose", None) or getattr(page, "stop_worker", None)
+                            if callable(cleanup):
+                                with suppress(Exception):
+                                    cleanup()
+                    with suppress(Exception):
+                        from ok.core.events import communicate as core_comm
+
+                        owners = {id(obj) for obj in (self, *self.findChildren(QObject))}
+                        core_comm.disconnect_where(lambda cb: id(getattr(cb, "__self__", None)) in owners)
                 with suppress(Exception):
                     self.hide()
                     self.deleteLater()
                 raise
-            else:
-                workspaces_ready = True
-                self.update_imported_tabs()
 
         patched_main_init = _patched_kit_init
     else:
