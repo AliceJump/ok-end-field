@@ -415,9 +415,17 @@ def install_kit_button_paint() -> None:
         if icon_only:
             if getattr(self, "_ef_saved_width_bounds", None) is None:
                 self._ef_saved_width_bounds = (self.minimumWidth(), self.maximumWidth())
-            target_w = self.height()
-            self._ef_icon_only_width = target_w
-            self.setFixedWidth(target_w)
+                target_w = self.height()
+                self._ef_icon_only_width = target_w
+                self.setFixedWidth(target_w)
+            else:
+                locked_w = getattr(self, "_ef_icon_only_width", None)
+                if locked_w is not None and self.minimumWidth() == locked_w and self.maximumWidth() == locked_w:
+                    target_w = self.height()
+                    self._ef_icon_only_width = target_w
+                    self.setFixedWidth(target_w)
+                else:
+                    self._ef_icon_only_width = None
             self.layout().setContentsMargins(0, 0, 0, 0)
         else:
             saved_bounds = getattr(self, "_ef_saved_width_bounds", None)
@@ -425,7 +433,7 @@ def install_kit_button_paint() -> None:
             if saved_bounds is not None:
                 self._ef_saved_width_bounds = None
                 self._ef_icon_only_width = None
-                if locked_w is None or (self.minimumWidth() == locked_w and self.maximumWidth() == locked_w):
+                if locked_w is not None and self.minimumWidth() == locked_w and self.maximumWidth() == locked_w:
                     self.setMinimumWidth(saved_bounds[0])
                     self.setMaximumWidth(saved_bounds[1])
             padding = SIZES[self._size][1]

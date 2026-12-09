@@ -378,6 +378,17 @@ class TestOkScript3SkinAdaptation(unittest.TestCase):
         self.assertEqual(hi_img.pixelColor(87, 3).name().upper(), "#FFFA00")
         self.assertEqual(hi_img.pixelColor(88, 3).name().upper(), "#161616")
 
+        # Icon-only button preserves caller-set fixed width across set_icon() and subsequent setText()
+        icon_btn = Button("", icon="play")
+        self.addCleanup(icon_btn.deleteLater)
+        icon_btn.setFixedWidth(80)
+        icon_btn.set_icon("gear")
+        self.assertEqual(icon_btn.minimumWidth(), 80)
+        self.assertEqual(icon_btn.maximumWidth(), 80)
+        icon_btn.setText("Run")
+        self.assertEqual(icon_btn.minimumWidth(), 80)
+        self.assertEqual(icon_btn.maximumWidth(), 80)
+
         # Disabled -> re-enabled while hovered starts wipe animation automatically
         qconfig.set(cfg.themeMode, Theme.DARK)
         self.app.processEvents()
@@ -571,6 +582,53 @@ class TestOkScript3SkinAdaptation(unittest.TestCase):
         self.assertTrue(readd_page.isVisible())
         ws.remove_page(readd_page)
 
+        # Synchronous re-add of an unwrapped direct page restores visibility ONLY when selected as current
+        direct_page = QWidget()
+        direct_page.setObjectName("syncDirectReaddPage")
+        self.addCleanup(direct_page.deleteLater)
+        ws.add_page(direct_page, "直挂页")
+        ws.switch_to_child(direct_page)
+        self.app.processEvents()
+        direct_reentered = [False]
+
+        def _on_direct_removed(_idx: int) -> None:
+            if not direct_reentered[0]:
+                direct_reentered[0] = True
+                ws.add_page(direct_page, "重挂直挂页")
+                ws.switch_to_child(direct_page)
+
+        ws.stack.widgetRemoved.connect(_on_direct_removed)
+        try:
+            ws.remove_page(direct_page)
+        finally:
+            ws.stack.widgetRemoved.disconnect(_on_direct_removed)
+        self.app.processEvents()
+        self.assertTrue(direct_reentered[0])
+        self.assertTrue(ws.has_child(direct_page))
+        self.assertIs(ws.stack.currentWidget(), direct_page)
+        self.assertFalse(direct_page.isHidden())
+        self.assertTrue(direct_page.isVisible())
+
+        # Unwrapped direct page re-added as NON-current must remain hidden
+        direct_bg_reentered = [False]
+
+        def _on_direct_bg_removed(_idx: int) -> None:
+            if not direct_bg_reentered[0]:
+                direct_bg_reentered[0] = True
+                ws.add_page(direct_page, "后台重挂直挂页")
+                ws.switch_to_child(overview)
+
+        ws.stack.widgetRemoved.connect(_on_direct_bg_removed)
+        try:
+            ws.remove_page(direct_page)
+        finally:
+            ws.stack.widgetRemoved.disconnect(_on_direct_bg_removed)
+        self.app.processEvents()
+        self.assertTrue(direct_bg_reentered[0])
+        self.assertIs(ws.stack.currentWidget(), overview)
+        self.assertFalse(direct_page.isVisible())
+        ws.remove_page(direct_page)
+
         plugin_a = QWidget()
         plugin_a.setObjectName("imported_plugin_alpha")
         plugin_b = QWidget()
@@ -704,6 +762,25 @@ class TestOkScript3SkinAdaptation(unittest.TestCase):
             executor=executor,
             handler=og.handler,
         )
+        from PySide6.QtCore import QCoreApplication
+        from shiboken6 import isValid
+
+        win_cleaned = False
+
+        def _cleanup_win() -> None:
+            nonlocal win_cleaned
+            if win_cleaned:
+                return
+            win_cleaned = True
+            exit_event.set()
+            if isValid(win):
+                win.dispose()
+                win.hide()
+                win.deleteLater()
+            QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+            self.app.processEvents()
+
+        self.addCleanup(_cleanup_win)
         win.resize(1360, 860)
         win.show()
         self.app.processEvents()
@@ -811,12 +888,14 @@ class TestOkScript3SkinAdaptation(unittest.TestCase):
             self.assertLess(win.setting_tab.viewport().grab().toImage().pixelColor(500, 500).lightness(), 60)
 
             # Prove settled grab detects an injected #F3F3F3 scroll background regression
-            win.setting_tab.view.setStyleSheet("background-color: #F3F3F3;")
-            self.app.processEvents()
-            injected_white_img = win.grab().toImage()
-            self.assertGreater(injected_white_img.pixelColor(800, 800).lightness(), 200)
-            win.setting_tab.view.setStyleSheet("")
-            self.app.processEvents()
+            try:
+                win.setting_tab.view.setStyleSheet("background-color: #F3F3F3;")
+                self.app.processEvents()
+                injected_white_img = win.grab().toImage()
+                self.assertGreater(injected_white_img.pixelColor(800, 800).lightness(), 200)
+            finally:
+                win.setting_tab.view.setStyleSheet("")
+                self.app.processEvents()
 
             win.navigate_tab("about")
             win.stack._settle()
@@ -892,6 +971,24 @@ class TestOkScript3SkinAdaptation(unittest.TestCase):
             self.assertEqual(kit_changed_count[0], 0)
             self.assertIn("DARK", win.styleSheet()[:200])
 
+            # If _sync_kit_theme_state raises on Dark event, retry of same Dark event must still emit themeChanged
+            kit_theme._on_system_scheme_changed(Qt.ColorScheme.Light)
+            self.app.processEvents()
+            qtheme_emits.clear()
+            with (
+                patch.object(ef_theme_patch, "_sync_kit_theme_state", side_effect=RuntimeError("auto_refresh_boom")),
+                self.assertRaisesRegex(RuntimeError, "auto_refresh_boom"),
+            ):
+                kit_theme._on_system_scheme_changed(Qt.ColorScheme.Dark)
+            self.assertEqual(qtheme_emits, [])
+            kit_theme._on_system_scheme_changed(Qt.ColorScheme.Dark)
+            self.app.processEvents()
+            self.assertEqual(qtheme_emits, [Theme.AUTO])
+            qtheme_emits.clear()
+            kit_theme._on_system_scheme_changed(Qt.ColorScheme.Dark)
+            self.app.processEvents()
+            self.assertEqual(qtheme_emits, [])
+
         # Failed kit_theme._refresh rolls back _endfield_sync_state so immediate retry succeeds
         setTheme(Theme.LIGHT)
         self.app.processEvents()
@@ -957,10 +1054,15 @@ class TestOkScript3SkinAdaptation(unittest.TestCase):
             spy_plugin_refresh.assert_not_called()
             self.assertEqual(len(ef_theme_patch._prune_endfield_windows()), base_win_count)
 
-        # orig_init mid-flight failure (e.g. during AboutTab setup) triggers cleanup & dispose
+        # orig_init mid-flight failure (e.g. during AboutTab setup) triggers cleanup, disposes TasksPage & unsubscribes task_list_updated
+        from ok.core.events import communicate as core_comm
+        from ok.ui.qt.tasks.tasks_page import TasksPage
+
+        base_task_list_subs = len(core_comm.task_list_updated._subscribers)
         with (
             patch("ok.ui.qt.about.AboutTab.AboutTab.__init__", side_effect=RuntimeError("orig_init_boom")),
             patch.object(MainWindow, "dispose", wraps=MainWindow.dispose) as spy_orig_dispose,
+            patch.object(TasksPage, "dispose", autospec=True, side_effect=TasksPage.dispose) as spy_tasks_page_dispose,
         ):
             with self.assertRaisesRegex(RuntimeError, "orig_init_boom"):
                 MainWindow(
@@ -979,12 +1081,15 @@ class TestOkScript3SkinAdaptation(unittest.TestCase):
                 )
             self.app.processEvents()
             self.assertEqual(spy_orig_dispose.call_count, 1)
+            self.assertEqual(spy_tasks_page_dispose.call_count, 1)
+            self.assertEqual(len(core_comm.task_list_updated._subscribers), base_task_list_subs)
             self.assertEqual(len(ef_theme_patch._prune_endfield_windows()), base_win_count)
 
-        # update_imported_tabs failure after window registration cleans _ENDFIELD_WINDOWS and calls dispose
+        # update_imported_tabs failure after window registration cleans _ENDFIELD_WINDOWS, unsubscribes task_list_updated, and does not double-dispose TasksPage
         with (
             patch.object(ImportedTabs, "refresh", side_effect=RuntimeError("imported_tabs_boom")),
             patch.object(MainWindow, "dispose", wraps=MainWindow.dispose) as spy_import_dispose,
+            patch.object(TasksPage, "dispose", autospec=True, side_effect=TasksPage.dispose) as spy_tasks_page_dispose2,
         ):
             with self.assertRaisesRegex(RuntimeError, "imported_tabs_boom"):
                 MainWindow(
@@ -1003,16 +1108,11 @@ class TestOkScript3SkinAdaptation(unittest.TestCase):
                 )
             self.app.processEvents()
             self.assertEqual(spy_import_dispose.call_count, 1)
+            self.assertEqual(spy_tasks_page_dispose2.call_count, 1)
+            self.assertEqual(len(core_comm.task_list_updated._subscribers), base_task_list_subs)
             self.assertEqual(len(ef_theme_patch._prune_endfield_windows()), base_win_count)
 
-        from PySide6.QtCore import QCoreApplication
-
-        exit_event.set()
-        win.dispose()
-        win.hide()
-        win.deleteLater()
-        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
-        self.app.processEvents()
+        _cleanup_win()
 
     def test_pre_config_patch_precedes_numpy_import(self):
         import subprocess

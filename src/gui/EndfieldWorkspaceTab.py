@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (  # type: ignore
     QWidget,
 )
 from qfluentwidgets import FlowLayout, FluentIcon, Theme, qconfig  # type: ignore
+from shiboken6 import isValid  # type: ignore
 
 from src.gui.EndfieldEntryCards import (
     EndfieldEntryNumbering,
@@ -662,11 +663,21 @@ class EndfieldWorkspaceTab(QWidget):
             if lay is not None:
                 lay.removeWidget(widget)
             widget.setParent(None)
-        self.stack.removeWidget(container)
+        idx = self.stack.indexOf(container)
+        stack_layout = self.stack.layout()
+        if idx != -1 and stack_layout is not None:
+            stack_layout.takeAt(idx)
+        else:
+            self.stack.removeWidget(container)
         if container is not widget:
             container.hide()
             container.deleteLater()
-        if not self.has_child(widget) and widget.parentWidget() is not self.stack:
+        if not isValid(widget):
+            return
+        current_container = self._page_containers.get(widget)
+        if current_container is widget and self.stack.currentWidget() is widget:
+            widget.show()
+        elif current_container is None and widget.parentWidget() is not self.stack:
             widget.hide()
 
     def _page_removed(self, index: int):

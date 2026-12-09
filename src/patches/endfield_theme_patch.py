@@ -1087,7 +1087,7 @@ def _patch_kit_theme_manager(kit_theme_mod: Any) -> None:
 
     def _on_system_scheme_changed(self: Any, scheme: Any) -> None:
         if self._mode == KitTheme.AUTO and qconfig.get(qconfig.themeMode) == Theme.AUTO:
-            prev = qconfig.theme
+            last_notified = getattr(self, "_endfield_last_notified_theme", qconfig.theme)
             if scheme in (Qt.ColorScheme.Dark, Qt.ColorScheme.Light):
                 resolved = Theme.DARK if scheme == Qt.ColorScheme.Dark else Theme.LIGHT
                 self._endfield_explicit_scheme = resolved
@@ -1098,8 +1098,9 @@ def _patch_kit_theme_manager(kit_theme_mod: Any) -> None:
                     qconfig._cfg.theme = Theme.AUTO
                 resolved = qconfig.theme
             _sync_kit_theme_state(self, KitTheme.AUTO, resolved == Theme.DARK, Backdrop.NONE)
-            if resolved != prev:
+            if resolved != last_notified:
                 qconfig.themeChanged.emit(Theme.AUTO)
+                self._endfield_last_notified_theme = resolved
             else:
                 update_application_theme_qss(Theme.AUTO)
             return
@@ -1142,6 +1143,7 @@ def _bind_kit_theme_to_qconfig(kit_theme_mod: Any) -> None:
             dark = _resolve_is_dark(configured)
             target_mode = KitTheme.DARK if dark else KitTheme.LIGHT
         _sync_kit_theme_state(kit_theme, target_mode, dark, Backdrop.NONE)
+        kit_theme._endfield_last_notified_theme = Theme.DARK if dark else Theme.LIGHT
 
     if not getattr(kit_theme, "_endfield_qconfig_bound", False):
         kit_theme._endfield_qconfig_bound = True
@@ -1545,15 +1547,17 @@ def install_endfield_theme_patch() -> None:
 
             self.add_page = _collector_add_page
 
+            import types
+
             original_update_imported_tabs = self.update_imported_tabs
             workspaces_ready = False
 
-            def _update_imported_tabs():
+            def _update_imported_tabs(_win: Any) -> Any:
                 if workspaces_ready:
                     return original_update_imported_tabs()
                 return None
 
-            self.update_imported_tabs = _update_imported_tabs
+            self.update_imported_tabs = types.MethodType(_update_imported_tabs, self)
 
             try:
                 try:
@@ -1563,10 +1567,12 @@ def install_endfield_theme_patch() -> None:
                         self, widget, icon, text, section, bottom
                     )
                 # Dispose upstream monolithic TasksPage and synthesize Endfield's per-group tabs
-                if getattr(self, "tasks_page", None) is not None:
-                    with suppress(Exception):
-                        self.tasks_page.dispose()
-                        self.tasks_page.deleteLater()
+                tasks_page = getattr(self, "tasks_page", None)
+                if tasks_page is not None:
+                    if isValid(tasks_page):
+                        with suppress(Exception):
+                            tasks_page.dispose()
+                            tasks_page.deleteLater()
                     self.tasks_page = None
 
                 # Replace LazyPage(settings_page) with Endfield's numbered SettingTab
@@ -1905,6 +1911,14 @@ def install_endfield_theme_patch() -> None:
                 logger.info("Endfield UI architecture applied to KitWindow successfully.")
             except Exception as e:
                 logger.exception("Error applying Endfield UI architecture in KitWindow: %s", e)
+                tasks_page = getattr(self, "tasks_page", None)
+                if tasks_page is not None:
+                    if isValid(tasks_page):
+                        with suppress(Exception):
+                            if hasattr(tasks_page, "dispose"):
+                                tasks_page.dispose()
+                            tasks_page.deleteLater()
+                    self.tasks_page = None
                 for tab in getattr(self, "_endfield_task_tabs", ()):
                     if isValid(tab):
                         with suppress(Exception):
@@ -1922,14 +1936,23 @@ def install_endfield_theme_patch() -> None:
                         with suppress(Exception):
                             ws.deleteLater()
                 registered_pages = set(getattr(self, "_pages", {}).values())
+                pending_owners: set[int] = set()
                 for item in pending_tabs:
                     w = item.get("widget")
                     if isinstance(w, QWidget) and isValid(w) and w not in registered_pages:
+                        pending_owners.add(id(w))
+                        with suppress(Exception):
+                            pending_owners.update(id(child) for child in w.findChildren(QObject))
                         with suppress(Exception):
                             cleanup = getattr(w, "dispose", None) or getattr(w, "stop_worker", None)
                             if callable(cleanup):
                                 cleanup()
                             w.deleteLater()
+                if pending_owners:
+                    with suppress(Exception):
+                        from ok.core.events import communicate as core_comm
+
+                        core_comm.disconnect_where(lambda cb: id(getattr(cb, "__self__", None)) in pending_owners)
                 for sig, slot_attr in (
                     (qconfig.themeChanged, "_endfield_theme_slot"),
                     (qconfig.themeChanged, "_endfield_mark_switch_slot"),
