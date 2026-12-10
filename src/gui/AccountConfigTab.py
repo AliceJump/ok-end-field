@@ -43,6 +43,7 @@ from src.tasks.account.account_scope_store import (
 )
 
 _MSG_SELECT_ACCOUNT_FIRST = "请先选择账号"
+_MSG_SAVE_ACCOUNT_FAILED = "保存账号配置失败，请重试"
 
 
 class GlobalZipLineConfigProxy:
@@ -223,7 +224,7 @@ class AccountConfigTab(CustomTab):
         self.account_list_edit.setMinimumWidth(160)
         self.account_list_edit.setMaximumWidth(420)
         self.account_list_edit.setFixedHeight(120)
-        self.account_list_edit.setPlaceholderText(og.app.tr("手机号A\n手机号B"))
+        self.account_list_edit.setPlaceholderText(og.app.tr("手机号A\\n手机号B"))
         account_list_row.add_widget(self.account_list_edit, stretch=0)
         base_layout.addWidget(account_list_row)
 
@@ -719,31 +720,126 @@ class AccountConfigTab(CustomTab):
         self.map_content_edit.setText(self.current_map_value)
         self._refresh_map_content_ui()
 
+    @staticmethod
+    def _resolve_store_map_account_id(
+        store_data: dict[str, Any],
+        account_key: str,
+        account_name: str = "",
+    ) -> str:
+        """在存储事务内将页面缓存的账号键（注册 ID 或未保存手机号）解析为注册账号 ID。"""
+        raw_key = str(account_key or "").strip()
+        raw_name = str(account_name or "").strip()
+        registry = store_data.get("account_registry") or {}
+        if raw_key and raw_key in registry:
+            return raw_key
+        for candidate in (raw_key, raw_name):
+            if not candidate:
+                continue
+            exact_matches: list[str] = []
+            alias_matches: list[str] = []
+            for reg_id, meta in registry.items():
+                if not isinstance(reg_id, str) or not isinstance(meta, dict):
+                    continue
+                if str(meta.get("username", "") or "").strip() == candidate:
+                    exact_matches.append(reg_id)
+                    continue
+                aliases = meta.get("aliases", [])
+                if isinstance(aliases, list) and any(str(a or "").strip() == candidate for a in aliases):
+                    alias_matches.append(reg_id)
+            if exact_matches:
+                return sorted(exact_matches)[0]
+            if alias_matches:
+                return sorted(alias_matches)[0]
+        return raw_key or raw_name
+
+    @classmethod
+    def _mutate_store_map_content(
+        cls,
+        store_data: dict[str, Any],
+        account_key: str,
+        account_name: str,
+        content: str,
+    ) -> bool:
+        """仅修改待写入存储副本中的 map_contents，不提前修改界面基准值。"""
+        cleaned = str(content or "").strip()
+        target_id = cls._resolve_store_map_account_id(store_data, account_key, account_name)
+        if not target_id:
+            return False
+
+        map_contents = store_data.setdefault("map_contents", {})
+        candidate_keys = {
+            key for key in (target_id, str(account_key or "").strip(), str(account_name or "").strip()) if key
+        }
+        if cleaned:
+            stale_keys = [k for k in candidate_keys if k != target_id and k in map_contents]
+            current_target = str(map_contents.get(target_id) or "").strip()
+            for k in stale_keys:
+                map_contents.pop(k, None)
+            if current_target == cleaned and not stale_keys:
+                return False
+            map_contents[target_id] = cleaned
+            return True
+
+        removed = False
+        for k in candidate_keys:
+            if k in map_contents and str(map_contents.pop(k, "") or "").strip():
+                removed = True
+        return removed
+
+    def _persist_map_content_only(self, content: str) -> tuple[bool, bool]:
+        """仅持久化当前账号的地图同步绑定（不提交未保存的任务覆盖），写盘成功后再更新界面基准。"""
+        if not self.current_map_account_key:
+            return False, False
+        cleaned = str(content or "").strip()
+        account_key = self.current_map_account_key
+        getter = getattr(self, "_get_account_name_by_key", None)
+        account_name = getattr(self, "current_account_name", "") or (getter(account_key) if callable(getter) else "")
+        state = {"changed": False}
+
+        def apply_map_only(latest: dict[str, Any]) -> dict[str, Any]:
+            state["changed"] = AccountConfigTab._mutate_store_map_content(latest, account_key, account_name, cleaned)
+            return latest
+
+        try:
+            saved = update_overrides(apply_map_only)
+        except OSError:
+            self._set_status(og.app.tr("保存地图同步绑定失败，请重试"))
+            return False, False
+
+        self.overrides_data = saved
+        resolved_id = AccountConfigTab._resolve_store_map_account_id(saved, account_key, account_name)
+        persisted = str((saved.get("map_contents") or {}).get(resolved_id, "") or "").strip()
+        self.current_map_value = persisted
+        self.map_content_edit.setText(persisted)
+        self._refresh_map_content_ui()
+        return True, state["changed"]
+
     def _apply_captured_map_content(self, content: str, *, manual: bool = False) -> bool:
-        """将获取到的 hg/check data.content 写入隐藏字段并立即持久化。"""
+        """将获取到的 hg/check data.content 单独持久化到地图绑定，不影响未保存的任务编辑。"""
         cleaned = str(content or "").strip()
         if not cleaned or not self.current_map_account_key:
             return False
-        self.map_content_edit.setText(cleaned)
-        self._save_pending_changes(show_status=False)
-        self.current_map_value = cleaned
-        self._refresh_map_content_ui()
+        ok, _changed = self._persist_map_content_only(cleaned)
+        if not ok:
+            return False
         account = self.current_account_name or self._get_account_name_by_key(self.current_map_account_key)
         message = og.app.tr("已保存地图同步 content" if manual else "已自动获取并保存地图同步 content")
         self._set_status(f"{message}：{account}" if account else message)
         return True
 
     def clear_current_map_content(self) -> bool:
-        """显式清除当前账号已绑定的地图同步 content 并持久化。"""
+        """在存储事务内解析注册账号 ID 并清除地图同步绑定，仅在实际删除成功时更新状态。"""
         if not self.current_map_account_key:
             self._set_status(og.app.tr(_MSG_SELECT_ACCOUNT_FIRST))
             return False
         if not str(self.current_map_value or "").strip():
             return False
-        self.map_content_edit.setText("")
-        self._save_pending_changes(show_status=False)
-        self.current_map_value = ""
-        self._refresh_map_content_ui()
+        ok, changed = self._persist_map_content_only("")
+        if not ok:
+            return False
+        if not changed:
+            self._set_status(og.app.tr("当前账号未绑定地图同步 content"))
+            return False
         account = self.current_account_name or self._get_account_name_by_key(self.current_map_account_key)
         message = og.app.tr("已清除地图同步绑定")
         self._set_status(f"{message}：{account}" if account else message)
@@ -988,22 +1084,20 @@ class AccountConfigTab(CustomTab):
             accounts.pop(self.current_account_key, None)
         return changed
 
-    def _apply_current_map_content(self) -> bool:
+    def _apply_current_map_content(self, store_data: dict[str, Any] | None = None) -> bool:
         if not self.current_map_account_key:
             return False
-
-        content = self.map_content_edit.text().strip()
-        map_contents = self.overrides_data.setdefault("map_contents", {})
-        previous = str(map_contents.get(self.current_map_account_key, self.current_map_value) or "").strip()
-        if content == previous:
-            return False
-
-        if content:
-            map_contents[self.current_map_account_key] = content
-        else:
-            map_contents.pop(self.current_map_account_key, None)
-        self.current_map_value = content
-        return True
+        target_store = self.overrides_data if store_data is None else store_data
+        getter = getattr(self, "_get_account_name_by_key", None)
+        account_name = getattr(self, "current_account_name", "") or (
+            getter(self.current_map_account_key) if callable(getter) else ""
+        )
+        return AccountConfigTab._mutate_store_map_content(
+            target_store,
+            self.current_map_account_key,
+            account_name,
+            self.map_content_edit.text(),
+        )
 
     def _has_current_task_changes(self) -> bool:
         if self.current_virtual_config is None:
@@ -1025,16 +1119,26 @@ class AccountConfigTab(CustomTab):
             return False
 
         changes = {"task": False, "map": False}
+        has_prev_overrides = hasattr(self, "overrides_data")
+        previous_overrides = getattr(self, "overrides_data", None)
 
         def merge(latest):
             self.overrides_data = latest
             if task_dirty or cleanup_blacklist:
                 changes["task"] = self._apply_current_task_override(cleanup_blacklist=cleanup_blacklist)
             if map_dirty:
-                changes["map"] = self._apply_current_map_content()
+                changes["map"] = self._apply_current_map_content(latest)
             return self.overrides_data
 
-        self.overrides_data = update_overrides(merge)
+        try:
+            saved_overrides = update_overrides(merge)
+        except OSError:
+            if has_prev_overrides:
+                self.overrides_data = previous_overrides
+            self._set_status(og.app.tr(_MSG_SAVE_ACCOUNT_FAILED))
+            return False
+
+        self.overrides_data = saved_overrides
         changed = changes["task"] or changes["map"]
         if task_dirty and self.current_virtual_config is not None:
             self.current_original_values = copy.deepcopy(dict(self.current_virtual_config))
@@ -1063,15 +1167,23 @@ class AccountConfigTab(CustomTab):
         map_dirty = bool(
             self.current_map_account_key and self.map_content_edit.text().strip() != self.current_map_value
         )
+        has_prev_overrides = hasattr(self, "overrides_data")
+        previous_overrides = getattr(self, "overrides_data", None)
 
         def apply(latest):
             self.overrides_data = latest
             if map_dirty:
-                self._apply_current_map_content()
+                self._apply_current_map_content(latest)
             clear(self.overrides_data.get("accounts", {}))
             return self.overrides_data
 
-        self.overrides_data = update_overrides(apply)
+        try:
+            self.overrides_data = update_overrides(apply)
+        except OSError:
+            if has_prev_overrides:
+                self.overrides_data = previous_overrides
+            self._set_status(og.app.tr(_MSG_SAVE_ACCOUNT_FAILED))
+            return
         if map_dirty:
             self.current_map_value = self.map_content_edit.text().strip()
         self.rebuild_account_selector()

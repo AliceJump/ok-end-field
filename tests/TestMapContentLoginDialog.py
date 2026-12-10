@@ -1,25 +1,36 @@
 """Tests for Skland hg/check content extraction and AccountConfigTab login binding flow."""
 
+import copy
 import importlib.util
 import json
+import os
 import pathlib
 import sys
+import tempfile
 import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+from PySide6.QtCore import QUrl
 from PySide6.QtWidgets import QApplication
 
 from src.gui.AccountConfigTab import AccountConfigTab
 from src.gui.WebViewDialog import (
+    HG_CHECK_API_HOST,
+    HG_CHECK_API_URL,
     HG_CHECK_PATH_FRAGMENT,
+    SKLAND_ENDFIELD_MAP_URL,
     SklandManualMapContentDialog,
     _HgCheckCapturePage,
     build_hg_check_sniffer_js,
     extract_hg_check_content,
+    is_official_hg_check_url,
+    is_trusted_console_source_id,
+    is_trusted_skland_page_url,
     normalize_manual_map_content,
     parse_hg_check_console_message,
 )
+from src.tasks.account.account_scope_store import get_account_map_content
 
 
 class TestMapContentExtraction(unittest.TestCase):
@@ -42,31 +53,85 @@ class TestMapContentExtraction(unittest.TestCase):
         ):
             self.assertEqual(extract_hg_check_content(bad), "")
 
-    def test_parse_hg_check_console_message_preserves_brace_prefixed_content(self):
-        self.assertEqual(parse_hg_check_console_message("__OK_EF_HG_CHECK__:abc-xyz"), "abc-xyz")
+    def test_official_url_and_origin_validators_enforce_exact_https_endpoints(self):
+        self.assertTrue(is_official_hg_check_url(HG_CHECK_API_URL))
+        self.assertTrue(is_official_hg_check_url(f"{HG_CHECK_API_URL}?ts=123"))
+        self.assertFalse(is_official_hg_check_url("http://web-api.skland.com/account/info/hg/check"))
+        self.assertFalse(is_official_hg_check_url("https://evil.example/account/info/hg/check"))
+        self.assertFalse(is_official_hg_check_url("https://web-api.skland.com/prefix/account/info/hg/check"))
+        self.assertFalse(is_official_hg_check_url("https://web-api.skland.com:8443/account/info/hg/check"))
+
+        self.assertTrue(is_trusted_skland_page_url(SKLAND_ENDFIELD_MAP_URL))
+        self.assertTrue(is_trusted_skland_page_url("https://game.skland.com/map/endfield/sub"))
+        self.assertFalse(is_trusted_skland_page_url("http://game.skland.com/map/endfield"))
+        self.assertFalse(is_trusted_skland_page_url("https://game.skland.com/other"))
+        self.assertFalse(is_trusted_skland_page_url("https://evil.example/map/endfield"))
+
+        self.assertTrue(is_trusted_console_source_id("https://game.skland.com/__ok_ef_hg_check_sniffer__.js"))
+        self.assertTrue(is_trusted_console_source_id(""))
+        self.assertFalse(is_trusted_console_source_id("https://evil.example/inject.js"))
+        self.assertFalse(is_trusted_console_source_id("http://game.skland.com/app.js"))
+        self.assertFalse(is_trusted_console_source_id("data:text/javascript,alert(1)"))
+
+    def test_parse_hg_check_console_message_requires_session_token_and_preserves_brace_content(self):
+        token = "tok_secret_123"
         self.assertEqual(
-            parse_hg_check_console_message('__OK_EF_HG_CHECK__:{"token":"raw-json-content"}'),
+            parse_hg_check_console_message(f"__OK_EF_HG_CHECK__:{token}:abc-xyz", capture_token=token),
+            "abc-xyz",
+        )
+        self.assertEqual(
+            parse_hg_check_console_message(
+                f'__OK_EF_HG_CHECK__:{token}:{{"token":"raw-json-content"}}',
+                capture_token=token,
+            ),
             '{"token":"raw-json-content"}',
         )
-        self.assertEqual(parse_hg_check_console_message("normal console message"), "")
-        self.assertEqual(parse_hg_check_console_message("__OK_EF_HG_CHECK__:   "), "")
+        # Bare static prefix or mismatched token must be rejected
+        self.assertEqual(parse_hg_check_console_message("__OK_EF_HG_CHECK__:abc-xyz", capture_token=token), "")
+        self.assertEqual(parse_hg_check_console_message("__OK_EF_HG_CHECK__:wrong:abc-xyz", capture_token=token), "")
+        self.assertEqual(parse_hg_check_console_message("normal console message", capture_token=token), "")
+        self.assertEqual(parse_hg_check_console_message(f"__OK_EF_HG_CHECK__:{token}:   ", capture_token=token), "")
 
-    def test_capture_page_emits_brace_content_and_never_leaks_prefixed_console_logs(self):
+    def test_capture_page_verifies_token_and_origin_without_leaking_prefixed_logs(self):
         _app = QApplication.instance() or QApplication([])
-        page = _HgCheckCapturePage()
+        token = "session_nonce_abc"
+        page = _HgCheckCapturePage(capture_token=token)
         captured: list[str] = []
         page.content_detected.connect(captured.append)
 
+        trusted_source = "https://game.skland.com/__ok_ef_hg_check_sniffer__.js"
         with patch.object(_HgCheckCapturePage.__bases__[0], "javaScriptConsoleMessage", create=True) as super_log:
-            page.javaScriptConsoleMessage(0, '__OK_EF_HG_CHECK__:{"token":"secret"}', 1, "https://game.skland.com")
-            self.assertEqual(captured, ['{"token":"secret"}'])
+            # Spoofed static prefix or untrusted page URL is rejected and never logged
+            with patch.object(page, "_current_page_url", return_value=QUrl("https://evil.example/map/endfield")):
+                page.javaScriptConsoleMessage(0, f"__OK_EF_HG_CHECK__:{token}:from-evil-page", 1, trusted_source)
+            self.assertEqual(captured, [])
             super_log.assert_not_called()
 
-            page.javaScriptConsoleMessage(0, "__OK_EF_HG_CHECK__:   ", 2, "https://game.skland.com")
-            super_log.assert_not_called()
+            with patch.object(page, "_current_page_url", return_value=QUrl(SKLAND_ENDFIELD_MAP_URL)):
+                # Bare prefix without session token is rejected
+                page.javaScriptConsoleMessage(0, "__OK_EF_HG_CHECK__:bare-spoof", 1, trusted_source)
+                # Untrusted source_id is rejected
+                page.javaScriptConsoleMessage(
+                    0,
+                    f"__OK_EF_HG_CHECK__:{token}:from-evil-script",
+                    1,
+                    "https://evil.example/xss.js",
+                )
+                self.assertEqual(captured, [])
+                super_log.assert_not_called()
 
-            page.javaScriptConsoleMessage(0, "ordinary log", 3, "https://game.skland.com")
-            super_log.assert_called_once_with(0, "ordinary log", 3, "https://game.skland.com")
+                # Valid page URL + trusted source + matching session token succeeds (including brace-prefixed content)
+                page.javaScriptConsoleMessage(
+                    0,
+                    f'__OK_EF_HG_CHECK__:{token}:{{"token":"secret"}}',
+                    1,
+                    trusted_source,
+                )
+                self.assertEqual(captured, ['{"token":"secret"}'])
+                super_log.assert_not_called()
+
+                page.javaScriptConsoleMessage(0, "ordinary log", 3, trusted_source)
+                super_log.assert_called_once_with(0, "ordinary log", 3, trusted_source)
 
         page.deleteLater()
 
@@ -91,9 +156,13 @@ class TestMapContentExtraction(unittest.TestCase):
         self.assertEqual(normalize_manual_map_content("{broken json"), "")
         self.assertEqual(normalize_manual_map_content("   "), "")
 
-    def test_sniffer_script_hooks_fetch_and_xhr_for_hg_check(self):
-        js = build_hg_check_sniffer_js()
+    def test_sniffer_script_enforces_top_frame_and_official_https_response_url(self):
+        js = build_hg_check_sniffer_js(capture_token="nonce_xyz")
+        self.assertIn("window !== window.top", js)
+        self.assertIn(HG_CHECK_API_HOST, js)
         self.assertIn(HG_CHECK_PATH_FRAGMENT, js)
+        self.assertIn("resp.url", js)
+        self.assertIn("this.responseURL", js)
         self.assertIn("window.fetch", js)
         self.assertIn("XMLHttpRequest.prototype.send", js)
 
@@ -160,6 +229,9 @@ class _DummyTextWidget:
 
 class _DummyAccountTab:
     _refresh_map_content_ui = AccountConfigTab._refresh_map_content_ui
+    _resolve_store_map_account_id = staticmethod(AccountConfigTab._resolve_store_map_account_id)
+    _mutate_store_map_content = classmethod(AccountConfigTab._mutate_store_map_content.__func__)
+    _persist_map_content_only = AccountConfigTab._persist_map_content_only
     _apply_captured_map_content = AccountConfigTab._apply_captured_map_content
     clear_current_map_content = AccountConfigTab.clear_current_map_content
     open_map_content_login_dialog = AccountConfigTab.open_map_content_login_dialog
@@ -169,6 +241,13 @@ class _DummyAccountTab:
         self.current_map_account_key = account_key
         self.current_account_name = account_name
         self.current_map_value = initial_content
+        self.overrides_data = {
+            "account_registry": {account_key: {"username": account_name or account_key, "aliases": [account_name]}}
+            if account_key.startswith("acc_")
+            else {},
+            "accounts": {},
+            "map_contents": {account_key: initial_content} if account_key and initial_content else {},
+        }
         self.map_content_edit = _DummyTextWidget(initial_content)
         self.map_content_status_label = _DummyTextWidget()
         self.fetch_map_content_button = _DummyTextWidget()
@@ -176,6 +255,10 @@ class _DummyAccountTab:
         self._save_pending_changes = Mock(return_value=True)
         self._set_status = Mock()
         self._get_account_name_by_key = lambda _key: account_name
+
+    def _in_memory_update_overrides(self, updater):
+        updated = updater(copy.deepcopy(self.overrides_data))
+        return copy.deepcopy(updated)
 
     def _current_account_key(self):
         return self.current_map_account_key
@@ -210,7 +293,7 @@ class TestAccountConfigTabMapLogin(unittest.TestCase):
         tab._set_status.assert_called_once_with("请先选择账号")
         self.assertEqual(tab.map_content_edit.text(), "")
 
-    def test_open_login_dialog_populates_and_persists_captured_content_and_deletes_dialog(self):
+    def test_open_login_dialog_persists_only_map_content_without_committing_unsaved_task_edits(self):
         tab = _DummyAccountTab()
         deleted = []
 
@@ -227,6 +310,7 @@ class TestAccountConfigTabMapLogin(unittest.TestCase):
 
         with (
             patch("src.gui.AccountConfigTab.og", SimpleNamespace(app=SimpleNamespace(tr=lambda s: s))),
+            patch("src.gui.AccountConfigTab.update_overrides", side_effect=tab._in_memory_update_overrides),
             patch("src.gui.WebViewDialog.SklandMapContentDialog", _FakeDialog),
         ):
             self.assertTrue(tab.open_map_content_login_dialog())
@@ -234,10 +318,12 @@ class TestAccountConfigTabMapLogin(unittest.TestCase):
         self.assertEqual(deleted, [True])
         self.assertEqual(tab.map_content_edit.text(), "captured-content-999")
         self.assertEqual(tab.current_map_value, "captured-content-999")
+        self.assertEqual(tab.overrides_data["map_contents"], {"acc_1": "captured-content-999"})
         self.assertEqual(tab.map_content_status_label.text(), "已绑定")
         self.assertEqual(tab.fetch_map_content_button.text(), "重新登录绑定")
         self.assertTrue(tab.clear_map_content_button.enabled)
-        tab._save_pending_changes.assert_called_once_with(show_status=False)
+        # Binding map content must NOT flush unrelated unsaved task edits via _save_pending_changes
+        tab._save_pending_changes.assert_not_called()
         tab._set_status.assert_called_once_with("已自动获取并保存地图同步 content：Alice")
 
     def test_cancelled_relogin_never_overwrites_existing_persisted_content_and_deletes_dialog(self):
@@ -286,6 +372,7 @@ class TestAccountConfigTabMapLogin(unittest.TestCase):
 
         with (
             patch("src.gui.AccountConfigTab.og", SimpleNamespace(app=SimpleNamespace(tr=lambda s: s))),
+            patch("src.gui.AccountConfigTab.update_overrides", side_effect=tab._in_memory_update_overrides),
             patch("src.gui.WebViewDialog.SklandMapContentDialog", _MissingWebEngineDialog),
             patch("src.gui.WebViewDialog.SklandManualMapContentDialog", _ManualFallbackDialog),
         ):
@@ -302,18 +389,73 @@ class TestAccountConfigTabMapLogin(unittest.TestCase):
             ],
         )
 
-    def test_clear_binding_removes_content_and_updates_ui(self):
+    def test_clear_binding_removes_content_without_committing_task_edits(self):
         tab = _DummyAccountTab(initial_content="persisted-old-value")
-        with patch("src.gui.AccountConfigTab.og", SimpleNamespace(app=SimpleNamespace(tr=lambda s: s))):
+        with (
+            patch("src.gui.AccountConfigTab.og", SimpleNamespace(app=SimpleNamespace(tr=lambda s: s))),
+            patch("src.gui.AccountConfigTab.update_overrides", side_effect=tab._in_memory_update_overrides),
+        ):
             self.assertTrue(tab.clear_current_map_content())
 
         self.assertEqual(tab.current_map_value, "")
         self.assertEqual(tab.map_content_edit.text(), "")
+        self.assertEqual(tab.overrides_data["map_contents"], {})
         self.assertEqual(tab.map_content_status_label.text(), "未绑定")
         self.assertEqual(tab.fetch_map_content_button.text(), "登录森空岛绑定")
         self.assertFalse(tab.clear_map_content_button.enabled)
-        tab._save_pending_changes.assert_called_once_with(show_status=False)
+        tab._save_pending_changes.assert_not_called()
         tab._set_status.assert_called_once_with("已清除地图同步绑定：Alice")
+
+    def test_write_failure_preserves_previous_baseline_and_allows_retry(self):
+        tab = _DummyAccountTab(initial_content="persisted-old-value")
+        with (
+            patch("src.gui.AccountConfigTab.og", SimpleNamespace(app=SimpleNamespace(tr=lambda s: s))),
+            patch("src.gui.AccountConfigTab.update_overrides", side_effect=OSError("disk full")),
+        ):
+            self.assertFalse(tab._apply_captured_map_content("new-token"))
+            self.assertEqual(tab.current_map_value, "persisted-old-value")
+            self.assertEqual(tab.map_content_edit.text(), "persisted-old-value")
+
+            self.assertFalse(tab.clear_current_map_content())
+            self.assertEqual(tab.current_map_value, "persisted-old-value")
+            self.assertEqual(tab.map_content_edit.text(), "persisted-old-value")
+
+        # Retrying after transient disk failure succeeds because baseline was not prematurely mutated
+        with (
+            patch("src.gui.AccountConfigTab.og", SimpleNamespace(app=SimpleNamespace(tr=lambda s: s))),
+            patch("src.gui.AccountConfigTab.update_overrides", side_effect=tab._in_memory_update_overrides),
+        ):
+            self.assertTrue(tab.clear_current_map_content())
+            self.assertEqual(tab.current_map_value, "")
+
+    def test_real_store_roundtrip_binds_and_immediately_clears_unregistered_phone_key(self):
+        phone = "13800138000"
+        tab = _DummyAccountTab(account_key=phone, account_name=phone, initial_content="")
+
+        class _PhoneCaptureDialog:
+            def __init__(self, parent=None):
+                self.captured_content = ""
+
+            def exec(self):
+                self.captured_content = "real-persisted-secret"
+                return 1
+
+            def deleteLater(self):
+                pass
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            store_file = os.path.join(tmp_dir, "account_scoped_overrides.json")
+            with (
+                patch("src.tasks.account.account_scope_store.get_store_path", return_value=store_file),
+                patch("src.gui.AccountConfigTab.og", SimpleNamespace(app=SimpleNamespace(tr=lambda s: s))),
+                patch("src.gui.WebViewDialog.SklandMapContentDialog", _PhoneCaptureDialog),
+            ):
+                self.assertTrue(tab.open_map_content_login_dialog())
+                self.assertEqual(get_account_map_content(phone), "real-persisted-secret")
+                # Page still holds phone key; clearing immediately must resolve registered acc_* ID and delete it
+                self.assertEqual(tab.current_map_account_key, phone)
+                self.assertTrue(tab.clear_current_map_content())
+                self.assertEqual(get_account_map_content(phone), "")
 
 
 if __name__ == "__main__":

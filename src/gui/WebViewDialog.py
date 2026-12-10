@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import json
+import secrets
 from typing import Any
 
 from ok.gui.tasks.ConfigCard import og
@@ -23,12 +24,68 @@ except ImportError:
     QWebEngineView = None  # type: ignore[assignment,misc]
     HAS_WEBENGINE = False
 
-SKLAND_ENDFIELD_MAP_URL = "https://game.skland.com/map/endfield"
+SKLAND_MAP_HOST = "game.skland.com"
+SKLAND_MAP_PATH_PREFIX = "/map/endfield"
+SKLAND_ENDFIELD_MAP_URL = f"https://{SKLAND_MAP_HOST}{SKLAND_MAP_PATH_PREFIX}"
+HG_CHECK_API_HOST = "web-api.skland.com"
 HG_CHECK_PATH_FRAGMENT = "/account/info/hg/check"
+HG_CHECK_API_URL = f"https://{HG_CHECK_API_HOST}{HG_CHECK_PATH_FRAGMENT}"
 _HG_CHECK_CONSOLE_PREFIX = "__OK_EF_HG_CHECK__:"
+_SNIFFER_SOURCE_URL = f"https://{SKLAND_MAP_HOST}/__ok_ef_hg_check_sniffer__.js"
 _MANUAL_INPUT_PLACEHOLDER = "粘贴 data.content 字符串，或直接粘贴 hg/check 响应 JSON"
 _MANUAL_INVALID_HINT = "请输入有效的 data.content 或 hg/check 响应 JSON"
 _MANUAL_CONFIRM_TEXT = "确认填入"
+
+
+def is_official_hg_check_url(raw_url: str) -> bool:
+    """校验最终响应 URL 是否精确为官方 HTTPS hg/check 端点。"""
+    if not isinstance(raw_url, str) or not raw_url.strip():
+        return False
+    qurl = QUrl(raw_url.strip())
+    return (
+        qurl.isValid()
+        and not qurl.userInfo()
+        and qurl.scheme().lower() == "https"
+        and qurl.host().lower() == HG_CHECK_API_HOST
+        and qurl.port(-1) in (-1, 443)
+        and qurl.path().rstrip("/") == HG_CHECK_PATH_FRAGMENT
+    )
+
+
+def is_trusted_skland_page_url(url: QUrl | str) -> bool:
+    """校验上报页面是否为森空岛官方地图 HTTPS 页面。"""
+    qurl = QUrl(url) if isinstance(url, str) else url
+    if not isinstance(qurl, QUrl) or not qurl.isValid() or qurl.userInfo():
+        return False
+    path = qurl.path() or ""
+    return (
+        qurl.scheme().lower() == "https"
+        and qurl.host().lower() == SKLAND_MAP_HOST
+        and qurl.port(-1) in (-1, 443)
+        and (path == SKLAND_MAP_PATH_PREFIX or path.startswith(f"{SKLAND_MAP_PATH_PREFIX}/"))
+    )
+
+
+def is_trusted_console_source_id(source_id: str) -> bool:
+    """校验控制台消息来源脚本标识，拒绝非官方 HTTP(S) 或内联伪造来源。"""
+    if not isinstance(source_id, str):
+        return False
+    src = source_id.strip()
+    if not src:
+        return True
+    lower = src.lower()
+    if lower.startswith(("http://", "data:", "blob:", "javascript:", "about:", "file:")):
+        return False
+    if "://" in src:
+        qurl = QUrl(src)
+        return (
+            qurl.isValid()
+            and not qurl.userInfo()
+            and qurl.scheme().lower() == "https"
+            and qurl.host().lower() == SKLAND_MAP_HOST
+            and qurl.port(-1) in (-1, 443)
+        )
+    return True
 
 
 def _is_hg_check_envelope(data: dict[str, Any]) -> bool:
@@ -96,37 +153,89 @@ def normalize_manual_map_content(raw: str) -> str:
     return text
 
 
-def parse_hg_check_console_message(message: str) -> str:
-    """解析注入脚本通过 console 上报的已提取 hg/check data.content 消息。"""
-    if not isinstance(message, str) or not message.startswith(_HG_CHECK_CONSOLE_PREFIX):
+def parse_hg_check_console_message(message: str, *, capture_token: str) -> str:
+    """使用每次弹窗独立的随机密钥解析注入脚本上报的 hg/check data.content，不接受裸前缀消息。"""
+    if not isinstance(message, str) or not isinstance(capture_token, str) or not capture_token:
         return ""
-    return message[len(_HG_CHECK_CONSOLE_PREFIX) :].strip()
+    expected_prefix = f"{_HG_CHECK_CONSOLE_PREFIX}{capture_token}:"
+    if not message.startswith(expected_prefix):
+        return ""
+    return message[len(expected_prefix) :].strip()
 
 
-def build_hg_check_sniffer_js() -> str:
-    """构造在 DocumentCreation 阶段注入的 fetch / XHR 响应监听脚本。"""
-    prefix_literal = json.dumps(_HG_CHECK_CONSOLE_PREFIX)
-    path_literal = json.dumps(HG_CHECK_PATH_FRAGMENT)
+def build_hg_check_sniffer_js(*, capture_token: str) -> str:
+    """构造仅在官方顶层地图页生效、并校验最终 HTTPS 响应来源与路径的监听脚本。"""
+    if not isinstance(capture_token, str) or not capture_token:
+        raise ValueError("capture_token must be a non-empty string")
+    authenticated_prefix = json.dumps(f"{_HG_CHECK_CONSOLE_PREFIX}{capture_token}:")
+    page_host_literal = json.dumps(SKLAND_MAP_HOST)
+    page_path_literal = json.dumps(SKLAND_MAP_PATH_PREFIX)
+    api_host_literal = json.dumps(HG_CHECK_API_HOST)
+    target_path_literal = json.dumps(HG_CHECK_PATH_FRAGMENT)
     return f"""
 (() => {{
-  if (window.__okEfHgCheckHooked) return;
-  window.__okEfHgCheckHooked = true;
-  const PREFIX = {prefix_literal};
-  const TARGET = {path_literal};
-  let emitted = false;
+  if (window !== window.top) return;
+  const PAGE_HOST = {page_host_literal};
+  const PAGE_PATH = {page_path_literal};
+  const API_HOST = {api_host_literal};
+  const TARGET_PATH = {target_path_literal};
+  const AUTH_PREFIX = {authenticated_prefix};
+  const URLCtor = window.URL;
+  const JSONParse = JSON.parse;
+  const consoleInfo = console.info.bind(console);
 
-  function matchesTarget(url) {{
-    return typeof url === "string" && url.indexOf(TARGET) !== -1;
+  function isTrustedPage() {{
+    try {{
+      const loc = window.location;
+      const path = loc.pathname || "";
+      return (
+        window === window.top &&
+        loc.protocol === "https:" &&
+        loc.hostname === PAGE_HOST &&
+        (loc.port === "" || loc.port === "443") &&
+        (path === PAGE_PATH || path.indexOf(PAGE_PATH + "/") === 0)
+      );
+    }} catch (_e) {{
+      return false;
+    }}
   }}
 
-  function inspectPayload(raw) {{
-    if (emitted || raw == null) return;
+  if (!isTrustedPage()) return;
+  if (window.__okEfHgCheckHooked) return;
+  Object.defineProperty(window, "__okEfHgCheckHooked", {{
+    value: true,
+    configurable: false,
+    enumerable: false,
+    writable: false,
+  }});
+  let emitted = false;
+
+  function isOfficialTargetUrl(rawUrl) {{
+    if (typeof rawUrl !== "string" || !rawUrl) return false;
+    try {{
+      const parsed = new URLCtor(rawUrl, window.location.href);
+      const cleanPath = (parsed.pathname || "").replace(/\\/+$/, "");
+      return (
+        !parsed.username &&
+        !parsed.password &&
+        parsed.protocol === "https:" &&
+        parsed.hostname === API_HOST &&
+        (parsed.port === "" || parsed.port === "443") &&
+        cleanPath === TARGET_PATH
+      );
+    }} catch (_e) {{
+      return false;
+    }}
+  }}
+
+  function inspectPayload(raw, finalResponseUrl) {{
+    if (emitted || raw == null || !isTrustedPage() || !isOfficialTargetUrl(finalResponseUrl)) return;
     let obj = raw;
     if (typeof raw === "string") {{
       const trimmed = raw.trim();
       if (!trimmed) return;
       try {{
-        obj = JSON.parse(trimmed);
+        obj = JSONParse(trimmed);
       }} catch (_e) {{
         return;
       }}
@@ -136,19 +245,20 @@ def build_hg_check_sniffer_js() -> str:
     const content = obj.data && typeof obj.data.content === "string" ? obj.data.content.trim() : "";
     if (!content) return;
     emitted = true;
-    console.info(PREFIX + content);
+    consoleInfo(AUTH_PREFIX + content);
   }}
 
   const origFetch = window.fetch;
   if (typeof origFetch === "function") {{
     window.fetch = function(input, init) {{
-      const url = typeof input === "string" ? input : (input && input.url) || "";
+      const reqUrl = typeof input === "string" ? input : (input && input.url) || "";
       const promise = origFetch.apply(this, arguments);
-      if (matchesTarget(url) && promise && typeof promise.then === "function") {{
+      if (isOfficialTargetUrl(reqUrl) && promise && typeof promise.then === "function") {{
         promise.then((resp) => {{
           try {{
-            if (resp && typeof resp.clone === "function") {{
-              resp.clone().text().then(inspectPayload).catch(() => {{}});
+            const finalUrl = resp && typeof resp.url === "string" ? resp.url : "";
+            if (resp && resp.type !== "opaque" && isOfficialTargetUrl(finalUrl) && typeof resp.clone === "function") {{
+              resp.clone().text().then((bodyText) => inspectPayload(bodyText, finalUrl)).catch(() => {{}});
             }}
           }} catch (_e) {{}}
         }}).catch(() => {{}});
@@ -164,13 +274,15 @@ def build_hg_check_sniffer_js() -> str:
     return origOpen.apply(this, arguments);
   }};
   XMLHttpRequest.prototype.send = function() {{
-    if (matchesTarget(this.__okEfUrl)) {{
+    if (isOfficialTargetUrl(this.__okEfUrl)) {{
       this.addEventListener("load", function() {{
         try {{
+          const finalUrl = typeof this.responseURL === "string" ? this.responseURL : "";
+          if (!isOfficialTargetUrl(finalUrl)) return;
           if (this.responseType === "json") {{
-            inspectPayload(this.response);
+            inspectPayload(this.response, finalUrl);
           }} else if (!this.responseType || this.responseType === "text") {{
-            inspectPayload(this.responseText);
+            inspectPayload(this.responseText, finalUrl);
           }}
         }} catch (_e) {{}}
       }});
@@ -178,6 +290,7 @@ def build_hg_check_sniffer_js() -> str:
     return origSend.apply(this, arguments);
   }};
 }})();
+//# sourceURL={_SNIFFER_SOURCE_URL}
 """
 
 
@@ -288,15 +401,26 @@ _CapturePageBase = QWebEnginePage if HAS_WEBENGINE and QWebEnginePage is not Non
 
 
 class _HgCheckCapturePage(_CapturePageBase):  # type: ignore[misc,valid-type]
-    """自定义页面：截获注入脚本上报的 hg/check content，且不将其泄露到控制台日志。"""
+    """自定义页面：校验页面来源与会话随机密钥，截获官方 hg/check content 且不泄露至控制台日志。"""
 
     content_detected = Signal(str)
 
+    def __init__(self, *args, capture_token: str = "", **kwargs):
+        super().__init__(*args, **kwargs)
+        self._capture_token = capture_token or secrets.token_hex(16)
+
+    def _current_page_url(self) -> QUrl:
+        url_getter = getattr(self, "url", None)
+        if callable(url_getter):
+            return url_getter()
+        return QUrl()
+
     def javaScriptConsoleMessage(self, level, message, line_number, source_id):
         if isinstance(message, str) and message.startswith(_HG_CHECK_CONSOLE_PREFIX):
-            content = parse_hg_check_console_message(message)
-            if content:
-                self.content_detected.emit(content)
+            if is_trusted_skland_page_url(self._current_page_url()) and is_trusted_console_source_id(source_id):
+                content = parse_hg_check_console_message(message, capture_token=self._capture_token)
+                if content:
+                    self.content_detected.emit(content)
             return
         super().javaScriptConsoleMessage(level, message, line_number, source_id)
 
@@ -428,17 +552,18 @@ class SklandMapContentDialog(WebViewDialog):
         self.manual_panel.hide()
         self.main_layout.addWidget(self.manual_panel)
 
-        # 使用独立的非持久化 Profile，多账号切换不串号且不将登录 Cookie 留在默认全局目录
+        # 使用独立的非持久化 Profile 与单次随机密钥，仅在顶层官方地图页注入，不运行于子框架
+        capture_token = secrets.token_hex(16)
         profile = QWebEngineProfile(self)
         script = QWebEngineScript()
         script.setName("ok_ef_hg_check_sniffer")
-        script.setSourceCode(build_hg_check_sniffer_js())
+        script.setSourceCode(build_hg_check_sniffer_js(capture_token=capture_token))
         script.setInjectionPoint(QWebEngineScript.InjectionPoint.DocumentCreation)
         script.setWorldId(QWebEngineScript.ScriptWorldId.MainWorld)
-        script.setRunsOnSubFrames(True)
+        script.setRunsOnSubFrames(False)
         profile.scripts().insert(script)
 
-        page = _HgCheckCapturePage(profile, self.web_view)
+        page = _HgCheckCapturePage(profile, self.web_view, capture_token=capture_token)
         page.content_detected.connect(self._on_content_detected)
         self._ephemeral_profile = profile
         self._capture_page = page
@@ -481,9 +606,6 @@ class SklandMapContentDialog(WebViewDialog):
     def _cleanup_web_page(self):
         with contextlib.suppress(Exception):
             self.web_view.setUrl(QUrl("about:blank"))
-        if self._ephemeral_profile is not None:
-            with contextlib.suppress(Exception):
-                self._ephemeral_profile.cookieStore().deleteAllCookies()
         if self._capture_page is not None:
             page = self._capture_page
             self._capture_page = None
@@ -491,6 +613,13 @@ class SklandMapContentDialog(WebViewDialog):
                 self.web_view.setPage(None)
             with contextlib.suppress(Exception):
                 page.deleteLater()
+        if self._ephemeral_profile is not None:
+            profile = self._ephemeral_profile
+            self._ephemeral_profile = None
+            with contextlib.suppress(Exception):
+                profile.cookieStore().deleteAllCookies()
+            with contextlib.suppress(Exception):
+                profile.deleteLater()
 
     def done(self, result: int):
         self._cleanup_web_page()
