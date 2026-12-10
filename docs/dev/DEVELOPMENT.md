@@ -87,76 +87,17 @@ BaseEfTask
 协作 Mixin，通过最终任务组合获得任务能力。`WsPositionMixin` 是定位底层的南向适配器，
 业务任务读取实时位置时应使用 `RuntimeStateMixin`，不要直接消费 WS。
 
-### 2.3 实际任务 MRO
+### 2.3 任务组合与日常编排
 
-主要组合以类声明顺序为准：
+任务的继承关系以各类声明为准，例如 [DailyTask](../../src/tasks/onetime/DailyTask.py)、[BattleTask](../../src/tasks/onetime/BattleTask.py) 和 [AutoCombatTask](../../src/tasks/trigger/AutoCombatTask.py)。不在文档中维护完整 MRO 副本；新增基类前应检查实际 `__mro__`，避免 C3 线性化冲突。
 
-```text
-DailyTask(
-    Common, MapMixin, ZipLineMixin, BattleMixin, LiaisonMixin,
-    EndCommandMixin, AccountMixin, MouseScanMixin
-)
+`DailyTask` 在初始化时通过 [DailyFeature](../../src/tasks/daily/daily_feature.py) 包装独立任务类，由 `build_task_plan()` 提供执行顺序，再交给 [DailyTaskRunner](../../src/tasks/daily/daily_task_runner.py) 执行。日常子任务的配置由对应任务类维护。
 
-BattleTask(Common, MapMixin, ZipLineMixin, BattleMixin)
-DeliveryTask(AccountMixin, ZipLineMixin, MapMixin)
-AutoCombatTask(BattleMixin, TriggerTask)
-ItemNavigatorTask(WsPositionMixin, BaseEfTask, TriggerTask)
-```
+所有协作式 `__init__` 都应调用 `super()`。配置字典使用 `update` 增量合并，避免覆盖前序类注册的数据。
 
-`DailyTask` 的日常子功能不再全部作为 Python 基类混入。它在 `__init__` 中组合 `DailyBuyFeature`、`DailyBattleFeature`、`DailyTradeFeature`、`DailyShopFeature`、`DailyRoutineFeature`、`DailyLiaisonFeature`、`DailyDemoFeature` 对象，并由 `DailyTaskRunner` 执行 `build_task_plan()`。
+## 3. 任务与页面注册
 
-所有协作式 `__init__` 都应调用 `super()`。配置字典使用 `update` 增量合并，避免破坏 MRO 前序类注册的数据。
-
-## 3. 注册清单
-
-`src/config.py` 是 GUI 注册的唯一权威来源。
-
-### 一次性任务
-
-| 顺序 | 类                         | 模块                                      |
-| ---- | -------------------------- | ----------------------------------------- |
-| 1    | `DailyTask`                | `src.tasks.onetime.DailyTask`             |
-| 2    | `TakeDeliveryTask`         | `src.tasks.onetime.TakeDeliveryTask`      |
-| 3    | `WarehouseTransferTask`    | `src.tasks.onetime.WarehouseTransferTask` |
-| 4    | `DeliveryTask`             | `src.tasks.onetime.DeliveryTask`          |
-| 5    | `BattleTask`               | `src.tasks.onetime.BattleTask`            |
-| 6    | `DemoDrawTask`             | `src.tasks.onetime.DemoDrawTask`          |
-| 7    | `YingTuoTask`              | `src.tasks.onetime.YingTuoTask`           |
-| 8    | `TestStartGame`            | `src.tasks.onetime.TestStartGame`         |
-| 9    | `MinimapRealtimePosition`  | `src.tasks.localization.MinimapRealtimePosition` |
-| 10   | `MinimapRegionCheck`       | `src.tasks.localization.MinimapRegionCheck` |
-| 11   | `MinimapScaleCapture`      | `src.tasks.localization.MinimapScaleCapture` |
-| 12   | `MinimapTurnToHeading`     | `src.tasks.localization.MinimapTurnToHeading` |
-| 13   | `MinimapNavigateToPoint`   | `src.tasks.navigation.MinimapNavigateToPoint` |
-| 14   | `RealtimeYoloScanTask`     | `src.tasks.test.RealtimeDetectTask`       |
-| 15   | `RealtimeDetectTask`       | `src.tasks.test.RealtimeDetectTask`       |
-| 16   | `PeriodicScreenshotTask`   | `src.tasks.test.PeriodicScreenshotTask`   |
-| 17   | `DiagnosisTask`            | `src.tasks.test.DiagnosisTask`            |
-| 18   | `MouseRotationCalibration` | `src.tasks.test.MouseRotationCalibration` |
-| 19   | `TestArrowAngle`           | `src.tasks.test.TestArrowAngle`           |
-| 20   | `TestCircularPulseDetect`  | `src.tasks.test.TestCircularPulseDetect`  |
-| 21   | `TeamCompositionDetectTask` | `src.tasks.test.TeamCompositionDetectTask` |
-
-一次性任务按「业务任务（`src.tasks.onetime.*`）→ 调试/测试任务（`src.tasks.test.*`）」分组排列。
-
-`TakeDeliveryTask` 的类声明还包含 `TriggerTask`，但它当前只注册在一次性任务列表中。
-
-### 触发式任务
-
-| 顺序 | 类                    | 模块                                    |
-| ---- | --------------------- | --------------------------------------- |
-| 1    | `AutoCombatTask`      | `src.tasks.trigger.AutoCombatTask`      |
-| 2    | `AutoInteractionTask` | `src.tasks.trigger.AutoInteractionTask` |
-| 3    | `AutoPickTask`        | `src.tasks.trigger.AutoPickTask`        |
-| 4    | `ItemNavigatorTask`   | `src.tasks.trigger.ItemNavigatorTask`   |
-| 5    | `TemplateMonitorTask` | `src.tasks.trigger.TemplateMonitorTask` |
-
-当前没有 `AutoLoginTask.py` 或触发式自动登录注册。登录切换能力由 `LoginMixin`/`AccountMixin` 供多账号任务调用。
-
-### 自定义页
-
-- `GlobalConfigTab`：全局战斗、键位和基础配置。
-- `AccountConfigTab`：账号数据及按任务覆盖配置。
+[src/config.py](../../src/config.py) 是 GUI 注册的权威来源：一次性任务查看 `onetime_tasks`，触发式任务查看 `trigger_tasks`，自定义页面查看对应配置项。任务是否启用、排列顺序和导入路径均以配置及实际类声明为准，不在此重复维护完整注册表。
 
 ## 4. 当前目录
 
@@ -240,14 +181,14 @@ ok-end-field/
 ```powershell
 git clone --recurse-submodules https://github.com/AliceJump/ok-end-field.git
 Set-Location ok-end-field
-uv sync
-uv run python main_debug.py
+uv sync --locked
+uv run --locked python main_debug.py
 ```
 
 约束：
 
 - 使用 Python 3.12 与当前 CI/打包环境保持一致。
-- 依赖通过 [uv](https://docs.astral.sh/uv/) 管理：`uv sync` 依照 `uv.lock` 创建 `.venv`；`uv run python ...` 在该环境中执行 Python。`requirements.txt` 是面向发布流水线的派生产物，不要手动编辑。
+- 依赖通过 [uv](https://docs.astral.sh/uv/) 管理：`uv sync --locked` 依照 `uv.lock` 创建 `.venv`；`uv run --locked python ...` 在该环境中执行 Python。`requirements.txt` 是面向发布流水线的派生产物，不要手动编辑。
 - Windows 交互需要进程权限不低于游戏，开发时通常以管理员权限启动 IDE/终端。
 - 从仓库根目录运行，资源和配置路径大量以当前工作目录解析。
 - 游戏窗口配置要求 16:9，最低 `1600x900`（900P）。
@@ -413,7 +354,7 @@ self.press_combat_key("e")  # combat
 推荐从仓库根目录运行：
 
 ```powershell
-uv run python -m unittest discover -s tests -p "Test*.py"
+uv run --locked python -m unittest discover -s tests -p "Test*.py"
 ```
 
 或使用仓库脚本：
@@ -422,7 +363,7 @@ uv run python -m unittest discover -s tests -p "Test*.py"
 .\scripts\testing\run_tests.ps1
 ```
 
-`scripts/testing/run_tests.ps1` 通过 `uv run python` 在项目 `.venv` 中执行，无需手动激活虚拟环境。
+`scripts/testing/run_tests.ps1` 通过 `uv run --locked python` 在项目 `.venv` 中执行，无需手动激活虚拟环境。
 
 测试并非全是无资源的纯算法测试。部分依赖 `assets` 图片、OCR 样本、OpenCV、`ok-script` 的 `TaskTestCase` 或 Windows 相关导入。它们通常不要求正在运行游戏，但窗口交互流程仍必须实机验证。
 
@@ -476,3 +417,8 @@ checkout(LFS)
 - OCR locale/schema：`src/data/lang/__init__.py`
 - 测试范围：`tests/*.py`
 - 发布：`.github/workflows/*.yml`
+
+
+## 常用图标模板
+
+勾、叉、旋转箭头的选型、灰度与反色复用条件，以及截图匹配实测见 [常用模板](常用模板.md)。API 示例见 [图像模板匹配示例](图像模板匹配示例.md)。
