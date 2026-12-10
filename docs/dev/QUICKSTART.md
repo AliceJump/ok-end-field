@@ -19,8 +19,8 @@ Set-Location ok-end-field
 经上述命令克隆后，确保安装了 [uv](https://docs.astral.sh/uv/) 这一依赖管理程序，随后：
 
 ```powershell
-uv sync
-uv run python main_debug.py
+uv sync --locked
+uv run --locked python main_debug.py
 ```
 
 若 clone 时漏了子模块：
@@ -124,7 +124,7 @@ class MyBattleTask(MapMixin, BattleMixin):
 运行全部测试：
 
 ```powershell
-uv run python -m unittest discover -s tests -p "Test*.py"
+uv run --locked python -m unittest discover -s tests -p "Test*.py"
 ```
 
 仓库的 `scripts/testing/run_tests.ps1` 会逐个运行 `tests/*.py`，也可使用：
@@ -136,8 +136,8 @@ uv run python -m unittest discover -s tests -p "Test*.py"
 新增语言引用后至少运行：
 
 ```powershell
-uv run python -m unittest tests.TestCheckLang
-uv run python -m unittest tests.TestPoLocaleConsistency
+uv run --locked python -m unittest tests.TestCheckLang
+uv run --locked python -m unittest tests.TestPoLocaleConsistency
 ```
 
 涉及窗口、OCR 或游戏状态的行为仍需用 `main_debug.py` 实机验证；测试集中既有纯离线测试，也有依赖样本图片和 `ok-script` 测试工具的测试，不能概括为全部不需要项目资源。
