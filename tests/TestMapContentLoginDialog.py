@@ -227,6 +227,36 @@ class _DummyTextWidget:
         self.enabled = bool(value)
 
 
+class _DummySelector:
+    def __init__(self, initial: str = ""):
+        self._text = initial
+        self.signals_blocked = False
+
+    def currentText(self) -> str:
+        return self._text
+
+    def setCurrentText(self, value: str):
+        self._text = value
+
+    def blockSignals(self, blocked: bool):
+        self.signals_blocked = bool(blocked)
+
+
+class _DummySwitch:
+    def __init__(self, checked: bool = False):
+        self._checked = bool(checked)
+        self.signals_blocked = False
+
+    def isChecked(self) -> bool:
+        return self._checked
+
+    def setChecked(self, checked: bool):
+        self._checked = bool(checked)
+
+    def blockSignals(self, blocked: bool):
+        self.signals_blocked = bool(blocked)
+
+
 class _DummyAccountTab:
     _refresh_map_content_ui = AccountConfigTab._refresh_map_content_ui
     _resolve_store_map_account_id = staticmethod(AccountConfigTab._resolve_store_map_account_id)
@@ -478,12 +508,20 @@ class TestAccountConfigTabMapLogin(unittest.TestCase):
             clear_current_account_overrides = AccountConfigTab.clear_current_account_overrides
 
             def __init__(self):
+                dummy_task = SimpleNamespace(name="Dummy", account_override_name="DummyTask")
+                other_task = SimpleNamespace(name="Other", account_override_name="OtherTask")
                 self._building = False
                 self.current_map_account_key = "acc_1"
                 self.current_account_key = "acc_1"
                 self.current_account_name = "Alice"
+                self.current_task = dummy_task
                 self.current_map_value = "old"
                 self.map_content_edit = _DummyTextWidget("old")
+                self.account_display_to_key = {"Alice": "acc_1", "Bob": "acc_2"}
+                self.task_map = {"Dummy (DummyTask)": dummy_task, "Other (OtherTask)": other_task}
+                self.account_selector = _DummySelector("Alice")
+                self.task_selector = _DummySelector("Dummy (DummyTask)")
+                self.only_diff_switch = _DummySwitch(False)
                 self.overrides_data = {"accounts": {"acc_1": {"DummyTask": {"x": 1}}}}
                 self.render_task_editor = Mock()
                 self.load_current_map_content = Mock()
@@ -491,7 +529,7 @@ class TestAccountConfigTabMapLogin(unittest.TestCase):
                 self._set_status = Mock()
                 self._current_account_key = lambda: "acc_1"
                 self._current_account_name = lambda: "Alice"
-                self._current_task = lambda: SimpleNamespace(name="Dummy", account_override_name="DummyTask")
+                self._current_task = lambda: dummy_task
 
         harness = _SwitchHarness()
         with (
@@ -499,9 +537,21 @@ class TestAccountConfigTabMapLogin(unittest.TestCase):
             patch("src.gui.AccountConfigTab.update_overrides", side_effect=OSError("io error")),
             patch("src.gui.components.EndfieldTacticalDrawer.close_page_drawer"),
         ):
-            harness.on_task_changed("Other")
+            harness.task_selector.setCurrentText("Other (OtherTask)")
+            harness.on_task_changed("Other (OtherTask)")
+            self.assertEqual(harness.task_selector.currentText(), "Dummy (DummyTask)")
+            self.assertFalse(harness.task_selector.signals_blocked)
+
+            harness.account_selector.setCurrentText("Bob")
             harness.on_account_changed("Bob")
+            self.assertEqual(harness.account_selector.currentText(), "Alice")
+            self.assertFalse(harness.account_selector.signals_blocked)
+
+            harness.only_diff_switch.setChecked(True)
             harness.on_view_mode_changed(True)
+            self.assertFalse(harness.only_diff_switch.isChecked())
+            self.assertFalse(harness.only_diff_switch.signals_blocked)
+
             harness.render_task_editor.assert_not_called()
             harness.load_current_map_content.assert_not_called()
 
