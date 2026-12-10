@@ -42,6 +42,8 @@ from src.tasks.account.account_scope_store import (
     update_overrides,
 )
 
+_MSG_SELECT_ACCOUNT_FIRST = "请先选择账号"
+
 
 class GlobalZipLineConfigProxy:
     """Expose the global zipline schema in the per-account editor."""
@@ -717,8 +719,8 @@ class AccountConfigTab(CustomTab):
         self.map_content_edit.setText(self.current_map_value)
         self._refresh_map_content_ui()
 
-    def _apply_captured_map_content(self, content: str) -> bool:
-        """将网页拦截到的 hg/check data.content 写入隐藏字段并立即持久化。"""
+    def _apply_captured_map_content(self, content: str, *, manual: bool = False) -> bool:
+        """将获取到的 hg/check data.content 写入隐藏字段并立即持久化。"""
         cleaned = str(content or "").strip()
         if not cleaned or not self.current_map_account_key:
             return False
@@ -727,14 +729,14 @@ class AccountConfigTab(CustomTab):
         self.current_map_value = cleaned
         self._refresh_map_content_ui()
         account = self.current_account_name or self._get_account_name_by_key(self.current_map_account_key)
-        message = og.app.tr("已自动获取并保存地图同步 content")
+        message = og.app.tr("已保存地图同步 content" if manual else "已自动获取并保存地图同步 content")
         self._set_status(f"{message}：{account}" if account else message)
         return True
 
     def clear_current_map_content(self) -> bool:
         """显式清除当前账号已绑定的地图同步 content 并持久化。"""
         if not self.current_map_account_key:
-            self._set_status(og.app.tr("请先选择账号"))
+            self._set_status(og.app.tr(_MSG_SELECT_ACCOUNT_FIRST))
             return False
         if not str(self.current_map_value or "").strip():
             return False
@@ -748,19 +750,32 @@ class AccountConfigTab(CustomTab):
         return True
 
     def open_map_content_login_dialog(self) -> bool:
-        """打开内嵌森空岛登录页，自动拦截 hg/check 的 data.content 并保存。"""
+        """打开森空岛绑定弹窗：优先使用内嵌网页自动拦截，缺少 QtWebEngine 时回退纯 Qt 手动绑定弹窗。"""
         if not self.current_map_account_key:
-            self._set_status(og.app.tr("请先选择账号"))
+            self._set_status(og.app.tr(_MSG_SELECT_ACCOUNT_FIRST))
             return False
-        from src.gui.WebViewDialog import SklandMapContentDialog
+        from src.gui.WebViewDialog import SklandManualMapContentDialog, SklandMapContentDialog
 
         parent = self.window() if hasattr(self, "window") else None
-        dialog = SklandMapContentDialog(parent=parent)
-        dialog.exec()
-        captured = str(getattr(dialog, "captured_content", "") or "").strip()
+        used_manual_fallback = False
+        try:
+            dialog = SklandMapContentDialog(parent=parent)
+        except (ImportError, RuntimeError):
+            used_manual_fallback = True
+            self._set_status(og.app.tr("当前环境未安装内嵌网页组件，已切换为手动粘贴绑定"))
+            dialog = SklandManualMapContentDialog(parent=parent)
+
+        try:
+            dialog.exec()
+            captured = str(getattr(dialog, "captured_content", "") or "").strip()
+        finally:
+            delete_later = getattr(dialog, "deleteLater", None)
+            if callable(delete_later):
+                delete_later()
+
         if not captured:
             return False
-        return self._apply_captured_map_content(captured)
+        return self._apply_captured_map_content(captured, manual=used_manual_fallback)
 
     def on_task_changed(self, _):
         """Handle task selector change event, saving pending changes and reloading task editor."""
@@ -864,7 +879,7 @@ class AccountConfigTab(CustomTab):
         account_key = self._current_account_key()
         account_name = self._current_account_name()
         if not account_key:
-            self.editor_empty_label.setText(og.app.tr("请先选择账号"))
+            self.editor_empty_label.setText(og.app.tr(_MSG_SELECT_ACCOUNT_FIRST))
             self.editor_empty_label.show()
             return
 
@@ -1035,7 +1050,7 @@ class AccountConfigTab(CustomTab):
     def save_current_account_config(self):
         """Save the currently edited account configuration and map content."""
         if not self.current_map_account_key and not self.current_account_key:
-            self._set_status(og.app.tr("请先选择账号"))
+            self._set_status(og.app.tr(_MSG_SELECT_ACCOUNT_FIRST))
             return
         self._save_pending_changes(show_status=True, cleanup_blacklist=True)
 
@@ -1096,7 +1111,7 @@ class AccountConfigTab(CustomTab):
         account_key = self._current_account_key()
         account_name = self._current_account_name()
         if not account_key:
-            self._set_status(og.app.tr("请先选择账号"))
+            self._set_status(og.app.tr(_MSG_SELECT_ACCOUNT_FIRST))
             return
 
         def clear_account(accounts):
