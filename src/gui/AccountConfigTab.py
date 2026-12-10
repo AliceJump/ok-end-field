@@ -185,7 +185,8 @@ class AccountConfigTab(CustomTab):
 
     def sync_from_source(self):
         """Synchronize account configuration from the source without rebuilding task list."""
-        self._save_pending_changes()
+        if not self._flush_pending_changes_before_switch():
+            return
         self._building = True
         try:
             self.overrides_data = load_overrides()
@@ -540,7 +541,8 @@ class AccountConfigTab(CustomTab):
         if not self._ensure_executor():
             return
 
-        self._save_pending_changes()
+        if not self._flush_pending_changes_before_switch():
+            return
         account_list = self.account_list_edit.toPlainText().strip()
 
         summary = sync_account_list_text(account_list)
@@ -675,11 +677,47 @@ class AccountConfigTab(CustomTab):
         finally:
             self.task_selector.blockSignals(False)
 
+    def _restore_account_selector_to_current(self):
+        selector = getattr(self, "account_selector", None)
+        if selector is None:
+            return
+        target_key = getattr(self, "current_account_key", "") or getattr(self, "current_map_account_key", "")
+        display_map = getattr(self, "account_display_to_key", {}) or {}
+        prev_display = next((disp for disp, key in display_map.items() if key == target_key), "")
+        if not prev_display or selector.currentText() == prev_display:
+            return
+        selector.blockSignals(True)
+        try:
+            selector.setCurrentText(prev_display)
+        finally:
+            selector.blockSignals(False)
+
+    def _restore_task_selector_to_current(self):
+        selector = getattr(self, "task_selector", None)
+        current_task = getattr(self, "current_task", None)
+        if selector is None or current_task is None:
+            return
+        target_name = AccountConfigTab._task_storage_name(current_task)
+        task_map = getattr(self, "task_map", {}) or {}
+        prev_display = next(
+            (disp for disp, task in task_map.items() if AccountConfigTab._task_storage_name(task) == target_name),
+            "",
+        )
+        if not prev_display or selector.currentText() == prev_display:
+            return
+        selector.blockSignals(True)
+        try:
+            selector.setCurrentText(prev_display)
+        finally:
+            selector.blockSignals(False)
+
     def on_account_changed(self, _):
         """Handle account selector change event, saving pending changes and reloading task editor."""
         if self._building:
             return
-        self._save_pending_changes()
+        if not self._flush_pending_changes_before_switch():
+            self._restore_account_selector_to_current()
+            return
         self.load_current_map_content()
         self.render_task_editor()
 
@@ -877,14 +915,24 @@ class AccountConfigTab(CustomTab):
         """Handle task selector change event, saving pending changes and reloading task editor."""
         if self._building:
             return
-        self._save_pending_changes()
+        if not self._flush_pending_changes_before_switch():
+            self._restore_task_selector_to_current()
+            return
         self.render_task_editor()
 
     def on_view_mode_changed(self, _):
         """Handle view mode switch change event (all config vs. diff only)."""
         if self._building:
             return
-        self._save_pending_changes()
+        if not self._flush_pending_changes_before_switch():
+            switch = getattr(self, "only_diff_switch", None)
+            if switch is not None:
+                switch.blockSignals(True)
+                try:
+                    switch.setChecked(not bool(switch.isChecked()))
+                finally:
+                    switch.blockSignals(False)
+            return
         self.render_task_editor()
 
     def _build_virtual_config(self, task, account_key: str, account_name: str, only_diff: bool = False):
@@ -1108,7 +1156,13 @@ class AccountConfigTab(CustomTab):
             for key in self.current_editable_keys
         )
 
+    def _flush_pending_changes_before_switch(self) -> bool:
+        """切换或刷新前尝试保存待提交修改；无变更或保存成功返回 True，写盘失败返回 False。"""
+        self._save_pending_changes()
+        return not getattr(self, "_last_save_failed", False)
+
     def _save_pending_changes(self, show_status: bool = False, cleanup_blacklist: bool = False) -> bool:
+        self._last_save_failed = False
         task_dirty = self._has_current_task_changes()
         map_dirty = bool(
             self.current_map_account_key and self.map_content_edit.text().strip() != self.current_map_value
@@ -1133,6 +1187,7 @@ class AccountConfigTab(CustomTab):
         try:
             saved_overrides = update_overrides(merge)
         except OSError:
+            self._last_save_failed = True
             if has_prev_overrides:
                 self.overrides_data = previous_overrides
             self._set_status(og.app.tr(_MSG_SAVE_ACCOUNT_FAILED))
@@ -1158,8 +1213,8 @@ class AccountConfigTab(CustomTab):
             return
         self._save_pending_changes(show_status=True, cleanup_blacklist=True)
 
-    def _clear_overrides_and_refresh(self, clear):
-        """保留未保存的地图编辑，清空指定覆盖，再刷新账号与任务界面。"""
+    def _clear_overrides_and_refresh(self, clear) -> bool:
+        """保留未保存的地图编辑，清空指定覆盖，再刷新账号与任务界面；写盘失败返回 False。"""
         from src.gui.components.EndfieldTacticalDrawer import close_page_drawer
 
         # The clear action supersedes pending task edits in the borrowed form.
@@ -1183,12 +1238,13 @@ class AccountConfigTab(CustomTab):
             if has_prev_overrides:
                 self.overrides_data = previous_overrides
             self._set_status(og.app.tr(_MSG_SAVE_ACCOUNT_FAILED))
-            return
+            return False
         if map_dirty:
             self.current_map_value = self.map_content_edit.text().strip()
         self.rebuild_account_selector()
         self.load_current_map_content()
         self.render_task_editor()
+        return True
 
     def clear_current_task_override(self):
         """Clear the configuration override for the current account and task combination."""
@@ -1213,7 +1269,8 @@ class AccountConfigTab(CustomTab):
             if not account_map:
                 accounts.pop(target_key, None)
 
-        self._clear_overrides_and_refresh(clear_task)
+        if not self._clear_overrides_and_refresh(clear_task):
+            return
         self._set_status(
             og.app.tr("已清空：{account} / {task} 覆盖").format(account=account_name or account_key, task=task.name)
         )
@@ -1232,5 +1289,6 @@ class AccountConfigTab(CustomTab):
             elif account_name in accounts:
                 accounts.pop(account_name, None)
 
-        self._clear_overrides_and_refresh(clear_account)
+        if not self._clear_overrides_and_refresh(clear_account):
+            return
         self._set_status(og.app.tr("已清空账号全部覆盖：{account}").format(account=account_name or account_key))

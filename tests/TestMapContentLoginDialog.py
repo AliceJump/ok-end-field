@@ -457,6 +457,63 @@ class TestAccountConfigTabMapLogin(unittest.TestCase):
                 self.assertTrue(tab.clear_current_map_content())
                 self.assertEqual(get_account_map_content(phone), "")
 
+    def test_switch_and_clear_abort_without_overwriting_error_when_disk_write_fails(self):
+        class _SwitchHarness:
+            def _has_current_task_changes(self):
+                return True
+
+            def _apply_current_task_override(self, cleanup_blacklist=False):
+                return True
+
+            _apply_current_map_content = AccountConfigTab._apply_current_map_content
+            _save_pending_changes = AccountConfigTab._save_pending_changes
+            _flush_pending_changes_before_switch = AccountConfigTab._flush_pending_changes_before_switch
+            _restore_account_selector_to_current = AccountConfigTab._restore_account_selector_to_current
+            _restore_task_selector_to_current = AccountConfigTab._restore_task_selector_to_current
+            on_task_changed = AccountConfigTab.on_task_changed
+            on_account_changed = AccountConfigTab.on_account_changed
+            on_view_mode_changed = AccountConfigTab.on_view_mode_changed
+            _clear_overrides_and_refresh = AccountConfigTab._clear_overrides_and_refresh
+            clear_current_task_override = AccountConfigTab.clear_current_task_override
+            clear_current_account_overrides = AccountConfigTab.clear_current_account_overrides
+
+            def __init__(self):
+                self._building = False
+                self.current_map_account_key = "acc_1"
+                self.current_account_key = "acc_1"
+                self.current_account_name = "Alice"
+                self.current_map_value = "old"
+                self.map_content_edit = _DummyTextWidget("old")
+                self.overrides_data = {"accounts": {"acc_1": {"DummyTask": {"x": 1}}}}
+                self.render_task_editor = Mock()
+                self.load_current_map_content = Mock()
+                self.rebuild_account_selector = Mock()
+                self._set_status = Mock()
+                self._current_account_key = lambda: "acc_1"
+                self._current_account_name = lambda: "Alice"
+                self._current_task = lambda: SimpleNamespace(name="Dummy", account_override_name="DummyTask")
+
+        harness = _SwitchHarness()
+        with (
+            patch("src.gui.AccountConfigTab.og", SimpleNamespace(app=SimpleNamespace(tr=lambda s: s))),
+            patch("src.gui.AccountConfigTab.update_overrides", side_effect=OSError("io error")),
+            patch("src.gui.components.EndfieldTacticalDrawer.close_page_drawer"),
+        ):
+            harness.on_task_changed("Other")
+            harness.on_account_changed("Bob")
+            harness.on_view_mode_changed(True)
+            harness.render_task_editor.assert_not_called()
+            harness.load_current_map_content.assert_not_called()
+
+            harness._set_status.reset_mock()
+            harness.clear_current_task_override()
+            harness._set_status.assert_called_once_with("保存账号配置失败，请重试")
+
+            harness._set_status.reset_mock()
+            harness.clear_current_account_overrides()
+            harness._set_status.assert_called_once_with("保存账号配置失败，请重试")
+            harness.rebuild_account_selector.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()
