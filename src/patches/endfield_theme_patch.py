@@ -1303,6 +1303,7 @@ def _synthesize_endfield_task_tabs(window: Any) -> list[dict[str, Any]]:
 
     entries: list[dict[str, Any]] = []
     task_tabs: list[Any] = []
+    window._endfield_task_tabs = task_tabs
     executor = getattr(window, "executor", None)
     onetime_tasks = [
         task
@@ -1336,7 +1337,6 @@ def _synthesize_endfield_task_tabs(window: Any) -> list[dict[str, Any]]:
         task_tabs.append(trigger_tab)
         entries.append({"widget": trigger_tab, "icon": FluentIcon.PLAY, "text": window.app.tr("大世界")})
 
-    window._endfield_task_tabs = task_tabs
     return entries
 
 
@@ -1919,8 +1919,12 @@ def install_endfield_theme_patch() -> None:
                                 tasks_page.dispose()
                             tasks_page.deleteLater()
                     self.tasks_page = None
+                pending_owners: set[int] = set()
                 for tab in getattr(self, "_endfield_task_tabs", ()):
                     if isValid(tab):
+                        pending_owners.add(id(tab))
+                        with suppress(Exception):
+                            pending_owners.update(id(child) for child in tab.findChildren(QObject))
                         with suppress(Exception):
                             if hasattr(tab, "dispose"):
                                 tab.dispose()
@@ -1936,7 +1940,6 @@ def install_endfield_theme_patch() -> None:
                         with suppress(Exception):
                             ws.deleteLater()
                 registered_pages = set(getattr(self, "_pages", {}).values())
-                pending_owners: set[int] = set()
                 for item in pending_tabs:
                     w = item.get("widget")
                     if isinstance(w, QWidget) and isValid(w) and w not in registered_pages:

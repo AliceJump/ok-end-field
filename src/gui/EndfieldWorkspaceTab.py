@@ -675,7 +675,7 @@ class EndfieldWorkspaceTab(QWidget):
         if not isValid(widget):
             return
         current_container = self._page_containers.get(widget)
-        if current_container is widget and self.stack.currentWidget() is widget:
+        if container is widget and current_container is not None and self.stack.currentWidget() is current_container:
             widget.show()
         elif current_container is None and widget.parentWidget() is not self.stack:
             widget.hide()

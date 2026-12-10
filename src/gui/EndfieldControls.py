@@ -389,6 +389,10 @@ def install_kit_button_paint() -> None:
     orig_focus_in = Button.focusInEvent
     orig_focus_out = Button.focusOutEvent
     orig_change = Button.changeEvent
+    orig_set_fixed_width = Button.setFixedWidth
+    orig_set_min_width = Button.setMinimumWidth
+    orig_set_max_width = Button.setMaximumWidth
+    orig_set_fixed_size = Button.setFixedSize
 
     def _fonts(self: Any) -> tuple[QFont, QFont]:
         small = self._size == "small"
@@ -408,6 +412,22 @@ def install_kit_button_paint() -> None:
         ani.setEndValue(target)
         ani.start()
 
+    def button_set_fixed_width(self: Any, width: int) -> None:
+        self._ef_icon_only_width = None
+        orig_set_fixed_width(self, width)
+
+    def button_set_min_width(self: Any, width: int) -> None:
+        self._ef_icon_only_width = None
+        orig_set_min_width(self, width)
+
+    def button_set_max_width(self: Any, width: int) -> None:
+        self._ef_icon_only_width = None
+        orig_set_max_width(self, width)
+
+    def button_set_fixed_size(self: Any, *args: Any) -> None:
+        self._ef_icon_only_width = None
+        orig_set_fixed_size(self, *args)
+
     def button_update_icon_only(self: Any) -> None:
         icon_only = (
             not self._text_label.text() and not self._hint_label.text() and _kit_button_has_icon(self._icon_source)
@@ -417,13 +437,13 @@ def install_kit_button_paint() -> None:
                 self._ef_saved_width_bounds = (self.minimumWidth(), self.maximumWidth())
                 target_w = self.height()
                 self._ef_icon_only_width = target_w
-                self.setFixedWidth(target_w)
+                orig_set_fixed_width(self, target_w)
             else:
                 locked_w = getattr(self, "_ef_icon_only_width", None)
                 if locked_w is not None and self.minimumWidth() == locked_w and self.maximumWidth() == locked_w:
                     target_w = self.height()
                     self._ef_icon_only_width = target_w
-                    self.setFixedWidth(target_w)
+                    orig_set_fixed_width(self, target_w)
                 else:
                     self._ef_icon_only_width = None
             self.layout().setContentsMargins(0, 0, 0, 0)
@@ -434,8 +454,8 @@ def install_kit_button_paint() -> None:
                 self._ef_saved_width_bounds = None
                 self._ef_icon_only_width = None
                 if locked_w is not None and self.minimumWidth() == locked_w and self.maximumWidth() == locked_w:
-                    self.setMinimumWidth(saved_bounds[0])
-                    self.setMaximumWidth(saved_bounds[1])
+                    orig_set_min_width(self, saved_bounds[0])
+                    orig_set_max_width(self, saved_bounds[1])
             padding = SIZES[self._size][1]
             self.layout().setContentsMargins(padding, 0, padding, 0)
 
@@ -662,6 +682,10 @@ def install_kit_button_paint() -> None:
 
     button_paint._endfield_patched = True  # type: ignore[attr-defined]
     Button._update_icon_only = button_update_icon_only
+    Button.setFixedWidth = button_set_fixed_width
+    Button.setMinimumWidth = button_set_min_width
+    Button.setMaximumWidth = button_set_max_width
+    Button.setFixedSize = button_set_fixed_size
     Button.__init__ = button_init
     Button.setText = button_set_text
     Button.set_hint = button_set_hint

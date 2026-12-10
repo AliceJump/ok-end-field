@@ -389,6 +389,15 @@ class TestOkScript3SkinAdaptation(unittest.TestCase):
         self.assertEqual(icon_btn.minimumWidth(), 80)
         self.assertEqual(icon_btn.maximumWidth(), 80)
 
+        # Caller-set fixed width equal to icon-only height is also preserved after setText()
+        same_w_btn = Button("", icon="play")
+        self.addCleanup(same_w_btn.deleteLater)
+        same_h = same_w_btn.height()
+        same_w_btn.setFixedWidth(same_h)
+        same_w_btn.setText("Run")
+        self.assertEqual(same_w_btn.minimumWidth(), same_h)
+        self.assertEqual(same_w_btn.maximumWidth(), same_h)
+
         # Disabled -> re-enabled while hovered starts wipe animation automatically
         qconfig.set(cfg.themeMode, Theme.DARK)
         self.app.processEvents()
@@ -629,6 +638,36 @@ class TestOkScript3SkinAdaptation(unittest.TestCase):
         self.assertFalse(direct_page.isVisible())
         ws.remove_page(direct_page)
 
+        # Unwrapped direct page re-added inside a NEW wrapper container in widgetRemoved and selected must be visible
+        wrapped_readd_done = [False]
+        new_wrapper = QWidget()
+        self.addCleanup(new_wrapper.deleteLater)
+        from PySide6.QtWidgets import QVBoxLayout
+
+        new_wrapper_layout = QVBoxLayout(new_wrapper)
+        ws.add_page(direct_page, "直挂页待包装")
+        ws.switch_to_child(direct_page)
+        self.app.processEvents()
+
+        def _on_direct_to_wrapped_removed(_idx: int) -> None:
+            if not wrapped_readd_done[0]:
+                wrapped_readd_done[0] = True
+                new_wrapper_layout.addWidget(direct_page)
+                ws.add_page(direct_page, "重挂包装页", container=new_wrapper)
+                ws.switch_to_child(direct_page)
+
+        ws.stack.widgetRemoved.connect(_on_direct_to_wrapped_removed)
+        try:
+            ws.remove_page(direct_page)
+        finally:
+            ws.stack.widgetRemoved.disconnect(_on_direct_to_wrapped_removed)
+        self.app.processEvents()
+        self.assertTrue(wrapped_readd_done[0])
+        self.assertIs(ws.stack.currentWidget(), new_wrapper)
+        self.assertFalse(direct_page.isHidden())
+        self.assertTrue(direct_page.isVisible())
+        ws.remove_page(direct_page)
+
         plugin_a = QWidget()
         plugin_a.setObjectName("imported_plugin_alpha")
         plugin_b = QWidget()
@@ -762,23 +801,31 @@ class TestOkScript3SkinAdaptation(unittest.TestCase):
             executor=executor,
             handler=og.handler,
         )
+        from contextlib import suppress
+
         from PySide6.QtCore import QCoreApplication
         from shiboken6 import isValid
 
-        win_cleaned = False
+        win_disposed = False
+        win_deleted = False
 
         def _cleanup_win() -> None:
-            nonlocal win_cleaned
-            if win_cleaned:
-                return
-            win_cleaned = True
+            nonlocal win_disposed, win_deleted
             exit_event.set()
-            if isValid(win):
-                win.dispose()
-                win.hide()
-                win.deleteLater()
-            QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
-            self.app.processEvents()
+            try:
+                if not win_disposed and isValid(win):
+                    win_disposed = True
+                    win.dispose()
+            finally:
+                if not win_deleted:
+                    win_deleted = True
+                    if isValid(win):
+                        with suppress(Exception):
+                            win.hide()
+                        with suppress(Exception):
+                            win.deleteLater()
+                    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+                    self.app.processEvents()
 
         self.addCleanup(_cleanup_win)
         win.resize(1360, 860)
@@ -1109,6 +1156,39 @@ class TestOkScript3SkinAdaptation(unittest.TestCase):
             self.app.processEvents()
             self.assertEqual(spy_import_dispose.call_count, 1)
             self.assertEqual(spy_tasks_page_dispose2.call_count, 1)
+            self.assertEqual(len(core_comm.task_list_updated._subscribers), base_task_list_subs)
+            self.assertEqual(len(ef_theme_patch._prune_endfield_windows()), base_win_count)
+
+        # Mid-synthesis OneTimeTaskTab failure rolls back previously created task tabs and their subscriptions
+        from ok.ui.qt.tasks.OneTimeTaskTab import OneTimeTaskTab
+
+        orig_onetimetab_init = OneTimeTaskTab.__init__
+        init_calls = [0]
+
+        def _fail_second_task_tab(tab_self, *a, **kw):
+            init_calls[0] += 1
+            if init_calls[0] >= 2:
+                raise RuntimeError("second_task_tab_boom")
+            return orig_onetimetab_init(tab_self, *a, **kw)
+
+        with patch.object(OneTimeTaskTab, "__init__", _fail_second_task_tab):
+            with self.assertRaisesRegex(RuntimeError, "second_task_tab_boom"):
+                MainWindow(
+                    app_stub,
+                    app_cfg,
+                    dict(ok_cfg),
+                    QIcon(),
+                    "ok-ef",
+                    "v3.0.18-test",
+                    debug=True,
+                    about="Endfield Tactical UI",
+                    exit_event=exit_event,
+                    global_config=global_cfg,
+                    executor=executor,
+                    handler=og.handler,
+                )
+            self.app.processEvents()
+            self.assertGreaterEqual(init_calls[0], 2)
             self.assertEqual(len(core_comm.task_list_updated._subscribers), base_task_list_subs)
             self.assertEqual(len(ef_theme_patch._prune_endfield_windows()), base_win_count)
 
