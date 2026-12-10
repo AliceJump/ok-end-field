@@ -112,6 +112,13 @@ class GlowingLankybeastRoute(EnvironmentMonitoringRoute):  # 吐虫长股兽传�
         self.run_route("吐虫长股兽", (("s", 1), ("d", 3)), sprint=True)  # 已验证的冲刺路线
 
 
+class BambooWaterChimesRoute(EnvironmentMonitoringRoute):
+    photo_direction = "left"
+
+    def navigate_to_observation(self):
+        self.run_route("水竹铃", (("s", 7),), sprint=True)
+
+
 class CisternOriginiumSlugsRoute(EnvironmentMonitoringRoute):  # 普通蓄水源石虫传送后短路线
     photo_direction = "left"  # 向左取景
 
