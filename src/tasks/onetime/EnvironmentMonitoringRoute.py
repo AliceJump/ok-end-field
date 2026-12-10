@@ -6,6 +6,7 @@ from src.data.FeatureList import FeatureList as fL  # 复用地图传送点模�
 
 class EnvironmentMonitoringRoute:
     photo_direction = "right"  # 默认向右取景
+    photo_step_scale = 1.0  # 默认使用完整取景步长
 
     def __init__(self, task):  # 复用所属任务的输入与生命周期
         self.task = task  # 不创建独立执行器
@@ -193,6 +194,7 @@ class WaterTemperatureControllerRoute(NavigatedObservationRoute):
 
 
 class SevenColorScaleRoute(NavigatedObservationRoute):
+    photo_step_scale = 0.5  # 缩小每步旋转幅度
     search_entries: ClassVar[dict[str, tuple[str, ...]]] = {"map02": ("__main__",)}
     goal = (-1102.26, -1765.04)
     name = "七彩鳞"

@@ -65,7 +65,7 @@ class EnvironmentMonitoringCameraMixin:
         )  # 只在目标标记区域寻找圆勾
         return bool(marker)  # 圆勾出现表示拍摄条件满足
 
-    def rotate_photo_view(self, direction="right"):  # 在画面中央按点位方向拖动，不触碰快门
+    def rotate_photo_view(self, direction="right", step_scale=1.0):  # 按点位步长拖动镜头
         if direction not in ("left", "right", "up", "down"):  # 仅支持已注册的取景方向
             raise ValueError(f"不支持的取景方向：{direction}")  # 禁止静默执行未知方向
         self._require_input_focus()  # 旋转视角需要实际光标移动
@@ -78,6 +78,7 @@ class EnvironmentMonitoringCameraMixin:
             end = (0.5, 0.325)  # 小步上移，实际方向和幅度待游戏内验证
         elif direction == "down":  # 涂鸦向下搜索
             end = (0.5, 0.575)  # 与上移等幅
+        end = tuple(a + (b - a) * step_scale for a, b in zip(start, end, strict=True))  # 保持方向并缩放拖动距离
         self.mouse_down(*self.normalize_pos(start), key="left")  # 按住旋转视角用的左键
         try:  # 中止也必须释放鼠标
             self.smooth_drag(start, end, duration=0.3)  # 复用已有客户端坐标移动接口
@@ -88,7 +89,8 @@ class EnvironmentMonitoringCameraMixin:
         direction = self.navigation.photo_direction  # 使用当前观察点路线的取景方向
         if not self._wait_camera_open(settle_time=0.5):  # 确认相机界面已就绪
             raise RuntimeError("相机界面未就绪")  # 不在过渡画面判断或转动
-        max_steps = 8  # 各点位共用最大调整次数
+        step_scale = self.navigation.photo_step_scale  # 读取点位取景步长
+        max_steps = round(8 / step_scale)  # 小步搜索保持原有总转动幅度
         self.next_frame()  # 先检查初始角度的新画面
         if self.photo_condition_met():  # 已满足条件时不转动
             return True  # 保留当前角度
@@ -96,7 +98,7 @@ class EnvironmentMonitoringCameraMixin:
             self.log_info(
                 f"[environment-monitoring] 取景条件未识别，向{direction}调整：{step + 1}/{max_steps}"
             )  # 记录转动原因
-            self.rotate_photo_view(direction=direction)  # 只旋转镜头，不发出移动按键
+            self.rotate_photo_view(direction=direction, step_scale=step_scale)  # 旋转后检查拍摄条件
             if self.wait_until(
                 self.photo_condition_met, time_out=1, settle_time=0, raise_if_not_found=False
             ):  # 等待拍照条件
