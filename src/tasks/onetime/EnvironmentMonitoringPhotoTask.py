@@ -14,6 +14,7 @@ from src.tasks.onetime.EnvironmentMonitoringRoute import (  # 各观察点导航
     AncientTreeRoute,  # 古树网格路线
     AnnularWaterfallRoute,  # 环形瀑布路线
     AutumnGoldRoute,
+    BambooWaterChimesRoute,
     CisternOriginiumSlugsRoute,  # 普通源石虫短路线
     EnvironmentMonitoringRoute,
     EternalSunsetRoute,  # 栖霞驻影网格路线
@@ -37,6 +38,7 @@ from src.tasks.onetime.EnvironmentMonitoringRoute import (  # 各观察点导航
 
 class EnvironmentMonitoringPhotoTask(EnvironmentMonitoringCameraMixin, ZipLineMixin, GridNavigationMixin, MapMixin):
     OBSERVATIONS: ClassVar = {
+        "bamboo_water_chimes": (BambooWaterChimesRoute, "edit_distance"),
         "cloudrest_eco_site": (QiyunEcologyRoute, "edit_distance"),  # 点位语言键、路线与匹配方式
         "tree_of_the_old_courtyard": (TreeOfTheOldCourtyardRoute, "edit_distance"),
         "water_temperature_controller": (WaterTemperatureControllerRoute, "edit_distance"),
