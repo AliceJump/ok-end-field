@@ -398,6 +398,23 @@ class TestOkScript3SkinAdaptation(unittest.TestCase):
         self.assertEqual(same_w_btn.minimumWidth(), same_h)
         self.assertEqual(same_w_btn.maximumWidth(), same_h)
 
+        # Independent min/max width ownership: setting only minWidth preserves minWidth and restores maxWidth on setText
+        min_only_btn = Button("", icon="play")
+        self.addCleanup(min_only_btn.deleteLater)
+        min_h = min_only_btn.height()
+        min_only_btn.setMinimumWidth(min_h)
+        min_only_btn.setText("Run")
+        self.assertEqual(min_only_btn.minimumWidth(), min_h)
+        self.assertGreater(min_only_btn.maximumWidth(), min_h)
+
+        # Symmetric: setting only maxWidth preserves maxWidth and restores minWidth on setText
+        max_only_btn = Button("", icon="play")
+        self.addCleanup(max_only_btn.deleteLater)
+        max_only_btn.setMaximumWidth(88)
+        max_only_btn.setText("Run")
+        self.assertEqual(max_only_btn.minimumWidth(), 0)
+        self.assertEqual(max_only_btn.maximumWidth(), 88)
+
         # Disabled -> re-enabled while hovered starts wipe animation automatically
         qconfig.set(cfg.themeMode, Theme.DARK)
         self.app.processEvents()
@@ -1191,6 +1208,19 @@ class TestOkScript3SkinAdaptation(unittest.TestCase):
             self.assertGreaterEqual(init_calls[0], 2)
             self.assertEqual(len(core_comm.task_list_updated._subscribers), base_task_list_subs)
             self.assertEqual(len(ef_theme_patch._prune_endfield_windows()), base_win_count)
+
+        # OneTimeTaskTab & TriggerTaskTab refresh_ui failure during __init__ leaves zero leaked task_list_updated subscriptions
+        from ok.ui.qt.tasks.TriggerTaskTab import TriggerTaskTab
+
+        with patch.object(OneTimeTaskTab, "refresh_ui", side_effect=RuntimeError("refresh_ui_boom")):
+            with self.assertRaisesRegex(RuntimeError, "refresh_ui_boom"):
+                OneTimeTaskTab(is_standalone=False, group_name="日常")
+            self.assertEqual(len(core_comm.task_list_updated._subscribers), base_task_list_subs)
+
+        with patch.object(TriggerTaskTab, "refresh_ui", side_effect=RuntimeError("trigger_refresh_boom")):
+            with self.assertRaisesRegex(RuntimeError, "trigger_refresh_boom"):
+                TriggerTaskTab()
+            self.assertEqual(len(core_comm.task_list_updated._subscribers), base_task_list_subs)
 
         _cleanup_win()
 

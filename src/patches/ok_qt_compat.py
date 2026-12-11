@@ -1891,10 +1891,10 @@ def _install_task_modules() -> None:
                 self.btn_layout.addWidget(self.delete_btn)
                 self.vBoxLayout.addWidget(self.button_container)
 
+            self.refresh_ui()
             communicate.task_list_updated.connect(self.refresh_ui)
             callback = self.refresh_ui
             self.destroyed.connect(lambda *_: communicate.task_list_updated.disconnect(callback))
-            self.refresh_ui()
 
         def dispose(self) -> None:
             communicate.task_list_updated.disconnect(self.refresh_ui)
@@ -1952,10 +1952,10 @@ def _install_task_modules() -> None:
         def __init__(self) -> None:
             super().__init__()
             self.card_widgets = []
+            self.refresh_ui()
             communicate.task_list_updated.connect(self.refresh_ui)
             callback = self.refresh_ui
             self.destroyed.connect(lambda *_: communicate.task_list_updated.disconnect(callback))
-            self.refresh_ui()
 
         def dispose(self) -> None:
             communicate.task_list_updated.disconnect(self.refresh_ui)

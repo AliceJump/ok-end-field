@@ -413,19 +413,21 @@ def install_kit_button_paint() -> None:
         ani.start()
 
     def button_set_fixed_width(self: Any, width: int) -> None:
-        self._ef_icon_only_width = None
+        self._ef_icon_only_min_width = None
+        self._ef_icon_only_max_width = None
         orig_set_fixed_width(self, width)
 
     def button_set_min_width(self: Any, width: int) -> None:
-        self._ef_icon_only_width = None
+        self._ef_icon_only_min_width = None
         orig_set_min_width(self, width)
 
     def button_set_max_width(self: Any, width: int) -> None:
-        self._ef_icon_only_width = None
+        self._ef_icon_only_max_width = None
         orig_set_max_width(self, width)
 
     def button_set_fixed_size(self: Any, *args: Any) -> None:
-        self._ef_icon_only_width = None
+        self._ef_icon_only_min_width = None
+        self._ef_icon_only_max_width = None
         orig_set_fixed_size(self, *args)
 
     def button_update_icon_only(self: Any) -> None:
@@ -436,25 +438,35 @@ def install_kit_button_paint() -> None:
             if getattr(self, "_ef_saved_width_bounds", None) is None:
                 self._ef_saved_width_bounds = (self.minimumWidth(), self.maximumWidth())
                 target_w = self.height()
-                self._ef_icon_only_width = target_w
+                self._ef_icon_only_min_width = target_w
+                self._ef_icon_only_max_width = target_w
                 orig_set_fixed_width(self, target_w)
             else:
-                locked_w = getattr(self, "_ef_icon_only_width", None)
-                if locked_w is not None and self.minimumWidth() == locked_w and self.maximumWidth() == locked_w:
-                    target_w = self.height()
-                    self._ef_icon_only_width = target_w
-                    orig_set_fixed_width(self, target_w)
+                target_w = self.height()
+                locked_min = getattr(self, "_ef_icon_only_min_width", None)
+                if locked_min is not None and self.minimumWidth() == locked_min:
+                    self._ef_icon_only_min_width = target_w
+                    orig_set_min_width(self, target_w)
                 else:
-                    self._ef_icon_only_width = None
+                    self._ef_icon_only_min_width = None
+                locked_max = getattr(self, "_ef_icon_only_max_width", None)
+                if locked_max is not None and self.maximumWidth() == locked_max:
+                    self._ef_icon_only_max_width = target_w
+                    orig_set_max_width(self, target_w)
+                else:
+                    self._ef_icon_only_max_width = None
             self.layout().setContentsMargins(0, 0, 0, 0)
         else:
             saved_bounds = getattr(self, "_ef_saved_width_bounds", None)
-            locked_w = getattr(self, "_ef_icon_only_width", None)
+            locked_min = getattr(self, "_ef_icon_only_min_width", None)
+            locked_max = getattr(self, "_ef_icon_only_max_width", None)
             if saved_bounds is not None:
                 self._ef_saved_width_bounds = None
-                self._ef_icon_only_width = None
-                if locked_w is not None and self.minimumWidth() == locked_w and self.maximumWidth() == locked_w:
+                self._ef_icon_only_min_width = None
+                self._ef_icon_only_max_width = None
+                if locked_min is not None and self.minimumWidth() == locked_min:
                     orig_set_min_width(self, saved_bounds[0])
+                if locked_max is not None and self.maximumWidth() == locked_max:
                     orig_set_max_width(self, saved_bounds[1])
             padding = SIZES[self._size][1]
             self.layout().setContentsMargins(padding, 0, padding, 0)
