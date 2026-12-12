@@ -68,7 +68,9 @@ class TestMapContentExtraction(unittest.TestCase):
         self.assertFalse(is_trusted_skland_page_url("https://evil.example/map/endfield"))
 
         self.assertTrue(is_trusted_console_source_id("https://game.skland.com/__ok_ef_hg_check_sniffer__.js"))
-        self.assertTrue(is_trusted_console_source_id(""))
+        for source in ("", "inline", "https://game.skland.com/app.js"):
+            with self.subTest(source=source):
+                self.assertFalse(is_trusted_console_source_id(source))
         self.assertFalse(is_trusted_console_source_id("https://evil.example/inject.js"))
         self.assertFalse(is_trusted_console_source_id("http://game.skland.com/app.js"))
         self.assertFalse(is_trusted_console_source_id("data:text/javascript,alert(1)"))
@@ -193,6 +195,7 @@ class TestMapContentExtraction(unittest.TestCase):
         _app = QApplication.instance() or QApplication([])
         with patch("src.gui.WebViewDialog.og", SimpleNamespace(app=SimpleNamespace(tr=lambda s: s))):
             dialog = SklandManualMapContentDialog()
+            self.assertEqual(dialog.manual_input.echoMode(), dialog.manual_input.EchoMode.Password)
             captured: list[str] = []
             dialog.content_captured.connect(captured.append)
 
@@ -201,6 +204,7 @@ class TestMapContentExtraction(unittest.TestCase):
             self.assertEqual(dialog.captured_content, "")
 
             dialog.manual_input.setText('{"token":"manual-brace-ok"}')
+            self.assertNotEqual(dialog.manual_input.displayText(), dialog.manual_input.text())
             self.assertTrue(dialog._submit_manual_content())
             self.assertEqual(dialog.captured_content, '{"token":"manual-brace-ok"}')
             self.assertEqual(captured, ['{"token":"manual-brace-ok"}'])

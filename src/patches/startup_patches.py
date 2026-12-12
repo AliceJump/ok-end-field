@@ -22,6 +22,7 @@ def install_startup_patches():
     from src.patches.log_upload_patch import install_log_upload_patch
     from src.patches.no_frame_task_patch import install_no_frame_task_patch
     from src.patches.ocr_text_fix_patch import install_ocr_text_fix_patch
+    from src.patches.ok_qt_compat import install_ok_qt_compat
     from src.patches.position_service_patch import install_position_service_patch
     from src.patches.process_execute_patch import install_process_execute_patch
     from src.patches.qfluent_navigation_patch import install_qfluent_navigation_patch
@@ -33,6 +34,7 @@ def install_startup_patches():
     from src.patches.timed_team_detection_patch import install_timed_team_detection_patch
     from src.patches.win32_gdi_point_patch import install_win32_gdi_point_patch
 
+    install_ok_qt_compat()
     install_wgc_frame_timing()
     install_no_frame_task_patch()
     install_cascade_dropdown_patch()

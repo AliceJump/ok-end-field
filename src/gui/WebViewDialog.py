@@ -7,7 +7,7 @@ import json
 import secrets
 from typing import Any
 
-from ok.gui.tasks.ConfigCard import og
+from ok import og
 from PySide6.QtCore import QObject, QUrl, Signal
 from PySide6.QtWidgets import QDialog, QHBoxLayout, QVBoxLayout, QWidget
 from qfluentwidgets import BodyLabel, FluentIcon, FluentStyleSheet, LineEdit, PushButton
@@ -67,25 +67,8 @@ def is_trusted_skland_page_url(url: QUrl | str) -> bool:
 
 
 def is_trusted_console_source_id(source_id: str) -> bool:
-    """校验控制台消息来源脚本标识，拒绝非官方 HTTP(S) 或内联伪造来源。"""
-    if not isinstance(source_id, str):
-        return False
-    src = source_id.strip()
-    if not src:
-        return True
-    lower = src.lower()
-    if lower.startswith(("http://", "data:", "blob:", "javascript:", "about:", "file:")):
-        return False
-    if "://" in src:
-        qurl = QUrl(src)
-        return (
-            qurl.isValid()
-            and not qurl.userInfo()
-            and qurl.scheme().lower() == "https"
-            and qurl.host().lower() == SKLAND_MAP_HOST
-            and qurl.port(-1) in (-1, 443)
-        )
-    return True
+    """只接受已标记的来源；元数据缺失时使用手动绑定，不以来源替代独立的会话校验。"""
+    return isinstance(source_id, str) and source_id == _SNIFFER_SOURCE_URL
 
 
 def _is_hg_check_envelope(data: dict[str, Any]) -> bool:
@@ -466,6 +449,7 @@ class SklandManualMapContentDialog(QDialog):
         main_layout.addLayout(browser_row)
 
         self.manual_input = LineEdit(self)
+        self.manual_input.setEchoMode(LineEdit.EchoMode.Password)
         self.manual_input.setPlaceholderText(og.app.tr(_MANUAL_INPUT_PLACEHOLDER))
         self.manual_input.returnPressed.connect(self._submit_manual_content)
         main_layout.addWidget(self.manual_input)
@@ -543,6 +527,7 @@ class SklandMapContentDialog(WebViewDialog):
         manual_layout.setContentsMargins(0, 0, 0, 0)
         manual_layout.setSpacing(8)
         self.manual_input = LineEdit(self.manual_panel)
+        self.manual_input.setEchoMode(LineEdit.EchoMode.Password)
         self.manual_input.setPlaceholderText(og.app.tr(_MANUAL_INPUT_PLACEHOLDER))
         self.manual_input.returnPressed.connect(self._submit_manual_content)
         self.manual_confirm_button = PushButton(og.app.tr(_MANUAL_CONFIRM_TEXT))

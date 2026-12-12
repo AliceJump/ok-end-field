@@ -8,9 +8,16 @@ from qfluentwidgets.components.widgets.combo_box import ComboBoxMenu, MenuAnimat
 _PATCH_INSTALLED = False
 
 
+def _tr_value(value) -> str:
+    from ok import og
+
+    app = getattr(og, "app", None)
+    text = str(value)
+    return app.tr(text) if app is not None else text
+
+
 class LabelAndCascadeDropDown:
     def __new__(cls, config_desc, options, config, key: str, labels=None):
-        from ok import og
         from ok.gui.tasks.ConfigLabelAndWidget import ConfigLabelAndWidget
 
         class _Widget(ConfigLabelAndWidget):
@@ -20,7 +27,7 @@ class LabelAndCascadeDropDown:
                 self.labels = labels or {}
                 self.combo_box = ComboBox()
                 self.combo_box.mouseReleaseEvent = self._mouse_release_event
-                self.tr_options = [og.app.tr(str(value)) for values in self.options.values() for value in values]
+                self.tr_options = [_tr_value(value) for values in self.options.values() for value in values]
                 self.combo_box.addItems(self.tr_options)
                 self.add_widget(self.combo_box, stretch=0)
                 self.update_value()
@@ -35,10 +42,10 @@ class LabelAndCascadeDropDown:
                 menu = ComboBoxMenu(self.combo_box)
                 for category, values in self.options.items():
                     sub_menu = ComboBoxMenu(menu)
-                    sub_menu.setTitle(og.app.tr(str(self.labels.get(category, category))))
+                    sub_menu.setTitle(_tr_value(self.labels.get(category, category)))
                     current_action = None
                     for value in values:
-                        text = og.app.tr(str(value))
+                        text = _tr_value(value)
                         action = QAction(text, sub_menu)
                         action.triggered.connect(lambda checked=False, stage=value: self.select_stage(stage))
                         sub_menu.addAction(action)
@@ -90,11 +97,46 @@ class LabelAndCascadeDropDown:
                 self.update_value()
 
             def update_value(self):
-                text = og.app.tr(str(self.config.get(self.key)))
+                text = _tr_value(self.config.get(self.key))
                 self.combo_box.setCurrentIndex(self.combo_box.findText(text))
                 self.combo_box.setText(text)
 
         return _Widget()
+
+
+def _create_kit_cascade_editor(config_desc, options, config, key: str, labels=None):
+    from ok.ui.qt.kit.buttons import Button
+    from ok.ui.qt.tasks.config_editors import ConfigEditor
+    from PySide6.QtWidgets import QMenu
+
+    class _CascadeEditor(ConfigEditor):
+        def __init__(self):
+            self.options = options
+            self.labels = labels or {}
+            self.trigger_button = Button("", "chevron-down")
+            self.trigger_button.clicked.connect(self._open_menu)
+            super().__init__(config_desc, config, key, self.trigger_button)
+            self.update_value()
+
+        def _open_menu(self):
+            menu = QMenu(self.trigger_button)
+            for category, values in self.options.items():
+                sub = menu.addMenu(_tr_value(self.labels.get(category, category)))
+                for value in values:
+                    action = sub.addAction(_tr_value(value))
+                    action.setCheckable(True)
+                    action.setChecked(value == self.config.get(self.key))
+                    action.triggered.connect(lambda _checked=False, stage=value: self._select(stage))
+            menu.exec(self.trigger_button.mapToGlobal(self.trigger_button.rect().bottomLeft()))
+
+        def _select(self, stage):
+            self.update_config(stage)
+            self.update_value()
+
+        def update_value(self):
+            self.trigger_button.setText(_tr_value(self.config.get(self.key) or ""))
+
+    return _CascadeEditor()
 
 
 def install_cascade_dropdown_patch():
@@ -103,6 +145,7 @@ def install_cascade_dropdown_patch():
         return
 
     import ok.gui.tasks.ConfigItemFactory as factory
+    import ok.ui.qt.tasks.config_editors as kit_editors
 
     original_config_widget = factory.config_widget
 
@@ -113,4 +156,17 @@ def install_cascade_dropdown_patch():
         return original_config_widget(config_type, config_desc, config, key, value, task)
 
     factory.config_widget = patched_config_widget
+
+    original_config_editor = kit_editors.config_editor
+
+    def patched_config_editor(config_type, config_desc, config, key, value, task):
+        the_type = config_type.get(key) if config_type is not None else None
+        if isinstance(the_type, dict) and the_type.get("type") == "cascade_drop_down":
+            return _create_kit_cascade_editor(config_desc, the_type["options"], config, key, the_type.get("labels"))
+        return original_config_editor(config_type, config_desc, config, key, value, task)
+
+    kit_editors.config_editor = patched_config_editor
+    from ok.ui.qt.tasks import config_form
+
+    config_form.config_editor = patched_config_editor
     _PATCH_INSTALLED = True

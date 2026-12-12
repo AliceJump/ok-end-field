@@ -5,6 +5,7 @@ from typing import Any
 from PySide6.QtCore import QEasingCurve, QEvent, QPointF, QRectF, QSize, Qt, QVariantAnimation  # type: ignore
 from PySide6.QtGui import (  # type: ignore
     QColor,
+    QCursor,
     QFont,
     QFontMetrics,
     QIcon,
@@ -15,7 +16,7 @@ from PySide6.QtGui import (  # type: ignore
     QPolygonF,
     QTransform,
 )
-from PySide6.QtWidgets import QLabel, QPushButton, QSizePolicy, QWidget  # type: ignore
+from PySide6.QtWidgets import QApplication, QLabel, QPushButton, QSizePolicy, QWidget  # type: ignore
 from qfluentwidgets import FluentIcon, Theme, qconfig  # type: ignore
 
 from src.gui.EndfieldTheme import TRI_STRIP, palette
@@ -26,6 +27,7 @@ WIPE_MS = 280
 MECH_CURVE = QEasingCurve(QEasingCurve.BezierSpline)
 MECH_CURVE.addCubicBezierSegment(QPointF(0.7, 0), QPointF(0.2, 1), QPointF(1, 1))
 KEYBOARD_REASONS = (Qt.TabFocusReason, Qt.BacktabFocusReason, Qt.ShortcutFocusReason)
+_CHAMFER_INSET_FACTOR = 2.0 - (2.0**0.5)
 
 
 def ui_tr(text: str) -> str:
@@ -42,6 +44,16 @@ def dark_theme() -> bool:
 def cut_polygon(width: float, height: float, cut: float, left: float = 0, top: float = 0) -> QPolygonF:
     """Rectangle with a 45° cut at the bottom-right; points sit on pixel edges so straight sides stay sharp."""
     right, bottom = left + width, top + height
+    cut = max(0.0, min(cut, width, height))
+    if cut <= 0:
+        return QPolygonF(
+            [
+                QPointF(left, top),
+                QPointF(right, top),
+                QPointF(right, bottom),
+                QPointF(left, bottom),
+            ]
+        )
     return QPolygonF(
         [
             QPointF(left, top),
@@ -60,18 +72,54 @@ def cut_path(width: float, height: float, cut: float) -> QPainterPath:
     return path
 
 
-def draw_focus_ring(painter: QPainter, rect: QRectF, color: Any, inset: float = 3) -> None:
-    """2px ring inside the control, drawn only for keyboard focus."""
+def snap_wipe_split(width: int, wipe: float, dpr: float) -> tuple[int, int, float]:
+    """Snap horizontal wipe progress to an integer physical pixel column."""
+    scale = float(dpr) if dpr and dpr > 0 else 1.0
+    total_px = max(1, round(width * scale))
+    split_px = min(total_px, max(0, round(width * wipe * scale)))
+    return split_px, total_px, split_px / scale
+
+
+def draw_focus_ring(painter: QPainter, rect: QRectF, color: Any, inset: float = 3, cut: float = 0) -> None:
+    """2px ring inside the control, drawn only for keyboard focus; follows 45° chamfer when ``cut > 0``."""
+    outer = rect.adjusted(inset, inset, -inset, -inset)
+    inner = rect.adjusted(inset + 2, inset + 2, -inset - 2, -inset - 2)
+    if outer.width() <= 0 or outer.height() <= 0:
+        return
     ring = QPainterPath()
     ring.setFillRule(Qt.OddEvenFill)
-    ring.addRect(rect.adjusted(inset, inset, -inset, -inset))
-    ring.addRect(rect.adjusted(inset + 2, inset + 2, -inset - 2, -inset - 2))
+    if cut > 0:
+        outer_cut = max(0.0, cut - inset * _CHAMFER_INSET_FACTOR)
+        ring.addPolygon(cut_polygon(outer.width(), outer.height(), outer_cut, outer.left(), outer.top()))
+        ring.closeSubpath()
+        if inner.width() > 0 and inner.height() > 0:
+            inner_cut = max(0.0, cut - (inset + 2) * _CHAMFER_INSET_FACTOR)
+            ring.addPolygon(cut_polygon(inner.width(), inner.height(), inner_cut, inner.left(), inner.top()))
+            ring.closeSubpath()
+    else:
+        ring.addRect(outer)
+        if inner.width() > 0 and inner.height() > 0:
+            ring.addRect(inner)
     painter.save()
-    painter.setRenderHint(QPainter.Antialiasing, False)
+    painter.setRenderHint(QPainter.Antialiasing, cut > 0)
     painter.setPen(Qt.NoPen)
     painter.setBrush(QColor(color))
     painter.drawPath(ring)
     painter.restore()
+
+
+def widget_pointer_hovered(widget: QWidget) -> bool:
+    """Whether ``widget`` is currently under the pointer (works across in-place re-enable)."""
+    if widget.underMouse():
+        return True
+    if not widget.isVisible():
+        return False
+    app = QApplication.instance()
+    if app is None or app.platformName() == "offscreen":
+        return False
+    global_pos = QCursor.pos()
+    target = app.widgetAt(global_pos)
+    return target is not None and (target is widget or widget.isAncestorOf(target))
 
 
 def draw_fluent_icon(painter: QPainter, icon: Any, rect: QRectF, ink: str, enabled: bool = True) -> None:
@@ -181,9 +229,15 @@ class EndfieldActionButton(QPushButton):
 
     def changeEvent(self, event):
         super().changeEvent(event)
-        if event.type() == QEvent.EnabledChange and not self.isEnabled():
-            self._wipe_ani.stop()
-            self._wipe = 0.0
+        if event.type() == QEvent.EnabledChange:
+            if not self.isEnabled():
+                self._wipe_ani.stop()
+                self._wipe = 0.0
+                self.update()
+            elif widget_pointer_hovered(self):
+                self._run_wipe(1.0)
+            else:
+                self.update()
 
     def _icon_width(self) -> int:
         """Icon plus its 8px gap to the label; an icon-only button centres the bare icon."""
@@ -208,34 +262,57 @@ class EndfieldActionButton(QPushButton):
             base, ink, wipe = colors["primary_pressed"], colors["on_signal"], 0.0
         elif wipe >= 1.0:
             base, ink, wipe = band, band_ink, 0.0
-        elif wipe >= 0.35:
-            ink = band_ink
         w, h = self.width(), self.height()
-        shape = cut_path(w, h, 7 if h <= 30 else 8) if self.chamfered else QPainterPath()
+        split_px, total_px, split_x = snap_wipe_split(w, wipe, self.devicePixelRatioF()) if wipe > 0 else (0, 1, 0.0)
+        if wipe > 0:
+            if split_px >= total_px:
+                base, ink, wipe = band, band_ink, 0.0
+            elif split_px <= 0:
+                wipe = 0.0
+        cut = (7 if h <= 30 else 8) if self.chamfered else 0
+        shape = cut_path(w, h, cut) if self.chamfered else QPainterPath()
         if not self.chamfered:
             shape.addRect(0, 0, w, h)
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.Antialiasing)
-        painter.setPen(Qt.NoPen)
-        painter.setBrush(QColor(base))
-        painter.drawPath(shape)
-        if wipe > 0:
-            wiped = QPainterPath()
-            wiped.addRect(QRectF(0, 0, w * wipe, h))
-            painter.setBrush(QColor(band))
-            painter.drawPath(shape.intersected(wiped))
         icon_width = self._icon_width()
         text_width = self.fontMetrics().horizontalAdvance(self.text())
         left = (w - text_width - icon_width) // 2 - (2 if self.chamfered else 0)
-        if icon_width:
-            size = self.iconSize()
-            rect = QRectF(left, (h - size.height()) / 2, size.width(), size.height())
-            draw_fluent_icon(painter, self._fluent_icon or self.icon(), rect, ink, self.isEnabled())
-        painter.setPen(QColor(ink))
-        painter.setFont(self.font())
-        painter.drawText(QRectF(left + icon_width, 0, text_width + 2, h), Qt.AlignVCenter, self.text())
-        if self.hasFocus() and self._keyboard_focus:
-            draw_focus_ring(painter, QRectF(0, 0, w, h), ink)
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing, self.chamfered)
+
+        def _paint_foreground(fg_ink: str) -> None:
+            if icon_width:
+                size = self.iconSize()
+                rect = QRectF(left, (h - size.height()) / 2, size.width(), size.height())
+                draw_fluent_icon(painter, self._fluent_icon or self.icon(), rect, fg_ink, self.isEnabled())
+            painter.setPen(QColor(fg_ink))
+            painter.setFont(self.font())
+            painter.drawText(QRectF(left + icon_width, 0, text_width + 2, h), Qt.AlignVCenter, self.text())
+            if self.hasFocus() and self._keyboard_focus:
+                draw_focus_ring(painter, QRectF(0, 0, w, h), fg_ink, cut=cut)
+
+        if 0.0 < wipe < 1.0:
+            painter.save()
+            painter.setClipRect(QRectF(0, 0, split_x, h))
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(QColor(band))
+            painter.drawPath(shape)
+            painter.setClipPath(shape, Qt.IntersectClip)
+            _paint_foreground(band_ink)
+            painter.restore()
+
+            painter.save()
+            painter.setClipRect(QRectF(split_x, 0, max(0.0, w - split_x), h))
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(QColor(base))
+            painter.drawPath(shape)
+            painter.setClipPath(shape, Qt.IntersectClip)
+            _paint_foreground(ink)
+            painter.restore()
+        else:
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(QColor(base))
+            painter.drawPath(shape)
+            _paint_foreground(ink)
         painter.end()
 
 

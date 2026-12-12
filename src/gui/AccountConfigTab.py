@@ -4,10 +4,10 @@ import copy
 from collections import OrderedDict
 from typing import Any, ClassVar
 
-from ok.gui.Communicate import communicate
-from ok.gui.tasks.ConfigCard import ConfigCard, og
-from ok.gui.tasks.LabelAndWidget import LabelAndWidget
-from ok.gui.widget.CustomTab import CustomTab
+from ok.ui.qt.Communicate import communicate
+from ok.ui.qt.tasks.ConfigCard import ConfigCard, og
+from ok.ui.qt.tasks.LabelAndWidget import LabelAndWidget
+from ok.ui.qt.widget.CustomTab import CustomTab
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import QBoxLayout, QHBoxLayout, QSizePolicy, QVBoxLayout, QWidget
 from qfluentwidgets import (
@@ -225,7 +225,7 @@ class AccountConfigTab(CustomTab):
         self.account_list_edit.setMinimumWidth(160)
         self.account_list_edit.setMaximumWidth(420)
         self.account_list_edit.setFixedHeight(120)
-        self.account_list_edit.setPlaceholderText(og.app.tr("手机号A\\n手机号B"))
+        self.account_list_edit.setPlaceholderText(og.app.tr("手机号A\n手机号B"))
         account_list_row.add_widget(self.account_list_edit, stretch=0)
         base_layout.addWidget(account_list_row)
 
@@ -267,6 +267,7 @@ class AccountConfigTab(CustomTab):
         map_content_layout.setSpacing(8)
         # 保留隐藏输入框承载当前账号已持久化的完整 content，避免破坏历史值与既有保存路径
         self.map_content_edit = LineEdit(self)
+        self.map_content_edit.setEchoMode(LineEdit.EchoMode.Password)
         self.map_content_edit.hide()
         self.map_content_status_label = BodyLabel(og.app.tr("未选择账号"))
         self.fetch_map_content_button = PushButton(og.app.tr("登录森空岛绑定"))
