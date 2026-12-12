@@ -1,5 +1,7 @@
 import os
 
+from src.patches.ok_qt_compat import register_ok_qt_compat_finder
+
 
 def install_pre_config_patch():
     """导入 src.config 前的预处理。
@@ -14,3 +16,4 @@ def install_pre_config_patch():
     # at import time. Matching already runs in bounded OpenCV worker pools;
     # keep BLAS serial by default while honoring explicit deployment settings.
     os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+    register_ok_qt_compat_finder()

@@ -2,14 +2,15 @@
 
 from ok.core.ui_config import resolve_window_size
 from PySide6.QtCore import QEvent, QObject, QRect, QSize, Qt  # type: ignore
-from PySide6.QtGui import QPainter, QPen  # type: ignore
+from PySide6.QtGui import QColor, QPainter, QPen  # type: ignore
 from PySide6.QtWidgets import QAbstractButton, QBoxLayout, QSizePolicy, QWidget  # type: ignore
-from qfluentwidgets import ExpandSettingCard, FlowLayout, SettingCard, ToolTipFilter  # type: ignore
+from qfluentwidgets import ExpandSettingCard, FlowLayout, SettingCard, Theme, ToolTipFilter, qconfig  # type: ignore
 from qframelesswindow.titlebar.title_bar_buttons import MinimizeButton  # type: ignore
 from shiboken6 import isValid  # type: ignore
 
 from src.gui.EndfieldEntryCards import style_expand_header, style_setting_header
 from src.gui.EndfieldPrimitives import ui_tr
+from src.gui.EndfieldTheme import palette
 
 
 def default_window_rect(config: dict, available: QRect) -> QRect:
@@ -32,6 +33,20 @@ def reset_window_size(window: QWidget, config: dict) -> None:
     window.activateWindow()
 
 
+def _paint_reticle(button: QWidget, painter: QPainter, color: QColor, top_px: int = 11) -> None:
+    pen = QPen(color, 1)
+    pen.setCosmetic(True)
+    painter.setPen(pen)
+    painter.setBrush(Qt.NoBrush)
+    # 四角取景框，和最大化按钮的整框区分；与 MaximizeButton 一样按设备像素取整，避免高分屏发虚
+    ratio = button.devicePixelRatioF()
+    painter.scale(1 / ratio, 1 / ratio)
+    left, top, right, bottom, arm = (int(value * ratio) for value in (18, top_px, 28, top_px + 10, 3))
+    for x, y, dx, dy in ((left, top, 1, 1), (right, top, -1, 1), (left, bottom, 1, -1), (right, bottom, -1, -1)):
+        painter.drawLine(x, y, x + dx * arm, y)
+        painter.drawLine(x, y, x, y + dy * arm)
+
+
 class WindowSizeResetButton(MinimizeButton):
     """Title bar button that restores the default window size.
 
@@ -44,32 +59,59 @@ class WindowSizeResetButton(MinimizeButton):
         painter.setBrush(background)
         painter.setPen(Qt.NoPen)
         painter.drawRect(self.rect())
+        _paint_reticle(self, painter, color, top_px=11)
 
-        pen = QPen(color, 1)
-        pen.setCosmetic(True)
-        painter.setPen(pen)
-        painter.setBrush(Qt.NoBrush)
-        # 四角取景框，和最大化按钮的整框区分；与 MaximizeButton 一样按设备像素取整，避免高分屏发虚
-        ratio = self.devicePixelRatioF()
-        painter.scale(1 / ratio, 1 / ratio)
-        left, top, right, bottom, arm = (int(value * ratio) for value in (18, 11, 28, 21, 3))
-        for x, y, dx, dy in ((left, top, 1, 1), (right, top, -1, 1), (left, bottom, 1, -1), (right, bottom, -1, -1)):
-            painter.drawLine(x, y, x + dx * arm, y)
-            painter.drawLine(x, y, x, y + dy * arm)
+
+class KitWindowSizeResetButton(QAbstractButton):
+    """Caption button for ok-script 3.x KitWindow.title_bar with the same 4-corner reticle."""
+
+    def __init__(self, parent: QWidget):
+        super().__init__(parent)
+        self.setFocusPolicy(Qt.NoFocus)
+        self.setCursor(Qt.ArrowCursor)
+        qconfig.themeChanged.connect(self.update)
+
+    def paintEvent(self, _event):
+        colors = palette(qconfig.theme == Theme.DARK)
+        painter = QPainter(self)
+        if self.isDown():
+            painter.fillRect(self.rect(), QColor(colors["chip"]))
+        elif self.underMouse():
+            painter.fillRect(self.rect(), QColor(colors["hover"]))
+        ink = QColor(colors["text"] if self.underMouse() or self.isDown() else colors["muted"])
+        _paint_reticle(self, painter, ink, top_px=max(8, (self.height() - 10) // 2))
+        painter.end()
 
 
 def install_window_size_button(window) -> None:
     """Put the default-size reset left of the minimise button, beside the other window controls."""
     from ok import og
 
-    title_bar = window.titleBar
-    button = WindowSizeResetButton(title_bar)
-    button.setObjectName("windowSizeResetButton")
-    button.setToolTip(ui_tr("恢复默认大小"))
-    button.installEventFilter(ToolTipFilter(button))
-    button.clicked.connect(lambda: reset_window_size(window, og.config or {}))
-    title_bar.buttonLayout.insertWidget(0, button)
-    window._endfield_size_button = button
+    title_bar = getattr(window, "titleBar", None)
+    if title_bar is not None:
+        button = WindowSizeResetButton(title_bar)
+        button.setObjectName("windowSizeResetButton")
+        button.setToolTip(ui_tr("恢复默认大小"))
+        button.installEventFilter(ToolTipFilter(button))
+        button.clicked.connect(lambda: reset_window_size(window, og.config or {}))
+        title_bar.buttonLayout.insertWidget(0, button)
+        window._endfield_size_button = button
+        return
+
+    kit_bar = getattr(window, "title_bar", None)
+    if kit_bar is not None and hasattr(kit_bar, "minimize_button"):
+        button = KitWindowSizeResetButton(kit_bar)
+        button.setObjectName("windowSizeResetButton")
+        button.setFixedSize(kit_bar.minimize_button.size())
+        button.setToolTip(ui_tr("恢复默认大小"))
+        button.installEventFilter(ToolTipFilter(button))
+        button.clicked.connect(lambda: reset_window_size(window, og.config or {}))
+        layout = kit_bar.layout()
+        if layout is not None:
+            idx = layout.indexOf(kit_bar.minimize_button)
+            layout.insertWidget(max(0, idx), button)
+        button.setVisible(not kit_bar.minimize_button.isHidden())
+        window._endfield_size_button = button
 
 
 class CaptureLayoutController(QObject):

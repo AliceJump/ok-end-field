@@ -3,7 +3,7 @@ from __future__ import annotations
 import contextlib
 
 from ok import og
-from ok.gui.tasks.LabelAndWidget import LabelAndWidget
+from ok.ui.qt.tasks.LabelAndWidget import LabelAndWidget
 from PySide6.QtCore import QEasingCurve, QEvent, QPoint, QPropertyAnimation, QSize, Qt, Signal
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -1107,6 +1107,8 @@ class ConditionalRotationPanel(QWidget):
     渲染一个「动作列表」行，点击弹出实时条件 AST 编辑对话框.
     """
 
+    value_changed = Signal(object)
+
     def __init__(self, parent=None, config=None):
         super().__init__(parent)
         self.config = config or get_global_config(BATTLE_CONFIG_NAME)
@@ -1141,3 +1143,4 @@ class ConditionalRotationPanel(QWidget):
         dlg = _ConditionListEditDialog(clean_ast, self.window())
         if dlg.exec():
             self.config[KEY_COND_SEQUENCE] = dlg.to_ast()
+            self.value_changed.emit(self.config[KEY_COND_SEQUENCE])

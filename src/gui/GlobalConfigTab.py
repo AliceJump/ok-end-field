@@ -1,5 +1,5 @@
-from ok.gui.tasks.ConfigCard import ConfigCard
-from ok.gui.widget.CustomTab import CustomTab
+from ok.ui.qt.tasks.ConfigCard import ConfigCard
+from ok.ui.qt.widget.CustomTab import CustomTab
 from PySide6.QtCore import QTimer
 from qfluentwidgets import FluentIcon, NavigationItemPosition
 

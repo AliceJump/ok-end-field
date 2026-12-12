@@ -100,7 +100,7 @@ def _build_preview(task):
         task.config_type,
         getattr(task, "default_config", None),
         getattr(task, "default_config_group", None),
-        og.app.tr,
+        getattr(getattr(og, "app", None), "tr", None) or (lambda s: s),
     )
 
 
@@ -561,13 +561,14 @@ class ParamPreviewController:
     def show_for(cls, card):
         """显示/切换弹层；宿主不可见时禁止排队的悬停回调重新弹窗。"""
         window = card.window()
+        hover_target = getattr(card, "card", card)
         if (
             window is None
             or not window.isVisible()
             or not window.isActiveWindow()
             or window.isMinimized()
             or not card.isVisible()
-            or not card.card.isVisible()
+            or not hover_target.isVisible()
         ):
             cls.hide_immediately()
             return
@@ -624,17 +625,19 @@ class _CardHoverFilter(QObject):
     def __init__(self, card):
         super().__init__(None)
         self._card = card
-        self._hover_target = card.card
+        self._hover_target = getattr(card, "card", card)
         self._interactive_targets = tuple(
             widget
             for widget in (
-                getattr(card.card, "expandButton", None),
+                getattr(self._hover_target, "expandButton", None),
                 getattr(card, "instructions_button", None),
                 getattr(card, "edit_button", None),
                 getattr(card, "pause_button", None),
                 getattr(card, "stop_button", None),
                 getattr(card, "start_button", None),
                 getattr(card, "enable_button", None),
+                getattr(card, "action_button", None),
+                getattr(card, "switch", None),
             )
             if widget is not None
         )
@@ -661,11 +664,11 @@ class _CardHoverFilter(QObject):
         # 这里兜底吞掉：弹层是锦上添花，不能影响宿主
         try:
             etype = event.type()
-            if obj is self._hover_target:
+            if obj is self._hover_target and etype in (QEvent.Enter, QEvent.Leave):
                 if etype == QEvent.Enter:
                     ParamPreviewController.cancel_hide()
                     self._show_timer.start()
-                elif etype == QEvent.Leave:
+                else:
                     self._show_timer.stop()
                     ParamPreviewController.schedule_hide()
             elif obj in self._interactive_targets:
@@ -712,11 +715,12 @@ def install_param_preview_hover(card):
 
     hover = _CardHoverFilter(card)
     card._param_preview_hover = hover
-    card.card.installEventFilter(hover)
+    hover._hover_target.installEventFilter(hover)
     for widget in hover._interactive_targets:
         widget.installEventFilter(hover)
     # TaskCard 本体只保留生命周期/尺寸变化监听；配置区 Enter 不再触发预览
-    card.installEventFilter(hover)
+    if hover._hover_target is not card:
+        card.installEventFilter(hover)
     # 宿主列表滚动（Wheel）/ 主窗口缩放移动 → 立即收起弹层
     parent = card.parentWidget()
     while parent is not None:

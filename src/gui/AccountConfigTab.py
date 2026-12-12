@@ -4,10 +4,10 @@ import copy
 from collections import OrderedDict
 from typing import Any, ClassVar
 
-from ok.gui.Communicate import communicate
-from ok.gui.tasks.ConfigCard import ConfigCard, og
-from ok.gui.tasks.LabelAndWidget import LabelAndWidget
-from ok.gui.widget.CustomTab import CustomTab
+from ok.ui.qt.Communicate import communicate
+from ok.ui.qt.tasks.ConfigCard import ConfigCard, og
+from ok.ui.qt.tasks.LabelAndWidget import LabelAndWidget
+from ok.ui.qt.widget.CustomTab import CustomTab
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import QBoxLayout, QHBoxLayout, QSizePolicy, QVBoxLayout, QWidget
 from qfluentwidgets import (

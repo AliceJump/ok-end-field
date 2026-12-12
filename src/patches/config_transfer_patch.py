@@ -1,21 +1,7 @@
 """配置导出/导入补丁。
 
-背景
-----
-框架没有提供配置目录的导出与导入入口。本补丁通过猴子补丁在 StartTab 的
-调试按钮行追加"导出配置/导入配置"两个按钮：
-
-- 导出：把 configs 目录打包为 zip（条目以 configs/ 为根）保存到下载目录；
-- 导入：既支持点击按钮选择 zip 文件，也支持把 zip 直接拖入 GUI 窗口。
-  导入前会把现有配置备份到 configs/backup/import_backup_<时间戳>/，
-  覆盖完成后提示重启应用生效。
-
-配置目录与 ok.util.config.Config 的解析方式保持一致：取 config 的
-`config_folder`（默认 `configs`），以 cwd 为基准解析；且配置对象在启动时
-读入内存、修改时写回磁盘，因此导入后必须重启应用才能生效。
-
-导出/导入均跳过 backup 与 global_config_migration_backup 两个备份目录，
-避免把备份产物当作配置反复打包。
+在兼容层 StartTab 与 ok-script 3.x ConnectionPopover 中均提供“导出配置/导入配置”入口，
+并保留 MainWindow 拖入 zip 导入配置功能。
 """
 
 from __future__ import annotations
@@ -27,21 +13,19 @@ import zipfile
 from datetime import datetime
 from pathlib import Path, PurePosixPath
 
-from PySide6.QtWidgets import QApplication, QFileDialog
+from PySide6.QtWidgets import QApplication, QFileDialog, QHBoxLayout
 from qfluentwidgets import FluentIcon, MessageBox, PushButton
 
 from src.core.paths import config_path
 
 _PATCH_INSTALLED = False
 
-# 备份/迁移产物目录不属于用户配置，导出、备份与导入清理时均跳过
 _EXCLUDED_DIR_NAMES = {"backup", "global_config_migration_backup"}
 
 _ZIP_ROOT = PurePosixPath("configs")
 _ZIP_IMPORT_PREFIX = f"{_ZIP_ROOT}/"
 _STAGING_RELATIVE_DIR = Path("staging") / "configs"
 
-# 防止压缩炸弹或异常大文件耗尽磁盘空间
 _MAX_IMPORT_MEMBER_BYTES = 16 * 1024 * 1024
 _MAX_IMPORT_TOTAL_BYTES = 256 * 1024 * 1024
 _COPY_CHUNK_BYTES = 1024 * 1024
@@ -73,12 +57,7 @@ def export_config_zip(configs_dir: Path, zip_path: Path) -> int:
 
 
 def resolve_import_prefix(zip_path: Path) -> str | None:
-    """解析 zip 内配置文件的公共前缀。
-
-    返回 "" 表示条目在 zip 根部，返回 "xxx/" 表示条目在某个目录下，
-    返回 None 表示不是合法的配置压缩包（无法解析、含 ".." 路径段或
-    没有 .json 文件）。前缀在导入时会被剥离，条目直接落到配置目录。
-    """
+    """解析 zip 内配置文件的公共前缀。"""
     try:
         with zipfile.ZipFile(zip_path) as zf:
             names = [name for name in zf.namelist() if not name.endswith("/")]
@@ -105,11 +84,7 @@ def resolve_import_prefix(zip_path: Path) -> str | None:
 
 
 def apply_config_import(zip_path: Path, configs_dir: Path) -> Path:
-    """把 zip 中的配置覆盖到配置目录，返回旧配置的备份目录。
-
-    备份与清理都会跳过 _EXCLUDED_DIR_NAMES 中的目录；解压时拒绝越出
-    配置目录的条目（防 zip-slip）。
-    """
+    """把 zip 中的配置覆盖到配置目录，返回旧配置的备份目录。"""
     prefix = resolve_import_prefix(zip_path)
     if prefix is None:
         raise ValueError("zip is not a valid config package")
@@ -230,7 +205,7 @@ def _export_config_clicked():
     from ok.util.file import get_downloads_folder
 
     logger = Logger.get_logger(__name__)
-    app_name = og.config.get("gui_title") or "config"
+    app_name = (og.config or {}).get("gui_title") or "config"
     downloads_path = Path(get_downloads_folder())
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     zip_path = downloads_path / f"{app_name}-config-{timestamp}.zip"
@@ -359,9 +334,11 @@ def _import_config_clicked():
 
     parent = QApplication.activeWindow()
     downloads_path = Path(get_downloads_folder())
+    app = getattr(og, "app", None)
+    title = app.tr("选择配置压缩包") if app is not None else "选择配置压缩包"
     selected, _ = QFileDialog.getOpenFileName(
         parent,
-        og.app.tr("选择配置压缩包"),
+        title,
         str(downloads_path),
         "Zip (*.zip);;All Files (*)",
     )
@@ -386,32 +363,38 @@ def _drop_event(self, event):
     _confirm_and_import(zip_paths[0])
 
 
+def _tr_label(text: str) -> str:
+    try:
+        from ok import og
+
+        app = getattr(og, "app", None)
+        if app is not None:
+            return app.tr(text)
+    except Exception:
+        pass
+    return text
+
+
 def install_config_transfer_patch():
     global _PATCH_INSTALLED
     if _PATCH_INSTALLED:
         return
 
+    from ok.ui.qt.kit.buttons import Button
     from ok.ui.qt.MainWindow import MainWindow
+    from ok.ui.qt.shell.connection import ConnectionPopover
     from ok.ui.qt.start.StartTab import StartTab
 
     original_start_init = StartTab.__init__
 
     def patched_start_init(self, *args, **kwargs):
         original_start_init(self, *args, **kwargs)
-        try:
-            from ok import og
-
-            self.export_config_button = PushButton(FluentIcon.SAVE, og.app.tr("Export Config"))
-            self.import_config_button = PushButton(FluentIcon.DOWNLOAD, og.app.tr("Import Config"))
-        except Exception:
-            self.export_config_button = PushButton(FluentIcon.SAVE, "Export Config")
-            self.import_config_button = PushButton(FluentIcon.DOWNLOAD, "Import Config")
-
+        self.export_config_button = PushButton(FluentIcon.SAVE, _tr_label("Export Config"))
+        self.import_config_button = PushButton(FluentIcon.DOWNLOAD, _tr_label("Import Config"))
         self.export_config_button.clicked.connect(_export_config_clicked)
         self.import_config_button.clicked.connect(_import_config_clicked)
 
         try:
-            # 插到行尾弹性空白之前，与现有按钮保持一行
             count = self.debug_layout.count()
             insert_at = count
             if count > 0 and self.debug_layout.itemAt(count - 1).spacerItem() is not None:
@@ -423,6 +406,30 @@ def install_config_transfer_patch():
             self.debug_layout.addWidget(self.import_config_button)
 
     StartTab.__init__ = patched_start_init
+
+    if not getattr(ConnectionPopover.__init__, "_config_transfer_patched", False):
+        original_popover_init = ConnectionPopover.__init__
+
+        def patched_popover_init(self, *args, **kwargs):
+            original_popover_init(self, *args, **kwargs)
+            self.export_config_button = Button(_tr_label("Export Config"), "export", "subtle", "small")
+            self.import_config_button = Button(_tr_label("Import Config"), "download", "subtle", "small")
+            self.export_config_button.clicked.connect(_export_config_clicked)
+            self.import_config_button.clicked.connect(_import_config_clicked)
+
+            extra_tools = getattr(self, "_endfield_extra_tools_layout", None)
+            if extra_tools is None:
+                extra_tools = QHBoxLayout()
+                extra_tools.setSpacing(6)
+                extra_tools.addStretch(1)
+                self._endfield_extra_tools_layout = extra_tools
+                self.layout().addLayout(extra_tools)
+            insert_pos = max(0, extra_tools.count() - 1)
+            extra_tools.insertWidget(insert_pos, self.export_config_button)
+            extra_tools.insertWidget(insert_pos + 1, self.import_config_button)
+
+        patched_popover_init._config_transfer_patched = True  # type: ignore[attr-defined]
+        ConnectionPopover.__init__ = patched_popover_init
 
     original_main_init = MainWindow.__init__
 

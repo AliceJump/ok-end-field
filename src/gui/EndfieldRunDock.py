@@ -46,8 +46,9 @@ def launch_game():
 class EndfieldRunDock(ThemeRepaint, NavigationWidget):
     """Launch the game, then start, pause or stop the daily routine; mirrors the daily header actions."""
 
-    def __init__(self, workspace: EndfieldWorkspaceTab, parent: Any = None):
+    def __init__(self, workspace: EndfieldWorkspaceTab, parent: Any = None, *, kit_sidebar: bool = False):
         super().__init__(isSelectable=False, parent=parent)
+        self._kit_sidebar = kit_sidebar
         self.workspace = workspace
         self._launching = game_launching()
         self._rows: list[list[QWidget]] = []
@@ -137,8 +138,11 @@ class EndfieldRunDock(ThemeRepaint, NavigationWidget):
         self._rows = rows
         self._relayout()
 
+    def _expanded_width(self) -> int:
+        return 196 if self._kit_sidebar else self.EXPAND_WIDTH
+
     def _relayout(self):
-        width = 40 if self.isCompacted else self.EXPAND_WIDTH
+        width = 40 if self.isCompacted else self._expanded_width()
         placed = {widget for row in self._rows for widget in row}
         for widget in (
             self.launch_button,

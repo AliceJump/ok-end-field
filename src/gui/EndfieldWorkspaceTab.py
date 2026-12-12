@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (  # type: ignore
     QWidget,
 )
 from qfluentwidgets import FlowLayout, FluentIcon, Theme, qconfig  # type: ignore
+from shiboken6 import isValid  # type: ignore
 
 from src.gui.EndfieldEntryCards import (
     EndfieldEntryNumbering,
@@ -64,6 +65,9 @@ TAB_CODES = {
     "计划任务": "SCHEDULE",
     "脚本": "SCRIPTS",
     "模板": "TEMPLATES",
+    "诊断": "DIAGNOSIS",
+    "日志": "LOGS",
+    "子会话": "SESSION",
     "调试": "DEBUG",
     "工具与调试": "TOOLS",
     "运行代码": "CODE",
@@ -85,6 +89,21 @@ def is_dark_theme() -> bool:
         return qconfig.theme == Theme.DARK
     except Exception:
         return True
+
+
+def _normalize_wrapped_kit_page(page_widget: QWidget, tab_name: str) -> None:
+    """Hide duplicate 3.x display titles and remove redundant outer margins inside wrapped workspace pages."""
+    target = tab_name.strip()
+    if target:
+        for label in page_widget.findChildren(QLabel):
+            if label.property("role") == "display" and label.text().strip() == target:
+                label.hide()
+                break
+    root_layout = QWidget.layout(page_widget)
+    if root_layout is not None and not hasattr(page_widget, "is_built"):
+        margins = root_layout.contentsMargins()
+        if margins.left() >= 20 or margins.right() >= 20:
+            root_layout.setContentsMargins(0, 0, 0, min(16, margins.bottom()))
 
 
 class EndfieldTabButton(QPushButton):
@@ -148,7 +167,7 @@ class EndfieldTabButton(QPushButton):
         painter.setFont(ui_font(14, QFont.Bold if self.is_active else QFont.Medium))
         painter.drawText(QRectF(12, 18, w - 20, 20), Qt.AlignLeft | Qt.AlignVCenter, self.text())
         if self.hasFocus() and self._keyboard_focus:
-            draw_focus_ring(painter, QRectF(0, 0, w, h), ink)
+            draw_focus_ring(painter, QRectF(0, 0, w, h), ink, cut=7 if self.is_active else 0)
         painter.end()
 
 
@@ -461,6 +480,10 @@ class EndfieldWorkspaceTab(QWidget):
             container = tab_widget
             key = tab_key(name, tab_widget)
             plain_page = key in ("截图方式", "关于")
+            if plain_page:
+                vlayout = getattr(tab_widget, "vBoxLayout", None)
+                if isinstance(vlayout, QVBoxLayout):
+                    vlayout.setContentsMargins(16, 16, 16, 20)
             if category_code != "DAILY" and not plain_page:
                 banner = EndfieldSectionBanner(f"{index:02d}", name, english_title(key), tab_widget)
                 native_layout: Any = getattr(tab_widget, "vBoxLayout", None)
@@ -470,6 +493,7 @@ class EndfieldWorkspaceTab(QWidget):
                     if native_title is not None and native_title.text() == name:
                         native_title.hide()
                 else:
+                    _normalize_wrapped_kit_page(tab_widget, name)
                     container = QWidget(self.stack)
                     content = QVBoxLayout(container)
                     content.setContentsMargins(16, 16, 16, 0)
@@ -477,6 +501,7 @@ class EndfieldWorkspaceTab(QWidget):
                     content.addWidget(banner)
                     content.addWidget(tab_widget, 1)
                     # stack 持有外层容器，内页销毁时让容器一起退出页签。
+                    container._ef_destroy_bound = True
                     tab_widget.destroyed.connect(container.deleteLater)
             self.add_page(tab_widget, name, icon, container=container)
             if plain_page:
@@ -486,10 +511,24 @@ class EndfieldWorkspaceTab(QWidget):
 
         self.main_layout.addWidget(self.stack, 1)
 
-        self.tab_bar.tabChanged.connect(self.stack.setCurrentIndex)
+        self.tab_bar.tabChanged.connect(self._on_tab_index_changed)
+        self._ensure_current_lazy_built()
         self.apply_theme_colors()
         with suppress(Exception):
             qconfig.themeChanged.connect(self.apply_theme_colors)
+
+    def _on_tab_index_changed(self, index: int):
+        self.stack.setCurrentIndex(index)
+        self._ensure_current_lazy_built()
+
+    def _ensure_current_lazy_built(self):
+        idx = self.stack.currentIndex()
+        if 0 <= idx < len(self.child_tabs):
+            name, _icon, widget = self.child_tabs[idx]
+            if hasattr(widget, "is_built") and callable(getattr(widget, "page", None)):
+                built = widget.page()
+                if isinstance(built, QWidget):
+                    _normalize_wrapped_kit_page(built, name)
 
     def _action_button(
         self, icon: Any, text: str, name: str, *, primary: bool = False, signal: bool = False
@@ -524,6 +563,16 @@ class EndfieldWorkspaceTab(QWidget):
     def stop_run(self):
         task = self.run_task()
         if task is not None:
+            controller = getattr(getattr(og, "app", None), "start_controller", None)
+            if (
+                controller is not None
+                and callable(getattr(controller, "is_task_pending", None))
+                and controller.is_task_pending(task)
+            ):
+                if callable(getattr(controller, "cancel_task", None)):
+                    controller.cancel_task(task)
+                elif callable(getattr(controller, "cancel_pending_task", None)):
+                    controller.cancel_pending_task()
             task.disable()
             task.unpause()
 
@@ -548,6 +597,10 @@ class EndfieldWorkspaceTab(QWidget):
             notify = getattr(self.window(), "show_notification", None)
             if notify is not None:
                 notify(QCoreApplication.translate("MainWindow", "Start Success."), tray=False)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self._ensure_current_lazy_built()
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
@@ -601,11 +654,31 @@ class EndfieldWorkspaceTab(QWidget):
         container = self._page_containers.get(widget)
         if container is None:
             return
-        self.stack.removeWidget(container)
         if container is not widget:
-            widget.setParent(self)
+            if getattr(container, "_ef_destroy_bound", False):
+                container._ef_destroy_bound = False
+                with suppress(Exception):
+                    widget.destroyed.disconnect(container.deleteLater)
+            lay = QWidget.layout(container)
+            if lay is not None:
+                lay.removeWidget(widget)
+            widget.setParent(None)
+        idx = self.stack.indexOf(container)
+        stack_layout = self.stack.layout()
+        if idx != -1 and stack_layout is not None:
+            stack_layout.takeAt(idx)
+        else:
+            self.stack.removeWidget(container)
+        if container is not widget:
+            container.hide()
             container.deleteLater()
-        widget.hide()
+        if not isValid(widget):
+            return
+        current_container = self._page_containers.get(widget)
+        if container is widget and current_container is not None and self.stack.currentWidget() is current_container:
+            widget.show()
+        elif current_container is None and widget.parentWidget() is not self.stack:
+            widget.hide()
 
     def _page_removed(self, index: int):
         # Qt 在显式移除或销毁 stack 页时都发出此信号，两个入口共用一次清理。
