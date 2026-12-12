@@ -476,6 +476,46 @@ class AutostartPatchTest(unittest.TestCase):
         _Controller.do_start = original
         self.assertEqual(ran, ["game"], "游戏必须照常启动")
 
+    def test_start_forwards_queued_launch_and_preserves_cancellation(self):
+        """使用框架实际入队的回调；只测直接 do_start() 会漏掉 from_queue。"""
+        from ok.core import start_controller
+
+        from src.patches import capture_backend_autostart_patch as patch_mod
+
+        class _Controller(start_controller.StartController):
+            pass
+
+        with (
+            mock.patch.object(patch_mod, "_PATCH_INSTALLED", False),
+            mock.patch.object(patch_mod, "ensure_capture_backend_before_game", return_value=False),
+            mock.patch.object(start_controller, "StartController", _Controller),
+            mock.patch.object(start_controller, "Handler"),
+            mock.patch.object(start_controller, "communicate"),
+        ):
+            patch_mod.install_capture_backend_autostart_patch()
+            controller = _Controller({}, mock.Mock())
+            controller._do_start = mock.Mock(return_value=True)
+            queued = []
+            controller.handler.post.side_effect = queued.append
+
+            controller.start()
+            self.assertTrue(queued.pop(0)())
+            controller._do_start.assert_called_once_with(None, False)
+            self.assertFalse(controller.starting)
+
+            task = object()
+            controller.start(task, exit_after=True)
+            self.assertTrue(controller.is_task_pending(task))
+            self.assertTrue(queued.pop(0)())
+            controller._do_start.assert_called_with(task, True)
+            self.assertFalse(controller.is_task_pending(task))
+
+            # 只吞掉 from_queue 而不向下传递，会把已取消的任务当作直接启动重新加入。
+            controller.start(task)
+            self.assertTrue(controller.cancel_task(task))
+            self.assertFalse(queued.pop(0)())
+            self.assertEqual(controller._do_start.call_count, 2)
+
     def test_install_is_idempotent(self):
         from src.patches import capture_backend_autostart_patch as patch_mod
 

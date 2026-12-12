@@ -25,6 +25,8 @@
 
 from __future__ import annotations
 
+from functools import wraps
+
 _PATCH_INSTALLED = False
 
 
@@ -66,14 +68,16 @@ def install_capture_backend_autostart_patch():
     logger = getattr(start_controller, "logger", None)
     original_do_start = start_controller.StartController.do_start
 
-    def do_start(self, task=None, exit_after=False):
+    # 透传框架的完整调用参数，包括 3.x 用来区分排队启动和直接启动的 from_queue。
+    @wraps(original_do_start)
+    def do_start(self, *args, **kwargs):
         try:
             if ensure_capture_backend_before_game() and logger is not None:
                 logger.info("capture backend is ready before starting the game")
         except Exception as exc:  # 拉起失败绝不能挡住游戏
             if logger is not None:
                 logger.error(f"ensure capture backend failed: {exc}")
-        return original_do_start(self, task, exit_after)
+        return original_do_start(self, *args, **kwargs)
 
     start_controller.StartController.do_start = do_start
     _PATCH_INSTALLED = True
