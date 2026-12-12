@@ -1361,6 +1361,54 @@ class TestOkScript3SkinAdaptation(unittest.TestCase):
         self.assertIs(card._config_content_built, False)
         self.assertIsNotNone(card._deferred_config_args)
 
+        # Partial mid-build failure (1st row succeeds, 2nd row raises) removes leaked widgets & allows clean retry
+        partial_default = {"first_flag": True, "second_flag": False}
+        partial_cfg = Config("partial_lazy_cfg", dict(partial_default), folder=self._tmp_cfg_dir.name)
+        partial_card = ConfigCard(
+            None,
+            "部分构建回滚",
+            partial_cfg,
+            "desc",
+            partial_default,
+            {},
+            {},
+            QIcon(),
+            defer_content=True,
+        )
+        self.addCleanup(partial_card.deleteLater)
+        real_config_widget = item_factory.config_widget
+        created_before_boom: list[QWidget] = []
+
+        def _fail_on_second_row(*args, **kwargs):
+            if len(created_before_boom) == 1:
+                raise RuntimeError("second_row_boom")
+            widget = real_config_widget(*args, **kwargs)
+            created_before_boom.append(widget)
+            return widget
+
+        with (
+            patch.object(item_factory, "config_widget", side_effect=_fail_on_second_row),
+            self.assertRaisesRegex(RuntimeError, "second_row_boom"),
+        ):
+            partial_card._ensure_config_content_built()
+        self.assertIs(partial_card._config_content_built, False)
+        self.assertIsNotNone(partial_card._deferred_config_args)
+        self.assertEqual(partial_card.viewLayout.count(), 0)
+        self.assertEqual(partial_card.__dict__.get("_config_widgets"), [])
+        self.assertEqual(partial_card.__dict__.get("_config_widget_by_key"), {})
+        self.assertEqual(len(created_before_boom), 1)
+        self.assertIsNone(created_before_boom[0].parent())
+
+        # Retry succeeds with exact 2 config rows + 1 operation row, and subsequent call reuses them
+        partial_card._ensure_config_content_built()
+        self.assertIs(partial_card._config_content_built, True)
+        self.assertEqual(len(partial_card.config_widgets), 2)
+        self.assertEqual(partial_card.viewLayout.count(), 3)
+        reused_widgets = list(partial_card.config_widgets)
+        partial_card._ensure_config_content_built()
+        self.assertEqual(partial_card.config_widgets, reused_widgets)
+        self.assertEqual(partial_card.viewLayout.count(), 3)
+
         # Running task locks newly built config widgets immediately upon lazy materialization
         task.running = True
         try:
