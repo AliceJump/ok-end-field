@@ -1240,8 +1240,48 @@ def _install_task_modules() -> None:
 
     factory_mod = _register_module("ok.ui.qt.tasks.ConfigItemFactory", {"config_widget": config_widget})
 
+    class _LazyConfigAttr:
+        def __init__(self, storage_name: str, default_factory):
+            self.storage_name = storage_name
+            self.default_factory = default_factory
+
+        def __get__(self, obj, objtype=None):
+            if obj is None:
+                return self
+            if getattr(obj, "_config_content_built", True) is False:
+                obj._ensure_config_content_built()
+            if self.storage_name not in obj.__dict__:
+                obj.__dict__[self.storage_name] = self.default_factory()
+            return obj.__dict__[self.storage_name]
+
+        def __set__(self, obj, value) -> None:
+            obj.__dict__[self.storage_name] = value
+
     class ConfigContentMixin:
+        config_widgets = _LazyConfigAttr("_config_widgets", list)
+        config_widget_by_key = _LazyConfigAttr("_config_widget_by_key", dict)
+        config_keys = _LazyConfigAttr("_config_keys", list)
+        sub_configs_rules = _LazyConfigAttr("_sub_configs_rules", dict)
+        sub_configs_controlled_keys = _LazyConfigAttr("_sub_configs_controlled_keys", dict)
+        reset_config = _LazyConfigAttr("_reset_config", lambda: None)
+
+        def _ensure_config_content_built(self) -> None:
+            if getattr(self, "_config_content_built", True) is not False:
+                return
+            args = getattr(self, "_deferred_config_args", None)
+            self._config_content_built = True
+            self._deferred_config_args = None
+            if args is not None:
+                try:
+                    self._init_config_content(*args)
+                except Exception:
+                    self._config_content_built = False
+                    self._deferred_config_args = args
+                    raise
+
         def _init_config_content(self, task, config, default_config, config_description, config_type) -> None:
+            self._config_content_built = True
+            self._deferred_config_args = None
             self.config = config
             self.config_widgets = []
             self.config_widget_by_key = {}
@@ -1257,7 +1297,8 @@ def _install_task_modules() -> None:
 
         def reset_clicked(self) -> None:
             self.config.reset_to_default()
-            self.update_config()
+            if getattr(self, "_config_content_built", True) is not False:
+                self.update_config()
 
         def add_buttons(self) -> None:
             if self.default_config or (self.task and getattr(self.task, "show_create_shortcut", False)):
@@ -1489,6 +1530,8 @@ def _install_task_modules() -> None:
             return True
 
         def update_config(self) -> None:
+            if getattr(self, "_config_content_built", True) is False:
+                return
             for widget in self.config_widgets:
                 widget.update_value()
             self.__apply_sub_config_visibility()
@@ -1504,14 +1547,35 @@ def _install_task_modules() -> None:
             config_description,
             config_type,
             config_icon,
+            *,
+            defer_content: bool = False,
         ) -> None:
             self._expand_enabled = True
-            super().__init__(resolve_icon(config_icon), _tr_app(name), _tr_app(description))
-            self._init_config_content(task, config, default_config, config_description, config_type)
+            self.task = task
+            self.config = config
+            self.default_config = default_config
+            self.config_description = config_description
+            self.config_type = config_type
+            if defer_content:
+                self._config_content_built = False
+                self._deferred_config_args = (task, config, default_config, config_description, config_type)
+                super().__init__(resolve_icon(config_icon), _tr_app(name), _tr_app(description))
+                from src.gui.EndfieldConfigContent import has_config_items
+
+                if not has_config_items(task, config, default_config, config_type):
+                    self._on_empty_config_content()
+                self._adjust_config_content_size()
+            else:
+                self._config_content_built = True
+                self._deferred_config_args = None
+                super().__init__(resolve_icon(config_icon), _tr_app(name), _tr_app(description))
+                self._init_config_content(task, config, default_config, config_description, config_type)
 
         def setExpand(self, isExpand: bool) -> None:
-            if isExpand and not self._expand_enabled:
-                return
+            if isExpand:
+                if not self._expand_enabled:
+                    return
+                self._ensure_config_content_built()
             super().setExpand(isExpand)
 
         def _on_empty_config_content(self) -> None:
@@ -1546,6 +1610,7 @@ def _install_task_modules() -> None:
                 task.config_description,
                 task.config_type,
                 config_icon=task.icon or FluentIcon.INFO,
+                defer_content=True,
             )
             self.task = task
             self.onetime = onetime
@@ -1610,6 +1675,12 @@ def _install_task_modules() -> None:
 
         def dispose(self) -> None:
             communicate.task.disconnect(self.update_buttons)
+
+        def _ensure_config_content_built(self) -> None:
+            was_unbuilt = getattr(self, "_config_content_built", True) is False
+            super()._ensure_config_content_built()
+            if was_unbuilt and hasattr(self, "all_buttons"):
+                self.update_buttons(self.task)
 
         def _compact_header(self) -> None:
             self.card.iconLabel.hide()

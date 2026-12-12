@@ -98,6 +98,7 @@ class GlobalConfigTab(CustomTab):
             option.config_description,
             option.config_type,
             option.icon,
+            defer_content=True,
         )
         # 标题即分组名（如「滑索配置」），ConfigCard 构造时已用 group_name 作为卡片标题
         self.add_widget(card)

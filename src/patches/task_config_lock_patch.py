@@ -55,6 +55,8 @@ def install_task_config_lock_patch():
 
     def update_buttons(self, task=None):
         original_update_buttons(self, task)
+        if getattr(self, "_config_content_built", True) is False:
+            return
         editable = is_task_config_editable(self.task)
         for widget in getattr(self, "config_widgets", ()):
             widget.setEnabled(editable)
