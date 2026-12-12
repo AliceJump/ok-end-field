@@ -6,6 +6,7 @@ import io
 import json
 import os
 import subprocess
+import tempfile
 import threading
 import time
 import zipfile
@@ -13,7 +14,7 @@ from pathlib import Path
 
 import requests
 from PIL import Image
-from PySide6.QtCore import QTimer
+from PySide6.QtCore import QCoreApplication, QTimer
 from PySide6.QtWidgets import QHBoxLayout, QWidget
 from qfluentwidgets import (
     BodyLabel,
@@ -32,11 +33,11 @@ from src.patches.log_zip_dedup import (
 )
 
 _PATCH_INSTALLED = False
+_log_worker: threading.Thread | None = None
 
 
 def _build_logs_zip(note_text: str = ""):
     from ok import Logger, og
-    from ok.gui.util.Alert import alert_error
     from ok.util.file import get_downloads_folder
 
     app_name = og.config.get("gui_title")
@@ -92,8 +93,10 @@ def _build_logs_zip(note_text: str = ""):
         return data
 
     downloads_path.mkdir(parents=True, exist_ok=True)
-    try:
-        with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zipf:
+    # Keep the last valid export intact if the snapshot or integrity check fails.
+    with tempfile.TemporaryDirectory(dir=downloads_path) as staging:
+        staged_path = Path(staging) / zip_path.name
+        with zipfile.ZipFile(staged_path, "w", zipfile.ZIP_DEFLATED) as zipf:
             zipf.writestr("info.txt", note_text or "")
 
             image_entries = []
@@ -124,33 +127,83 @@ def _build_logs_zip(note_text: str = ""):
                 )
                 logger.info(f"deduplicated {len(duplicates)} identical images, details in {DEDUP_INFO_FILENAME}")
 
-        with zipfile.ZipFile(zip_path, "r") as zipf:
+        with zipfile.ZipFile(staged_path, "r") as zipf:
             bad_name = zipf.testzip()
             if bad_name is not None:
                 raise RuntimeError(f"zip integrity check failed: {bad_name}")
-    except Exception as exc:
-        alert_error(f"{og.app.tr('Export failed')}: {exc}", tray=True)
-        logger.error("export_logs exception", exc)
-        raise
+        staged_path.replace(zip_path)
 
     return zip_path
 
 
-def _export_logs():
-    try:
-        zip_path = _build_logs_zip()
-        subprocess.run(["explorer", f"/select,{zip_path}"])
-    except Exception:
+def _notify_log_result(message: str, *, error: bool = False, detail: str = ""):
+    def notify():
+        from ok import og
+        from ok.gui.util.Alert import alert_error, alert_info
+
+        alert = alert_error if error else alert_info
+        title = og.app.tr(message)
+        alert(f"{title}: {detail}" if detail else title, tray=True)
+
+    app = QCoreApplication.instance()
+    if app is not None and not QCoreApplication.closingDown():
+        QTimer.singleShot(0, app, notify)
+
+
+def _start_log_job(*, upload: bool = False):
+    # All three entry points are GUI slots. Upload retries reopen the same ZIP,
+    # so keep it reserved until the last attempt (not just until compression).
+    global _log_worker
+    from ok import Logger
+    from ok.gui.util.Alert import alert_info
+
+    def busy():
+        if _log_worker is None or not _log_worker.is_alive():
+            return False
+        alert_info(f"{_log_worker.name}…")
+        return True
+
+    if busy():
         return
+
+    # The modal prompt runs a nested event loop; recheck before reserving the ZIP.
+    note = _prompt_upload_note() if upload else ""
+    if upload and (not note or busy()):
+        return
+
+    failure = "Upload failed" if upload else "Export failed"
+
+    def run():
+        try:
+            if upload:
+                _upload_logs_bg(note)
+            else:
+                zip_path = _build_logs_zip()
+                subprocess.run(["explorer", f"/select,{zip_path}"])
+        except Exception as exc:
+            Logger.get_logger(__name__).error("log job failed", exc)
+            _notify_log_result(failure, error=True, detail=str(exc))
+
+    label = _upload_label() if upload else QCoreApplication.translate("StartTab", "Export Logs")
+    _log_worker = threading.Thread(target=run, name=label, daemon=True)
+    try:
+        _log_worker.start()
+    except RuntimeError as exc:
+        _notify_log_result(failure, error=True, detail=str(exc))
+        return
+    alert_info(f"{label}…")
+
+
+def _export_logs():
+    _start_log_job()
 
 
 def _upload_logs_bg(note_text: str = ""):
     from ok import Logger, og
-    from ok.gui.util.Alert import alert_error, alert_info
 
     upload_api = (og.config.get("log_upload_api") or "").strip()
     if not upload_api:
-        alert_error(og.app.tr("Please configure log upload api in config"), tray=True)
+        _notify_log_result("Please configure log upload api in config", error=True)
         return
 
     zip_path = _build_logs_zip(note_text)
@@ -171,7 +224,7 @@ def _upload_logs_bg(note_text: str = ""):
                     timeout=(10, 900),
                 )
             response.raise_for_status()
-            alert_info(og.app.tr("Upload succeeded"), tray=True)
+            _notify_log_result("Upload succeeded")
             return
         except Exception as exc:
             last_exc = exc
@@ -179,7 +232,7 @@ def _upload_logs_bg(note_text: str = ""):
             if attempt < 3:
                 time.sleep(2 ** (attempt - 1))
 
-    alert_error(f"{og.app.tr('Upload failed')}: {last_exc}", tray=True)
+    _notify_log_result("Upload failed", error=True, detail=str(last_exc))
     logger.error("upload_logs exception", last_exc)
 
 
@@ -414,13 +467,7 @@ def _prompt_upload_note() -> str:
 
 
 def _upload_logs():
-    note_text = _prompt_upload_note()
-    if not note_text:
-        return
-
-    worker = threading.Thread(target=_upload_logs_bg, args=(note_text,))
-    worker.daemon = True
-    worker.start()
+    _start_log_job(upload=True)
 
 
 def _upload_label() -> str:
