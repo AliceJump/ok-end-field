@@ -15,6 +15,7 @@ first import or when ``install_ok_qt_compat()`` is called explicitly.
 
 from __future__ import annotations
 
+import contextlib
 import importlib
 import importlib.abc
 import importlib.machinery
@@ -1240,8 +1241,97 @@ def _install_task_modules() -> None:
 
     factory_mod = _register_module("ok.ui.qt.tasks.ConfigItemFactory", {"config_widget": config_widget})
 
+    class _LazyConfigAttr:
+        def __init__(self, storage_name: str, default_factory):
+            self.storage_name = storage_name
+            self.default_factory = default_factory
+
+        def __get__(self, obj, objtype=None):
+            if obj is None:
+                return self
+            if getattr(obj, "_config_content_built", True) is False:
+                obj._ensure_config_content_built()
+            if self.storage_name not in obj.__dict__:
+                obj.__dict__[self.storage_name] = self.default_factory()
+            return obj.__dict__[self.storage_name]
+
+        def __set__(self, obj, value) -> None:
+            obj.__dict__[self.storage_name] = value
+
     class ConfigContentMixin:
+        config_widgets = _LazyConfigAttr("_config_widgets", list)
+        config_widget_by_key = _LazyConfigAttr("_config_widget_by_key", dict)
+        config_keys = _LazyConfigAttr("_config_keys", list)
+        sub_configs_rules = _LazyConfigAttr("_sub_configs_rules", dict)
+        sub_configs_controlled_keys = _LazyConfigAttr("_sub_configs_controlled_keys", dict)
+        reset_config = _LazyConfigAttr("_reset_config", lambda: None)
+
+        def _rollback_failed_config_build(self, existing_widgets: list[Any]) -> None:
+            existing_ids = {id(widget) for widget in existing_widgets}
+            built_widgets = list(self.__dict__.get("_config_widgets", ()))
+            for signal, slot in list(self.__dict__.get("_content_signal_connections", ())):
+                with contextlib.suppress(RuntimeError, TypeError):
+                    signal.disconnect(slot)
+            self._content_signal_connections = []
+
+            cleaned_ids: set[int] = set()
+            view_layout = getattr(self, "viewLayout", None)
+            if view_layout is not None:
+                for index in range(view_layout.count() - 1, -1, -1):
+                    item = view_layout.itemAt(index)
+                    widget = item.widget() if item is not None else None
+                    if widget is None or id(widget) in existing_ids:
+                        continue
+                    view_layout.takeAt(index)
+                    widget.hide()
+                    widget.setParent(None)
+                    widget.deleteLater()
+                    cleaned_ids.add(id(widget))
+            for widget in built_widgets:
+                if widget is None or id(widget) in existing_ids or id(widget) in cleaned_ids:
+                    continue
+                if view_layout is not None:
+                    view_layout.removeWidget(widget)
+                widget.hide()
+                widget.setParent(None)
+                widget.deleteLater()
+
+            self.config_widgets = []
+            self.config_widget_by_key = {}
+            self.config_keys = []
+            self.sub_configs_rules = {}
+            self.sub_configs_controlled_keys = {}
+            self.reset_config = None
+
+        def _ensure_config_content_built(self) -> None:
+            if getattr(self, "_config_content_built", True) is not False:
+                return
+            args = getattr(self, "_deferred_config_args", None)
+            view_layout = getattr(self, "viewLayout", None)
+            existing_widgets = (
+                [
+                    item.widget()
+                    for index in range(view_layout.count())
+                    if (item := view_layout.itemAt(index)) is not None and item.widget() is not None
+                ]
+                if view_layout is not None
+                else []
+            )
+            self._config_content_built = True
+            self._deferred_config_args = None
+            if args is not None:
+                try:
+                    self._init_config_content(*args)
+                except Exception:
+                    self._rollback_failed_config_build(existing_widgets)
+                    self._config_content_built = False
+                    self._deferred_config_args = args
+                    raise
+
         def _init_config_content(self, task, config, default_config, config_description, config_type) -> None:
+            self._config_content_built = True
+            self._deferred_config_args = None
+            self._content_signal_connections = []
             self.config = config
             self.config_widgets = []
             self.config_widget_by_key = {}
@@ -1257,7 +1347,8 @@ def _install_task_modules() -> None:
 
         def reset_clicked(self) -> None:
             self.config.reset_to_default()
-            self.update_config()
+            if getattr(self, "_config_content_built", True) is not False:
+                self.update_config()
 
         def add_buttons(self) -> None:
             if self.default_config or (self.task and getattr(self.task, "show_create_shortcut", False)):
@@ -1271,11 +1362,13 @@ def _install_task_modules() -> None:
                     self.reset_config = PushButton(FluentIcon.CANCEL, reset_text)
                     buttons_layout.addWidget(self.reset_config)
                     self.reset_config.clicked.connect(self.reset_clicked)
+                    self._content_signal_connections.append((self.reset_config.clicked, self.reset_clicked))
                 if self.task and getattr(self.task, "show_create_shortcut", False):
                     shortcut_text = QCoreApplication.translate("ConfigCard", "Add Start Menu Shortcut")
                     create_shortcut = PushButton(FluentIcon.LINK, shortcut_text)
                     buttons_layout.addWidget(create_shortcut)
                     create_shortcut.clicked.connect(self.task.create_shortcut)
+                    self._content_signal_connections.append((create_shortcut.clicked, self.task.create_shortcut))
 
         def __initWidget(self) -> None:
             self.viewLayout.setSpacing(0)
@@ -1366,11 +1459,20 @@ def _install_task_modules() -> None:
                 combo_box = getattr(widget, "combo_box", None)
                 if combo_box is not None:
                     combo_box.currentTextChanged.connect(self.__apply_sub_config_visibility)
+                    self._content_signal_connections.append(
+                        (combo_box.currentTextChanged, self.__apply_sub_config_visibility)
+                    )
                 switch_button = getattr(widget, "switch_button", None)
                 if switch_button is not None and hasattr(switch_button, "checkedChanged"):
                     switch_button.checkedChanged.connect(self.__apply_sub_config_visibility)
+                    self._content_signal_connections.append(
+                        (switch_button.checkedChanged, self.__apply_sub_config_visibility)
+                    )
                 for check_box in getattr(widget, "check_boxes", []):
                     check_box.checkStateChanged.connect(self.__apply_sub_config_visibility)
+                    self._content_signal_connections.append(
+                        (check_box.checkStateChanged, self.__apply_sub_config_visibility)
+                    )
             self.__apply_sub_config_visibility()
 
         def __collect_sub_configs_rules(self) -> dict:
@@ -1489,6 +1591,8 @@ def _install_task_modules() -> None:
             return True
 
         def update_config(self) -> None:
+            if getattr(self, "_config_content_built", True) is False:
+                return
             for widget in self.config_widgets:
                 widget.update_value()
             self.__apply_sub_config_visibility()
@@ -1504,14 +1608,35 @@ def _install_task_modules() -> None:
             config_description,
             config_type,
             config_icon,
+            *,
+            defer_content: bool = False,
         ) -> None:
             self._expand_enabled = True
-            super().__init__(resolve_icon(config_icon), _tr_app(name), _tr_app(description))
-            self._init_config_content(task, config, default_config, config_description, config_type)
+            self.task = task
+            self.config = config
+            self.default_config = default_config
+            self.config_description = config_description
+            self.config_type = config_type
+            if defer_content:
+                self._config_content_built = False
+                self._deferred_config_args = (task, config, default_config, config_description, config_type)
+                super().__init__(resolve_icon(config_icon), _tr_app(name), _tr_app(description))
+                from src.gui.EndfieldConfigContent import has_config_items
+
+                if not has_config_items(task, config, default_config, config_type):
+                    self._on_empty_config_content()
+                self._adjust_config_content_size()
+            else:
+                self._config_content_built = True
+                self._deferred_config_args = None
+                super().__init__(resolve_icon(config_icon), _tr_app(name), _tr_app(description))
+                self._init_config_content(task, config, default_config, config_description, config_type)
 
         def setExpand(self, isExpand: bool) -> None:
-            if isExpand and not self._expand_enabled:
-                return
+            if isExpand:
+                if not self._expand_enabled:
+                    return
+                self._ensure_config_content_built()
             super().setExpand(isExpand)
 
         def _on_empty_config_content(self) -> None:
@@ -1546,6 +1671,7 @@ def _install_task_modules() -> None:
                 task.config_description,
                 task.config_type,
                 config_icon=task.icon or FluentIcon.INFO,
+                defer_content=True,
             )
             self.task = task
             self.onetime = onetime
@@ -1610,6 +1736,12 @@ def _install_task_modules() -> None:
 
         def dispose(self) -> None:
             communicate.task.disconnect(self.update_buttons)
+
+        def _ensure_config_content_built(self) -> None:
+            was_unbuilt = getattr(self, "_config_content_built", True) is False
+            super()._ensure_config_content_built()
+            if was_unbuilt and hasattr(self, "all_buttons"):
+                self.update_buttons(self.task)
 
         def _compact_header(self) -> None:
             self.card.iconLabel.hide()

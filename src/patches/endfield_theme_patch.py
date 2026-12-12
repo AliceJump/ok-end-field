@@ -1356,12 +1356,15 @@ def _restructure_kit_shell_layout(window: Any) -> None:
             sub_layout.removeWidget(window.content_layer)
 
     window.stack.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
+    window.stack.setMinimumSize(0, 0)
     window.content_layer.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
     window.content_layer.setMinimumSize(0, 0)
     window.body.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
     window.body.setMinimumSize(0, 0)
+    window.navigation.setMinimumHeight(0)
+    window.navigation.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Ignored)
     window.run_bar.setMinimumWidth(0)
-    for target_w in (window, window.body, window.content_layer, window.run_bar):
+    for target_w in (window, window.body, window.content_layer, window.stack, window.run_bar):
         lay = QWidget.layout(target_w)
         if lay is not None:
             lay.setSizeConstraint(QLayout.SizeConstraint.SetNoConstraint)
@@ -1572,6 +1575,7 @@ def install_endfield_theme_patch() -> None:
                     if isValid(tasks_page):
                         with suppress(Exception):
                             tasks_page.dispose()
+                            tasks_page.setParent(None)
                             tasks_page.deleteLater()
                     self.tasks_page = None
 
@@ -1595,6 +1599,7 @@ def install_endfield_theme_patch() -> None:
                     with suppress(Exception):
                         if hasattr(old_setting_tab, "dispose"):
                             old_setting_tab.dispose()
+                        old_setting_tab.setParent(None)
                         old_setting_tab.deleteLater()
 
                 # Replace LazyPage(global_config_tab) (e.g. Notification) with Endfield's numbered GlobalConfigTab(Tab)
@@ -1625,6 +1630,7 @@ def install_endfield_theme_patch() -> None:
                             break
                     if old_cfg_tab is not None and old_cfg_tab is not new_cfg_tab:
                         with suppress(Exception):
+                            old_cfg_tab.setParent(None)
                             old_cfg_tab.deleteLater()
                     rebuilt_global_tabs.append((cfg_obj, new_cfg_tab))
                 self.global_config_tabs = rebuilt_global_tabs
@@ -1647,6 +1653,22 @@ def install_endfield_theme_patch() -> None:
                 routed_tabs = route_endfield_tabs(pending_tabs, self.app.tr)
 
                 _restructure_kit_shell_layout(self)
+                if self.minimumWidth() == 0 and self.minimumHeight() == 0:
+                    raw_cfg = getattr(self, "config", None) or {}
+                    raw_gui = raw_cfg.get("gui") if isinstance(raw_cfg, dict) else None
+                    raw_ws = raw_gui.get("window_size") if isinstance(raw_gui, dict) else None
+                    if raw_ws is None and isinstance(raw_cfg, dict):
+                        raw_ws = raw_cfg.get("window_size")
+                    if isinstance(raw_ws, dict) and ("min_width" in raw_ws or "min_height" in raw_ws):
+                        with suppress(TypeError, ValueError):
+                            min_w = max(0, int(raw_ws.get("min_width", 0)))
+                            min_h = max(0, int(raw_ws.get("min_height", 0)))
+                            screen_obj = self.screen()
+                            avail = screen_obj.availableGeometry() if screen_obj is not None else None
+                            if avail is not None and avail.width() > 0 and avail.height() > 0:
+                                min_w = min(min_w, avail.width())
+                                min_h = min(min_h, avail.height())
+                            self.setMinimumSize(min_w, min_h)
                 self._endfield_tri_strip = EndfieldTriStrip(self)
                 install_window_size_button(self)
 
@@ -2549,6 +2571,29 @@ def patch_theme_acceleration() -> None:
             logger.info("SettingTab.setTheme accelerated with lazy=True")
     except Exception as exc:
         logger.debug("Failed to patch SettingTab.setTheme: %s", exc)
+
+    try:
+        from ok.ui.qt.util import touch_scroll  # type: ignore
+
+        guard_cls = getattr(touch_scroll, "_TouchScrollClickGuard", None)
+        orig_filter = getattr(guard_cls, "eventFilter", None)
+        if guard_cls is not None and orig_filter is not None and not getattr(orig_filter, "_endfield_patched", False):
+            press_type = QEvent.Type.MouseButtonPress
+            release_type = QEvent.Type.MouseButtonRelease
+
+            def _fast_touch_event_filter(self: Any, obj: Any, event: Any) -> bool:
+                if not getattr(self, "_active", True):
+                    return False
+                etype = event.type()
+                if etype != press_type and (etype != release_type or not getattr(self, "dragged", False)):
+                    return False
+                return orig_filter(self, obj, event)
+
+            _fast_touch_event_filter._endfield_patched = True  # type: ignore
+            guard_cls.eventFilter = _fast_touch_event_filter
+            logger.info("touch_scroll eventFilter accelerated with mouse-event short-circuit")
+    except Exception as exc:
+        logger.debug("Failed to patch touch_scroll eventFilter: %s", exc)
 
 
 def patch_ok_style_sheet_override() -> None:

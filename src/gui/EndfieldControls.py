@@ -393,6 +393,8 @@ def install_kit_button_paint() -> None:
     orig_set_min_width = Button.setMinimumWidth
     orig_set_max_width = Button.setMaximumWidth
     orig_set_fixed_size = Button.setFixedSize
+    orig_set_min_size = Button.setMinimumSize
+    orig_set_max_size = Button.setMaximumSize
 
     def _fonts(self: Any) -> tuple[QFont, QFont]:
         small = self._size == "small"
@@ -429,6 +431,14 @@ def install_kit_button_paint() -> None:
         self._ef_icon_only_min_width = None
         self._ef_icon_only_max_width = None
         orig_set_fixed_size(self, *args)
+
+    def button_set_min_size(self: Any, *args: Any) -> None:
+        self._ef_icon_only_min_width = None
+        orig_set_min_size(self, *args)
+
+    def button_set_max_size(self: Any, *args: Any) -> None:
+        self._ef_icon_only_max_width = None
+        orig_set_max_size(self, *args)
 
     def button_update_icon_only(self: Any) -> None:
         icon_only = (
@@ -698,6 +708,8 @@ def install_kit_button_paint() -> None:
     Button.setMinimumWidth = button_set_min_width
     Button.setMaximumWidth = button_set_max_width
     Button.setFixedSize = button_set_fixed_size
+    Button.setMinimumSize = button_set_min_size
+    Button.setMaximumSize = button_set_max_size
     Button.__init__ = button_init
     Button.setText = button_set_text
     Button.set_hint = button_set_hint

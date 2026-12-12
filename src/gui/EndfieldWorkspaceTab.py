@@ -370,6 +370,8 @@ class EndfieldWorkspaceTab(QWidget):
     ):
         super().__init__(parent)
         self.setObjectName(f"{category_code.lower()}_workspace")
+        self.setProperty("skip_transition", True)
+        self.setMinimumSize(0, 0)
         self.category_code = category_code
         self.category_title = category_title
         self.child_tabs: list[tuple[str, Any, QWidget]] = []
@@ -465,6 +467,8 @@ class EndfieldWorkspaceTab(QWidget):
 
         self.stack = QStackedWidget(self)
         self.stack.setObjectName("EndfieldWorkspaceStack")
+        self.stack.setMinimumSize(0, 0)
+        self.stack.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Ignored)
         # 必须带选择器：裸写会级联到子孙控件的原生提示框，透明底的提示窗显示为黑块
         self.stack.setStyleSheet("#EndfieldWorkspaceStack { background: transparent; }")
 
@@ -675,9 +679,10 @@ class EndfieldWorkspaceTab(QWidget):
         if not isValid(widget):
             return
         current_container = self._page_containers.get(widget)
-        if container is widget and current_container is not None and self.stack.currentWidget() is current_container:
-            widget.show()
-        elif current_container is None and widget.parentWidget() is not self.stack:
+        if current_container is not None:
+            if current_container is not widget or self.stack.currentWidget() is widget:
+                widget.show()
+        elif widget.parentWidget() is not self.stack:
             widget.hide()
 
     def _page_removed(self, index: int):

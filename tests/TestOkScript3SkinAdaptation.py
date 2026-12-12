@@ -1246,6 +1246,320 @@ class TestOkScript3SkinAdaptation(unittest.TestCase):
         )
         subprocess.check_call([sys.executable, "-c", util_order_code])
 
+    def test_workspace_remove_page_wrapped_readd_and_button_size_ownership(self):
+        from ok.ui.qt.kit import Button
+        from PySide6.QtCore import QSize
+        from PySide6.QtWidgets import QLabel, QVBoxLayout
+
+        ws = EndfieldWorkspaceTab("TEST", "测试工作区", [])
+        self.addCleanup(ws.deleteLater)
+        self.assertTrue(bool(ws.property("skip_transition")))
+        self.assertEqual(ws.minimumSize(), QSize(0, 0))
+        self.assertEqual(ws.stack.minimumSize(), QSize(0, 0))
+        ws.resize(800, 500)
+        ws.show()
+
+        pa = QLabel("Page A")
+        pb = QLabel("Page B")
+        pc = QLabel("Page C")
+        ws.add_page(pa, "A")
+        ws.add_page(pb, "B")
+        ws.add_page(pc, "C")
+        ws.switch_to_child(pa)
+        self.app.processEvents()
+
+        # Re-add pb inside a wrapper container synchronously during widgetRemoved while pa remains active
+        readded_b = [False]
+        wrap = QWidget()
+
+        def _readd_wrapped(_idx: int) -> None:
+            if not readded_b[0] and not ws.has_child(pb):
+                readded_b[0] = True
+                lay = QVBoxLayout(wrap)
+                lay.addWidget(pb)
+                ws.add_page(pb, "B Wrapped", container=wrap)
+
+        ws.stack.widgetRemoved.connect(_readd_wrapped)
+        try:
+            ws.remove_page(pb)
+            self.app.processEvents()
+        finally:
+            ws.stack.widgetRemoved.disconnect(_readd_wrapped)
+
+        self.assertFalse(pb.isVisible())
+        self.assertFalse(pb.isHidden())
+        ws.switch_to_child(pb)
+        self.app.processEvents()
+        self.assertTrue(pb.isVisible())
+
+        # Re-add pc directly (no wrapper) synchronously during widgetRemoved while pb remains active
+        readded_c = [False]
+
+        def _readd_direct(_idx: int) -> None:
+            if not readded_c[0] and not ws.has_child(pc):
+                readded_c[0] = True
+                ws.add_page(pc, "C Direct")
+
+        ws.stack.widgetRemoved.connect(_readd_direct)
+        try:
+            ws.remove_page(pc)
+            self.app.processEvents()
+        finally:
+            ws.stack.widgetRemoved.disconnect(_readd_direct)
+
+        self.assertFalse(pc.isVisible())
+        ws.switch_to_child(pc)
+        self.app.processEvents()
+        self.assertTrue(pc.isVisible())
+        ws.hide()
+
+        # Icon-only Button setMinimumSize / setMaximumSize releases icon-only width ownership
+        b_min = Button("", icon="play")
+        self.addCleanup(b_min.deleteLater)
+        h = b_min.height()
+        b_min.setMinimumSize(h, h)
+        b_min.setText("Run")
+        self.assertEqual(b_min.minimumWidth(), h)
+
+        b_max = Button("", icon="play")
+        self.addCleanup(b_max.deleteLater)
+        b_max.setMaximumSize(QSize(h, h))
+        b_max.setText("Run")
+        self.assertEqual(b_max.maximumWidth(), h)
+
+    def test_deferred_config_card_touch_scroll_filter_and_window_min_bounds(self):
+        import ok.ui.qt.tasks.ConfigItemFactory as item_factory
+        from ok.ui.qt.tasks.ConfigCard import ConfigCard
+        from ok.ui.qt.tasks.TaskCard import TaskCard
+        from ok.ui.qt.util import touch_scroll
+        from PySide6.QtCore import QSize
+        from PySide6.QtGui import QMouseEvent
+
+        from src.gui.components.EndfieldTacticalDrawer import card_has_configuration, open_card_drawer
+
+        # 1. Deferred TaskCard & ConfigCard lazy construction, lock sync, and exception rollback
+        task = _SampleCombatTask()
+        with patch.object(item_factory, "config_widget", wraps=item_factory.config_widget) as spy_factory:
+            card = TaskCard(task, True)
+            self.addCleanup(card.deleteLater)
+            self.assertEqual(spy_factory.call_count, 0)
+            self.assertIs(card._config_content_built, False)
+            self.assertTrue(card_has_configuration(card))
+
+            # Background update_config & update_buttons while collapsed must not allocate widgets
+            card.update_config()
+            card.update_buttons(task)
+            self.assertIs(card._config_content_built, False)
+            self.assertEqual(spy_factory.call_count, 0)
+
+        # Mid-build exception rolls back _config_content_built and preserves _deferred_config_args
+        with (
+            patch.object(item_factory, "config_widget", side_effect=RuntimeError("lazy_build_boom")),
+            self.assertRaisesRegex(RuntimeError, "lazy_build_boom"),
+        ):
+            card._ensure_config_content_built()
+        self.assertIs(card._config_content_built, False)
+        self.assertIsNotNone(card._deferred_config_args)
+
+        # Partial mid-build failure (1st row succeeds, 2nd row raises) removes leaked widgets & allows clean retry
+        partial_default = {"first_flag": True, "second_flag": False}
+        partial_cfg = Config("partial_lazy_cfg", dict(partial_default), folder=self._tmp_cfg_dir.name)
+        partial_card = ConfigCard(
+            None,
+            "部分构建回滚",
+            partial_cfg,
+            "desc",
+            partial_default,
+            {},
+            {},
+            QIcon(),
+            defer_content=True,
+        )
+        self.addCleanup(partial_card.deleteLater)
+        real_config_widget = item_factory.config_widget
+        created_before_boom: list[QWidget] = []
+
+        def _fail_on_second_row(*args, **kwargs):
+            if len(created_before_boom) == 1:
+                raise RuntimeError("second_row_boom")
+            widget = real_config_widget(*args, **kwargs)
+            created_before_boom.append(widget)
+            return widget
+
+        with (
+            patch.object(item_factory, "config_widget", side_effect=_fail_on_second_row),
+            self.assertRaisesRegex(RuntimeError, "second_row_boom"),
+        ):
+            partial_card._ensure_config_content_built()
+        self.assertIs(partial_card._config_content_built, False)
+        self.assertIsNotNone(partial_card._deferred_config_args)
+        self.assertEqual(partial_card.viewLayout.count(), 0)
+        self.assertEqual(partial_card.__dict__.get("_config_widgets"), [])
+        self.assertEqual(partial_card.__dict__.get("_config_widget_by_key"), {})
+        self.assertEqual(len(created_before_boom), 1)
+        self.assertIsNone(created_before_boom[0].parent())
+
+        # Retry succeeds with exact 2 config rows + 1 operation row, and subsequent call reuses them
+        partial_card._ensure_config_content_built()
+        self.assertIs(partial_card._config_content_built, True)
+        self.assertEqual(len(partial_card.config_widgets), 2)
+        self.assertEqual(partial_card.viewLayout.count(), 3)
+        reused_widgets = list(partial_card.config_widgets)
+        partial_card._ensure_config_content_built()
+        self.assertEqual(partial_card.config_widgets, reused_widgets)
+        self.assertEqual(partial_card.viewLayout.count(), 3)
+
+        # Running task locks newly built config widgets immediately upon lazy materialization
+        task.running = True
+        try:
+            host = QWidget()
+            self.addCleanup(host.deleteLater)
+            from PySide6.QtWidgets import QVBoxLayout
+
+            lay = QVBoxLayout(host)
+            lay.addWidget(card)
+            host.resize(900, 600)
+            host.show()
+            self.app.processEvents()
+            drawer = open_card_drawer(card)
+            self.assertIsNotNone(drawer)
+            self.assertIs(card._config_content_built, True)
+            self.assertEqual(len(card.config_widgets), 1)
+            self.assertFalse(card.config_widgets[0].isEnabled())
+            drawer.close_drawer()
+            host.hide()
+        finally:
+            task.running = False
+        card.dispose()
+
+        # Empty deferred ConfigCard hides expandButton without building row widgets
+        empty_cfg = Config("empty_lazy_cfg", {}, folder=self._tmp_cfg_dir.name)
+        empty_card = ConfigCard(None, "空配置", empty_cfg, "desc", {}, {}, {}, QIcon(), defer_content=True)
+        self.addCleanup(empty_card.deleteLater)
+        self.assertIs(empty_card._config_content_built, False)
+        self.assertFalse(card_has_configuration(empty_card))
+        self.assertTrue(empty_card.card.expandButton.isHidden())
+
+        # 2. touch_scroll._TouchScrollClickGuard short-circuits non-mouse events
+        from PySide6.QtWidgets import QScrollArea
+
+        scroll_area = QScrollArea()
+        scroll_content = QWidget()
+        scroll_area.setWidget(scroll_content)
+        self.addCleanup(scroll_area.deleteLater)
+        touch_scroll.enable_touch_scrolling(scroll_area)
+        guard = scroll_area._touch_scroll_click_guard
+        self.addCleanup(lambda: self.app.removeEventFilter(guard))
+        with patch.object(guard, "_is_content_widget", wraps=guard._is_content_widget) as spy_is_content:
+            self.assertFalse(guard.eventFilter(scroll_content, QEvent(QEvent.Type.StyleChange)))
+            self.assertFalse(guard.eventFilter(scroll_content, QEvent(QEvent.Type.Polish)))
+            self.assertEqual(spy_is_content.call_count, 0)
+            press_ev = QMouseEvent(
+                QEvent.Type.MouseButtonPress,
+                QPointF(4, 4),
+                QPointF(4, 4),
+                Qt.MouseButton.LeftButton,
+                Qt.MouseButton.LeftButton,
+                Qt.KeyboardModifier.NoModifier,
+            )
+            guard.eventFilter(scroll_content, press_ev)
+            self.assertGreaterEqual(spy_is_content.call_count, 1)
+
+        # 3. MainWindow honors 600x450 minimum window size & skips workspace opacity transition
+        exit_event = ExitEvent()
+        self.addCleanup(exit_event.set)
+        basic_cfg = {
+            "Start/Stop": "F9",
+            "Auto Start Game When App Starts": False,
+            "Kill Launcher After Start": False,
+            "Minimize Window to System Tray when Closing": False,
+        }
+        global_cfg = MagicMock()
+        global_cfg.get_config.return_value = basic_cfg
+        global_cfg.get_all_visible_configs.return_value = []
+        device_mgr = MagicMock()
+        device_mgr.config = {"capture": "windows", "selected_hwnd": 0}
+        device_mgr.windows_capture_config = {"capture_method": ["WGC"]}
+        device_mgr.get_preferred_device.return_value = None
+        device_mgr.devices = []
+        device_mgr.child_session_config = None
+        executor = MagicMock()
+        executor.global_config = global_cfg
+        executor.basic_options = basic_cfg
+        executor.paused = True
+        executor.debug = False
+        executor.connected = MagicMock(return_value=False)
+        executor.current_task = None
+        executor.active_trigger_task_count.return_value = 0
+        executor.onetime_tasks = [_SampleDailyTask(executor), _SampleCombatTask(executor)]
+        executor.trigger_tasks = []
+        app_stub = SimpleNamespace(
+            app=self.app,
+            tr=lambda s: s,
+            about="Endfield Tactical UI",
+            updater=None,
+            start_controller=MagicMock(starting=False),
+            exit_event=exit_event,
+            quit=MagicMock(),
+        )
+        app_cfg = {
+            "config_folder": self._tmp_cfg_dir.name,
+            "window_size": {"width": 1440, "height": 900, "min_width": 600, "min_height": 450},
+        }
+        og.config = app_cfg
+        og.executor = executor
+        og.device_manager = device_mgr
+        og.handler = MagicMock()
+        og.app = app_stub
+        og.my_app = app_stub
+        og.task_manager = SimpleNamespace(
+            has_custom=False, task_folder=self._tmp_cfg_dir.name, imported_scripts={}, task_errors={}
+        )
+        og.ok = SimpleNamespace(
+            args={},
+            start_runtime=MagicMock(),
+            take_deferred_mcp_start=MagicMock(return_value=False),
+            quit=MagicMock(),
+        )
+        with patch("ok.ui.qt.MainWindow.create_app_shortcut"), patch.object(MainWindow, "_startup_update_check"):
+            win = MainWindow(
+                app_stub,
+                app_cfg,
+                {
+                    "window_width": 1440,
+                    "window_height": 900,
+                    "window_x": 40,
+                    "window_y": 40,
+                    "window_maximized": False,
+                    "navigation_expanded": True,
+                },
+                QIcon(),
+                "ok-ef",
+                "v3.0.18-minsize",
+                debug=False,
+                about="Endfield Tactical UI",
+                exit_event=exit_event,
+                global_config=global_cfg,
+                executor=executor,
+                handler=og.handler,
+            )
+            try:
+                self.assertEqual(win.minimumSize(), QSize(600, 450))
+                win.show()
+                self.app.processEvents()
+                env_ws = win._endfield_workspaces[0]
+                win.switch_to(env_ws)
+                self.assertIsNone(env_ws.graphicsEffect())
+                self.assertFalse(win.stack.is_animating())
+                win.resize(600, 450)
+                self.app.processEvents()
+                self.assertEqual((win.width(), win.height()), (600, 450))
+            finally:
+                win.dispose()
+                win.hide()
+                win.deleteLater()
+                self.app.processEvents()
+
 
 if __name__ == "__main__":
     unittest.main()

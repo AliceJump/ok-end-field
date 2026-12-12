@@ -20,7 +20,7 @@ from PySide6.QtWidgets import (  # type: ignore
 from qfluentwidgets import FluentIcon, Theme, qconfig  # type: ignore
 from shiboken6 import isValid  # type: ignore
 
-from src.gui.EndfieldConfigContent import has_operation_row, has_task_configuration
+from src.gui.EndfieldConfigContent import has_config_items, has_operation_row, has_task_configuration
 from src.gui.EndfieldPrimitives import EndfieldActionButton, EndfieldHeader, ui_tr
 from src.gui.EndfieldTheme import palette
 from src.gui.EndfieldTypography import field_font, ui_font
@@ -130,6 +130,13 @@ def show_drawer(host, opener):
 
 
 def card_has_configuration(card):
+    if getattr(card, "_config_content_built", True) is False:
+        return has_config_items(
+            getattr(card, "task", None),
+            getattr(card, "config", None),
+            getattr(card, "default_config", None),
+            getattr(card, "config_type", None),
+        )
     if hasattr(card, "config_widgets"):
         return bool(card.config_widgets) or has_operation_row(card.default_config, card.task)
     return bool(card.view.findChildren(QAbstractButton))
@@ -359,6 +366,11 @@ class EndfieldTacticalDrawer(QFrame):
         """Borrow native fields; closing returns them to the original card."""
         if not card_has_configuration(card):
             return False
+        ensure_built = getattr(card, "_ensure_config_content_built", None)
+        if callable(ensure_built):
+            ensure_built()
+            if not card_has_configuration(card):
+                return False
         if card is self._source_card:
             self._show_panel(getattr(card, "_endfield_drawer_title", card.card.titleLabel.text()))
             return True
