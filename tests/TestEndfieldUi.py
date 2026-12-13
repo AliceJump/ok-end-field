@@ -985,6 +985,393 @@ class CombatSettingsTest(unittest.TestCase):
         self.assertTrue(fields[KEY_LEGACY_COMBAT_MODE].isHidden())
 
 
+class PendingLaunchControlsTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = test_application()
+
+    def setUp(self):
+        from unittest.mock import MagicMock
+
+        from ok import BaseTask
+        from ok.core import start_controller
+
+        from src.patches import capture_backend_autostart_patch
+        from src.patches.pending_start_patch import install_pending_start_patch
+
+        class Controller(start_controller.StartController):
+            pass
+
+        class DailyTask(BaseTask):
+            pass
+
+        self.enterContext(patch.object(start_controller, "StartController", Controller))
+        self.enterContext(
+            patch.object(capture_backend_autostart_patch, "ensure_capture_backend_before_game", return_value=False)
+        )
+        install_pending_start_patch()
+        with patch.object(start_controller, "Handler"):
+            self.ctrl = Controller({"start_timeout": 120}, MagicMock())
+        self.ctrl.exit_event.is_set.return_value = False
+        self.queued = []
+        self.ctrl.handler = SimpleNamespace(post=self.queued.append, task_queue=self.queued)
+        self.ctrl.check_device_error = lambda: None
+        self.ctrl.resize_to_requested_size = MagicMock()
+        self.ctrl.check_gpu_driver_post_processing = MagicMock()
+        self.ctrl._start_gpu_driver_post_processing_check = MagicMock()
+        self.device = MagicMock()
+        self.device.get_preferred_device.return_value = {"connected": True, "device": "windows"}
+        self.device.uses_child_session.return_value = False
+        self.executor = MagicMock(paused=True, current_task=None, exclusive_owner=None)
+        self.executor.waiting_for_task.return_value = None
+        self.executor.start.side_effect = lambda: setattr(self.executor, "paused", False)
+        app = SimpleNamespace(tr=lambda text: text, start_controller=self.ctrl)
+        self.daily = DailyTask(self.executor, app)
+        self.other = BaseTask(self.executor, app)
+        self.other.config = {}
+        self.executor.onetime_tasks = [self.daily, self.other]
+        self.executor.get_all_tasks.return_value = self.executor.onetime_tasks
+        self.enterContext(patch.object(og, "executor", self.executor))
+        self.enterContext(patch.object(og, "device_manager", self.device))
+        self.enterContext(patch.object(og, "app", app))
+        self.addCleanup(QApplication.sendPostedEvents, None, QEvent.DeferredDelete)
+
+    def show(self, widget):
+        self.addCleanup(widget.deleteLater)
+        widget.show()
+        self.app.processEvents()
+        return widget
+
+    def workspace(self):
+        from src.patches.endfield_theme_patch import find_daily_composite_task, start_daily_dispatch
+
+        workspace = EndfieldWorkspaceTab(
+            "DAILY",
+            "日常一条龙",
+            [("帝江号", None, QWidget())],
+            primary_action=("开始一条龙", start_daily_dispatch),
+            run_task=find_daily_composite_task,
+        )
+        workspace.resize(1300, 700)
+        self.notices = []
+        workspace.show_notification = lambda message, **kwargs: self.notices.append(message)
+        return self.show(workspace)
+
+    def test_task_card_stop_during_refresh_does_not_resume_executor(self):
+        from ok.ui.qt.tasks.TaskCard import TaskCard
+
+        card = self.show(TaskCard(self.other, True))
+        card.start_button.click()
+        self.app.processEvents()
+        self.assertTrue(card.stop_button.isVisible())
+        self.device.do_refresh.side_effect = lambda *_: card.stop_button.click()
+        self.assertFalse(self.queued.pop(0)())
+        self.assertTrue(self.device.do_refresh.called)
+        self.app.processEvents()
+        self.assertFalse(self.ctrl.starting)
+        self.assertFalse(self.ctrl.is_task_pending(self.other))
+        self.assertTrue(card.start_button.isVisible())
+        self.assertTrue(self.executor.paused)
+        self.executor.start.assert_not_called()
+        self.executor.enqueue_onetime_task.assert_not_called()
+
+    def test_daily_header_and_dock_cancel_before_launch_and_retry(self):
+        from ok.ui.qt.Communicate import communicate
+
+        workspace = self.workspace()
+        self.executor.paused = False
+        workspace.primary_action_button.click()
+        dock = self.show(EndfieldRunDock(workspace, kit_sidebar=True))
+        self.assertTrue(workspace.stop_action_button.isVisible())
+        self.assertTrue(dock.stop_button.isVisible())
+        self.assertFalse(workspace.primary_action_button.isVisible())
+        self.assertFalse(dock.start_button.isVisible())
+        self.assertEqual(workspace.run_status.state, "waiting")
+        self.assertEqual(self.notices, [])
+        # 模拟重绘前已排入事件队列的第二次点击。
+        workspace.primary_action_button.click()
+        self.assertEqual(len(self.queued), 1)
+        workspace.stop_action_button.click()
+        self.assertFalse(self.queued.pop(0)())
+        self.assertFalse(self.ctrl.starting)
+        self.assertTrue(workspace.primary_action_button.isVisible())
+        self.assertTrue(dock.start_button.isVisible())
+        self.assertTrue(dock.start_button.isEnabled())
+        self.executor.start.assert_not_called()
+        self.assertEqual(self.notices, [])
+
+        dock.start_button.click()
+        self.assertTrue(self.queued.pop(0)())
+        self.executor.enqueue_onetime_task.assert_called_once_with(self.daily)
+        self.assertEqual(len(self.notices), 1)
+        self.daily.running = True
+        communicate.task.emit(self.daily)
+        self.assertTrue(workspace.pause_action_button.isVisible())
+        self.assertTrue(dock.pause_button.isVisible())
+        workspace.stop_action_button.click()
+        self.assertFalse(self.daily.enabled)
+        self.executor.remove_onetime_task.assert_called_once_with(self.daily)
+
+    def test_stop_daily_during_launch_and_cancel_from_global_control(self):
+        from ok.ui.qt.Communicate import communicate
+
+        workspace = self.workspace()
+        dock = self.show(EndfieldRunDock(workspace, kit_sidebar=True))
+
+        states = []
+
+        def wait_then_cancel(cancel):
+            communicate.starting_emulator.emit(False, None, 119)
+            states.append(
+                (workspace.stop_action_button.isVisible(), dock.stop_button.isVisible(), dock.launch_button.isEnabled())
+            )
+            cancel()
+
+        for cancel in (dock.stop_button.click, self.ctrl.cancel_start):
+            self.device.do_refresh.side_effect = lambda _force, action=cancel: wait_then_cancel(action)
+            workspace.primary_action_button.click()
+            self.assertFalse(self.queued.pop(0)())
+            self.assertEqual(states.pop(), (True, True, False))
+            self.assertEqual(self.notices, [])
+            self.assertTrue(workspace.primary_action_button.isVisible())
+            self.assertTrue(dock.start_button.isEnabled())
+            self.assertTrue(dock.start_button.isVisible())
+            self.assertFalse(workspace.stop_action_button.isVisible())
+            self.assertFalse(self.ctrl.starting)
+            self.assertTrue(self.executor.paused)
+            self.executor.start.assert_not_called()
+            self.executor.enqueue_onetime_task.assert_not_called()
+
+    def test_cancelling_daily_preserves_a_queued_game_only_start(self):
+        workspace = self.workspace()
+        workspace.primary_action_button.click()
+        self.ctrl.start()
+        workspace.stop_action_button.click()
+        self.assertFalse(self.queued.pop(0)())
+        self.assertTrue(self.ctrl.starting)
+        self.executor.start.assert_not_called()
+        self.assertTrue(self.queued.pop(0)())
+        self.executor.start.assert_called_once_with()
+        self.executor.enqueue_onetime_task.assert_not_called()
+        self.assertFalse(self.ctrl.starting)
+
+    def test_cancelling_one_task_keeps_other_start_pending(self):
+        from ok.ui.qt.tasks.TaskCard import TaskCard
+
+        card = self.show(TaskCard(self.other, True))
+        card.start_button.click()
+        self.app.processEvents()
+        workspace = self.workspace()
+        workspace.primary_action_button.click()
+        card.stop_button.click()
+        self.assertFalse(self.queued.pop(0)())
+        self.assertTrue(self.ctrl.starting)
+        self.assertTrue(self.ctrl.is_task_pending(self.daily))
+        self.executor.start.assert_not_called()
+        self.assertTrue(self.queued.pop(0)())
+        self.executor.enqueue_onetime_task.assert_called_once_with(self.daily)
+        self.assertFalse(self.ctrl.starting)
+
+    def test_stop_during_pending_to_enabled_handoff_prevents_enabling_and_allows_retry(self):
+        workspace = self.workspace()
+        dock = self.show(EndfieldRunDock(workspace, kit_sidebar=True))
+        workspace.primary_action_button.click()
+
+        real_mark = self.ctrl._mark_task_enabled
+        handoff_checks = []
+
+        def intercept_handoff(target):
+            handoff_checks.append(
+                (
+                    target in self.ctrl._pending[1],
+                    target.enabled,
+                    self.ctrl.is_task_pending(target),
+                )
+            )
+            workspace.stop_action_button.click()
+            return real_mark(target)
+
+        with (
+            patch.object(self.ctrl, "_mark_task_enabled", side_effect=intercept_handoff),
+            patch.object(self.daily, "unpause", wraps=self.daily.unpause) as unpause,
+        ):
+            self.assertFalse(self.queued.pop(0)())
+            unpause.assert_not_called()
+
+        self.assertEqual(handoff_checks, [(False, False, True)])
+        self.assertFalse(self.daily.enabled)
+        self.assertFalse(self.ctrl.is_task_pending(self.daily))
+        self.assertTrue(self.executor.paused)
+        self.executor.start.assert_not_called()
+        self.executor.enqueue_onetime_task.assert_not_called()
+        self.assertEqual(self.notices, [])
+        self.assertTrue(workspace.primary_action_button.isVisible())
+        self.assertFalse(workspace.stop_action_button.isVisible())
+        self.assertTrue(dock.start_button.isVisible())
+
+        # Retrying after handoff cancellation clears the cancel mark and enables cleanly.
+        dock.start_button.click()
+        self.assertTrue(self.queued.pop(0)())
+        self.assertTrue(self.daily.enabled)
+        self.executor.enqueue_onetime_task.assert_called_once_with(self.daily)
+        self.executor.start.assert_called_once_with()
+
+    def _assert_threaded_handoff_cancel_blocks_enabling(self, cancel_action):
+        import threading
+
+        self.executor.enqueue_onetime_task.reset_mock()
+        self.executor.start.reset_mock()
+        self.executor.paused = True
+        self.other._enabled = False
+        entered_handoff = threading.Event()
+        allow_commit = threading.Event()
+        real_mark = self.ctrl._mark_task_enabled
+
+        def pause_before_enable(target):
+            entered_handoff.set()
+            self.assertTrue(allow_commit.wait(timeout=5))
+            return real_mark(target)
+
+        self.ctrl.start(self.other)
+        callback = self.queued.pop(0)
+        worker_errors = []
+        worker_results = []
+
+        def run_worker():
+            try:
+                worker_results.append(callback())
+            except BaseException as exc:  # pragma: no cover - surfaced by assertion below
+                worker_errors.append(exc)
+
+        with (
+            patch.object(self.ctrl, "_mark_task_enabled", side_effect=pause_before_enable),
+            patch.object(self.other, "unpause", wraps=self.other.unpause) as unpause,
+        ):
+            worker = threading.Thread(target=run_worker, daemon=True)
+            worker.start()
+            self.assertTrue(entered_handoff.wait(timeout=5))
+            self.assertFalse(self.other in self.ctrl._pending[1])
+            self.assertTrue(self.ctrl.is_task_pending(self.other))
+            cancel_action()
+            self.assertFalse(self.ctrl.is_task_pending(self.other))
+            allow_commit.set()
+            worker.join(timeout=5)
+            self.assertFalse(worker.is_alive())
+            unpause.assert_not_called()
+
+        self.assertEqual(worker_errors, [])
+        self.assertEqual(worker_results, [False])
+        self.assertFalse(self.other.enabled)
+        self.assertTrue(self.executor.paused)
+        self.executor.start.assert_not_called()
+        self.executor.enqueue_onetime_task.assert_not_called()
+
+    def test_threaded_handoff_stop_and_cancel_start_block_enabling(self):
+        from src.gui.EndfieldTaskControl import stop_task
+
+        for cancel_action in (lambda: stop_task(self.other), self.ctrl.cancel_start):
+            with self.subTest(action=cancel_action):
+                self._assert_threaded_handoff_cancel_blocks_enabling(cancel_action)
+
+    def test_cancel_during_check_device_error_does_not_start_executor(self):
+        from src.gui.EndfieldTaskControl import stop_task
+
+        # Task-initiated launch cancelled after _cancelled() check inside check_device_error().
+        def cancel_task_in_check():
+            stop_task(self.other)
+            return None
+
+        self.ctrl.check_device_error = cancel_task_in_check
+        self.ctrl.start(self.other)
+        self.assertFalse(self.queued.pop(0)())
+        self.assertFalse(self.other.enabled)
+        self.assertTrue(self.executor.paused)
+        self.executor.start.assert_not_called()
+        self.executor.enqueue_onetime_task.assert_not_called()
+
+        # Explicit game-only launch cancelled globally inside check_device_error().
+        def cancel_game_in_check():
+            self.ctrl.cancel_start()
+            return None
+
+        self.ctrl.check_device_error = cancel_game_in_check
+        self.ctrl.start()
+        self.assertFalse(self.queued.pop(0)())
+        self.assertTrue(self.executor.paused)
+        self.executor.start.assert_not_called()
+
+    def test_retry_before_cancelled_launch_exits_preserves_new_request_and_enqueues_once(self):
+        from ok.ui.qt.tasks.TaskCard import TaskCard
+
+        card = self.show(TaskCard(self.other, True))
+        card.start_button.click()
+        self.app.processEvents()
+        self.assertEqual(len(self.queued), 1)
+
+        def stop_then_retry_before_exit(*_args):
+            card.stop_button.click()
+            self.app.processEvents()
+            card.start_button.click()
+            self.app.processEvents()
+
+        self.device.do_refresh.side_effect = stop_then_retry_before_exit
+        self.assertFalse(self.queued.pop(0)())
+        # Old launch cleanup must NOT remove the newer retry registration.
+        self.assertEqual(len(self.queued), 1)
+        self.assertTrue(self.ctrl.is_task_pending(self.other))
+        self.assertTrue(self.ctrl.starting)
+        self.assertTrue(self.executor.paused)
+        self.executor.start.assert_not_called()
+        self.executor.enqueue_onetime_task.assert_not_called()
+
+        self.device.do_refresh.side_effect = None
+        self.assertTrue(self.queued.pop(0)())
+        self.assertTrue(self.other.enabled)
+        self.assertFalse(self.ctrl.starting)
+        self.executor.enqueue_onetime_task.assert_called_once_with(self.other)
+        self.executor.start.assert_called_once_with()
+
+    def test_handoff_cancel_of_one_task_still_enables_other_valid_waiting_task(self):
+        from src.gui.EndfieldTaskControl import stop_task
+
+        self.ctrl.start(self.other)
+        self.ctrl.start(self.daily)
+        real_mark = self.ctrl._mark_task_enabled
+
+        def cancel_only_other(target):
+            if target is self.other:
+                stop_task(self.other)
+            return real_mark(target)
+
+        with patch.object(self.ctrl, "_mark_task_enabled", side_effect=cancel_only_other):
+            self.assertTrue(self.queued.pop(0)())
+
+        self.assertFalse(self.other.enabled)
+        self.assertTrue(self.daily.enabled)
+        self.executor.enqueue_onetime_task.assert_called_once_with(self.daily)
+        self.executor.start.assert_called_once_with()
+        # Second queued callback for daily sees daily already handled and skips cleanly.
+        self.assertFalse(self.queued.pop(0)())
+        self.executor.enqueue_onetime_task.assert_called_once_with(self.daily)
+
+    def test_stop_after_commit_disables_newly_enabled_task(self):
+        from src.gui.EndfieldTaskControl import stop_task
+
+        self.ctrl.start(self.other)
+        self.assertTrue(self.queued.pop(0)())
+        self.assertTrue(self.other.enabled)
+        self.assertFalse(self.ctrl.is_task_pending(self.other))
+        stop_task(self.other)
+        self.assertFalse(self.other.enabled)
+        self.executor.remove_onetime_task.assert_called_once_with(self.other)
+
+    def test_start_post_failure_clears_pending_state(self):
+        self.ctrl.handler = SimpleNamespace(post=lambda _fn: (_ for _ in ()).throw(RuntimeError("post failed")))
+        with self.assertRaisesRegex(RuntimeError, "post failed"):
+            self.ctrl.start(self.other)
+        self.assertFalse(self.ctrl.is_task_pending(self.other))
+
+
 class NativeTextLayoutTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
