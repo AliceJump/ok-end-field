@@ -1,5 +1,6 @@
 import os
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -22,7 +23,7 @@ from ok.ui.qt.tasks import config_editors
 from ok.ui.qt.tasks.tasks_page import TaskDetail
 from ok.util.config import Config
 from ok.util.handler import ExitEvent
-from PySide6.QtCore import QAbstractAnimation, QEvent, QPoint, QPointF, Qt
+from PySide6.QtCore import QAbstractAnimation, QEvent, QPoint, QPointF, Qt, QTimer
 from PySide6.QtGui import QEnterEvent, QFocusEvent, QIcon, QImage
 from PySide6.QtWidgets import QApplication, QWidget
 from qfluentwidgets import Theme, qconfig, setTheme
@@ -247,6 +248,107 @@ class TestOkScript3SkinAdaptation(unittest.TestCase):
         self.app.processEvents()
         self.assertTrue(all(w.isEnabled() for w in detail.form.config_widgets))
         self.assertTrue(detail.reset_button.isEnabled())
+
+    def test_float_editors_only_write_on_user_changes(self):
+        from ok.ui.qt.tasks.LabelAndDoubleSpinBox import LabelAndDoubleSpinBox
+
+        for legacy in (True, False):
+            with self.subTest(legacy=legacy):
+                config = MagicMock()
+                config.get_default.return_value = 0.0
+                config.get.return_value = 123456789.25
+                editor = (
+                    LabelAndDoubleSpinBox({}, config, "x")
+                    if legacy
+                    else config_editors.config_editor({}, {}, config, "x", config.get("x"), None)
+                )
+                self.addCleanup(editor.deleteLater)
+                spin = editor.spin_box if legacy else editor.spin_box.spin_box
+                self.assertEqual(spin.value(), 123456789.25)
+                config.get.return_value = -1.123456789
+                editor.update_value()
+                self.assertEqual(spin.value(), -1.123457)
+                config.__setitem__.assert_not_called()
+                spin.stepUp()
+                config.__setitem__.assert_called_once_with("x", spin.value())
+
+    def test_kit_float_bounds_and_buttons_follow_refresh(self):
+        config = MagicMock()
+        config.get_default.return_value = 0.0
+        config.get.return_value = 9.0
+        bounds = {"min": -1.0, "max": 1.0, "step": 0.25, "decimals": 3}
+        editor = config_editors.config_editor({"x": bounds}, {}, config, "x", config.get("x"), None)
+        self.addCleanup(editor.deleteLater)
+        box = editor.spin_box
+        self.assertEqual(box.value(), 1.0)
+        self.assertEqual(box.spin_box.decimals(), 3)
+        self.assertFalse(box.plus_button.isEnabled())
+        config.get.return_value = -9.0
+        editor.update_value()
+        self.assertEqual(box.value(), -1.0)
+        self.assertFalse(box.minus_button.isEnabled())
+        config.__setitem__.assert_not_called()
+        box.plus_button.click()
+        config.__setitem__.assert_called_once_with("x", -0.75)
+
+    def test_log_export_keeps_gui_responsive_and_rejects_overlapping_jobs(self):
+        from ok.ui.qt.kit.buttons import Button
+
+        page = LogPage()
+        self.addCleanup(page.deleteLater)
+        host = QWidget()
+        self.addCleanup(host.deleteLater)
+        popover = ConnectionPopover(host)
+        self.addCleanup(popover.deleteLater)
+        second = next(b for b in popover.findChildren(Button) if b.text() == page.export_button.text())
+        started = threading.Event()
+        tick = threading.Event()
+        archive = Path(self._tmp_cfg_dir.name) / "test-log.zip"
+
+        def build():
+            started.set()
+            if not tick.wait(3):
+                raise TimeoutError("GUI timer blocked during log export")
+            return archive
+
+        with (
+            patch.object(log_upload_patch, "_build_logs_zip", side_effect=build) as pack,
+            patch.object(log_upload_patch, "_prompt_upload_note", return_value="") as prompt,
+            patch.object(log_upload_patch.subprocess, "run") as reveal,
+            patch("ok.gui.util.Alert.alert_info"),
+        ):
+            page.export_button.click()
+            self.assertTrue(started.wait(3))
+            second.click()
+            page.upload_log_button.click()
+            QTimer.singleShot(0, tick.set)
+            self.app.processEvents()
+            log_upload_patch._log_worker.join(3)
+            self.assertFalse(log_upload_patch._log_worker.is_alive())
+            pack.assert_called_once_with()
+            prompt.assert_not_called()
+            reveal.assert_called_once_with(["explorer", f"/select,{archive}"])
+            second.click()
+            log_upload_patch._log_worker.join(3)
+            self.assertEqual(pack.call_count, 2)
+
+    def test_log_export_failure_is_reported_on_gui_thread(self):
+        og.app = SimpleNamespace(tr=lambda text: text)
+        errors = []
+        with (
+            patch.object(log_upload_patch, "_build_logs_zip", side_effect=OSError("disk full")),
+            patch.object(log_upload_patch.subprocess, "run") as reveal,
+            patch("ok.gui.util.Alert.alert_info"),
+            patch(
+                "ok.gui.util.Alert.alert_error",
+                side_effect=lambda *a, **kw: errors.append((threading.get_ident(), a[0])),
+            ),
+        ):
+            diagnostics.export_logs()
+            log_upload_patch._log_worker.join(3)
+            self.app.processEvents()
+            self.assertEqual(errors, [(threading.get_ident(), "Export failed: disk full")])
+            reveal.assert_not_called()
 
     def test_connection_popover_and_log_page_expose_endfield_tools(self):
         log_page = LogPage()

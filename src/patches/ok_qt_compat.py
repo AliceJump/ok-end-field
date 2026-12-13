@@ -791,7 +791,8 @@ def _install_task_modules() -> None:
             self.add_widget(self.spin_box)
 
         def update_value(self) -> None:
-            self.spin_box.setValue(self.config.get(self.key))
+            with QSignalBlocker(self.spin_box):
+                self.spin_box.setValue(self.config.get(self.key))
 
         def value_changed(self, value: float) -> None:
             self.update_config(value)

@@ -67,6 +67,21 @@ class TestLogUploadSnapshot(unittest.TestCase):
                 self.assertEqual(zip_file.read("logs/ok-script.log"), b"remaining log\n")
                 self.assertEqual(zip_file.read("info.txt"), b"snapshot test")
 
+    def test_failed_integrity_check_keeps_previous_export_and_cleans_staging(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            previous = self.build_zip(root)
+            original = previous.read_bytes()
+            (root / "logs").mkdir()
+            (root / "logs" / "bad.log").write_bytes(b"new data")
+            with (
+                patch.object(zipfile.ZipFile, "testzip", return_value="bad.log"),
+                self.assertRaisesRegex(RuntimeError, "bad.log"),
+            ):
+                self.build_zip(root)
+            self.assertEqual(previous.read_bytes(), original)
+            self.assertEqual(list(previous.parent.iterdir()), [previous])
+
     def test_changing_screenshot_is_still_skipped(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
