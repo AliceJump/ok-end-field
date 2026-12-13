@@ -38,6 +38,7 @@ from src.gui.EndfieldPrimitives import (
     paint_contours,
     ui_tr,
 )
+from src.gui.EndfieldTaskControl import is_task_pending, stop_task
 from src.gui.EndfieldTheme import TRI_STRIP, palette
 from src.gui.EndfieldTypography import field_font, ui_font
 
@@ -229,8 +230,10 @@ RUN_STATES = {
 
 def run_state(task: Any) -> str:
     """State of a one-time task as its run controls show it: idle, waiting, running or paused."""
-    if task is None or not getattr(task, "enabled", False):
+    if task is None:
         return "idle"
+    if not getattr(task, "enabled", False):
+        return "waiting" if is_task_pending(task) else "idle"
     if getattr(task, "paused", False):
         return "paused"
     return "running" if getattr(task, "running", False) else "waiting"
@@ -551,6 +554,8 @@ class EndfieldWorkspaceTab(QWidget):
 
     def start_run(self):
         task = self.run_task()
+        if task is not None and is_task_pending(task):
+            return
         # 执行器从暂停恢复时 ok 自己会提示“启动成功”；执行器已在运行时由页眉补这条提示
         self._announce_start = (
             task is not None
@@ -567,36 +572,28 @@ class EndfieldWorkspaceTab(QWidget):
     def stop_run(self):
         task = self.run_task()
         if task is not None:
-            controller = getattr(getattr(og, "app", None), "start_controller", None)
-            if (
-                controller is not None
-                and callable(getattr(controller, "is_task_pending", None))
-                and controller.is_task_pending(task)
-            ):
-                if callable(getattr(controller, "cancel_task", None)):
-                    controller.cancel_task(task)
-                elif callable(getattr(controller, "cancel_pending_task", None)):
-                    controller.cancel_pending_task()
-            task.disable()
-            task.unpause()
+            self._announce_start = False
+            stop_task(task)
 
     def _sync_run_state(self, *_args):
         task = self.run_task()
         if task is None or self.primary_action_button is None:
             return
         state = run_state(task)
-        enabled = state != "idle"
+        active = state != "idle"
         self.primary_action_button.setText(ui_tr("继续") if state == "paused" else self._primary_text)
         self.primary_action_button.setVisible(state in ("idle", "paused"))
         if self.pause_action_button is not None:
             self.pause_action_button.setVisible(state == "running")
         if self.stop_action_button is not None:
-            self.stop_action_button.setVisible(enabled)
+            self.stop_action_button.setVisible(active)
         if self.run_status is not None:
-            if enabled:
+            if active:
                 self.run_status.set_state(state)
-            self.run_status.setVisible(enabled)
-        if enabled and self._announce_start:
+            self.run_status.setVisible(active)
+        if not active:
+            self._announce_start = False
+        if self._announce_start and getattr(task, "enabled", False):
             self._announce_start = False
             notify = getattr(self.window(), "show_notification", None)
             if notify is not None:
