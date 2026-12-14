@@ -752,7 +752,7 @@ class BattleTask(Common, MapMixin, ZipLineMixin, BattleMixin):
             restart_deadline = self.active_time() + 15
             found = False  # 是否已检测到『重新挑战』按钮
             while True:
-                restart_boxes = self.find_feature(feature=fL.restart_battle, vertical_variance=0.1)
+                restart_boxes = self.find_feature(feature=fL.to_max_produce_num, box=self.box_of_screen(0.4223958333, 0.8481481481, 0.4401041667, 0.8805555556), vertical_variance=0.1)
                 if restart_boxes:
                     # 按钮出现 → 点击
                     self.click(restart_boxes[0], after_sleep=0.5)
@@ -780,8 +780,8 @@ class BattleTask(Common, MapMixin, ZipLineMixin, BattleMixin):
                 # 开始下一轮刷取
                 if not self.to_restart():
                     return False
-                enter_feature = fL.restart_battle
-                enter_match = {"vertical_variance": 0.1}
+                enter_feature = fL.to_max_produce_num
+                enter_match = {"vertical_variance": 0.1, "box": self.box_of_screen(0.4223958333, 0.8481481481, 0.4401041667, 0.8805555556)}
             else:
                 enter_feature = (
                     fL.to_max_produce_num

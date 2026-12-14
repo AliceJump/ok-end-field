@@ -135,7 +135,7 @@ class DeliverySendTask(Common):
                     (fL.give_gift, self.box_of_screen(0.945, 0.904, 0.965, 0.937), 1),
                     # 黄键出现说明已进入报价列表页，只作判据，不点击
                     (fL.skip_dialog_confirm, self.box_of_screen(0.82, 0.88, 0.98, 0.96), 0),
-                    (fL.transfer_go, self.box_of_screen(0.645, 0.885, 0.815, 0.955), 0),
+                    (fL.to_max_produce_num, self.box_of_screen(0.645, 0.885, 0.815, 0.955), 0),
                 ]
                 # 「查看报价」已直接打开报价列表，无需再装箱或等待装货动画。
                 start_index = len(steps) - 1 if self.lang.daily_routine_mixin.k_view_quote in results[0].name else 0

@@ -2,7 +2,6 @@ from enum import StrEnum
 
 
 class FeatureList(StrEnum):
-    all_receive = "all_receive"
     assist_friend = "assist_friend"
     auto_farmer = "auto_farmer"
     auto_farmer_on_map = "auto_farmer_on_map"
@@ -63,7 +62,6 @@ class FeatureList(StrEnum):
     chat_icon = "chat_icon"
     chat_icon_2 = "chat_icon_2"
     chat_icon_dark = "chat_icon_dark"
-    check_in_close = "check_in_close"
     claim_gift = "claim_gift"
     clear_page_demo_battle = "clear_page_demo_battle"
     clear_page_gather = "clear_page_gather"
@@ -226,7 +224,6 @@ class FeatureList(StrEnum):
     receive_good = "receive_good"
     refresh_order_list = "refresh_order_list"
     resident_icon = "resident_icon"
-    restart_battle = "restart_battle"
     reward_ok = "reward_ok"
     scratch_card_icon = "scratch_card_icon"
     scratching_icon = "scratching_icon"
@@ -260,7 +257,6 @@ class FeatureList(StrEnum):
     top_left_tab = "top_left_tab"
     transaction_icon = "transaction_icon"
     transaction_overview = "transaction_overview"
-    transfer_go = "transfer_go"
     transfer_point = "transfer_point"
     trigger_gather_button = "trigger_gather_button"
     ult_1 = "ult_1"

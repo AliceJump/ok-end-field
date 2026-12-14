@@ -145,7 +145,7 @@ class MatrixCleanTask(Common):
         # 等待筛选界面的保存图标，兼容面板渲染延迟。
         if (
             self.wait_feature(
-                fL.transfer_go,
+                fL.to_max_produce_num,
                 box=self.box_of_screen(*self._FILTER_SAVE_ICON),
                 threshold=0.8,
                 time_out=2,
@@ -163,7 +163,7 @@ class MatrixCleanTask(Common):
         稳定/净态/高纯全部勾上 = 全部可分解基质）。
         """
         save_box = self.box_of_screen(*self._FILTER_SAVE_ICON)
-        if not self.wait_feature(fL.transfer_go, box=save_box, threshold=0.8, time_out=3, raise_if_not_found=False):
+        if not self.wait_feature(fL.to_max_produce_num, box=save_box, threshold=0.8, time_out=3, raise_if_not_found=False):
             self.mark_task_failure("筛选面板未弹出")
             return False
         for x, y in self._FILTER_SWATCHES:
@@ -173,7 +173,7 @@ class MatrixCleanTask(Common):
                 self.mark_task_failure("筛选选项未选中")
                 return False
         if not self.wait_click_feature(
-            fL.transfer_go, box=save_box, threshold=0.8, time_out=4, raise_if_not_found=False
+            fL.to_max_produce_num, box=save_box, threshold=0.8, time_out=4, raise_if_not_found=False
         ):
             self.mark_task_failure("未找到筛选保存按钮")
             return False

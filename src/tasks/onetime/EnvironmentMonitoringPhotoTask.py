@@ -272,7 +272,7 @@ class EnvironmentMonitoringPhotoTask(EnvironmentMonitoringCameraMixin, ZipLineMi
             self.click(locator)  # 点击同一帧已确认的地图定位按钮
         else:
             track_area = self.box_of_screen(0.81, 0.89, 0.98, 0.95)  # 仅限详情面板的追踪按钮
-            track = self.find_one(fL.transfer_go, box=track_area)  # 未追踪实测匹配追踪按钮图标
+            track = self.find_one(fL.to_max_produce_num, box=track_area)  # 未追踪实测匹配追踪按钮图标
             if track:
                 self.click(track)  # 首次追踪会自动打开任务地图
             else:

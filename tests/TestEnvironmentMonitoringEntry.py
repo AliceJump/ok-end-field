@@ -684,7 +684,7 @@ class TestEnvironmentMonitoringEntry(unittest.TestCase):
     def test_untracked_task_clicks_transfer_go_without_ocr(self):
         task = self.task()
         track = Box(1817, 976, 34, 34)
-        task.find_one.side_effect = lambda feature, **kwargs: track if feature == fL.transfer_go else None
+        task.find_one.side_effect = lambda feature, **kwargs: track if feature == fL.to_max_produce_num else None
         EnvironmentMonitoringRoute(task).transfer()
         task.click.assert_called_once_with(track)
         task.ocr.assert_not_called()
@@ -695,7 +695,7 @@ class TestEnvironmentMonitoringEntry(unittest.TestCase):
     def test_unstable_map_stops_before_clicking_teleport(self):
         task = self.task()
         track = Box(1817, 976, 34, 34)
-        task.find_one.side_effect = lambda feature, **kwargs: track if feature == fL.transfer_go else None
+        task.find_one.side_effect = lambda feature, **kwargs: track if feature == fL.to_max_produce_num else None
         task.wait_ui_stable.return_value = False
         route = EnvironmentMonitoringRoute(task)
         with self.assertRaisesRegex(RuntimeError, "任务地图未稳定"):
@@ -952,7 +952,7 @@ class TestEnvironmentMonitoringEntry(unittest.TestCase):
         task = self.prepare_task([{"name": "小池荷"}], [])
         del task.open_observation_map
         track = Box(1817, 976, 34, 34)
-        task.find_one.side_effect = lambda feature, **kwargs: track if feature == fL.transfer_go else None
+        task.find_one.side_effect = lambda feature, **kwargs: track if feature == fL.to_max_produce_num else None
         task._wait_for_transfer_arrival.return_value = False
         task.prepare_observation()
         with self.assertRaisesRegex(RuntimeError, "未确认到达"):

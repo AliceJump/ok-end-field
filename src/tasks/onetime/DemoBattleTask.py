@@ -66,9 +66,9 @@ class DemoBattleTask(DemoLevelMixin, Common, MapMixin, ZipLineMixin, BattleMixin
             self.ensure_main()
             self.auto_battle()
             if not self.wait_click_feature(
-                feature=fL.restart_battle, vertical_variance=0.1, time_out=5, raise_if_not_found=False
+                feature=fL.to_max_produce_num, box=self.box_of_screen(0.4223958333, 0.8481481481, 0.4401041667, 0.8805555556), vertical_variance=0.1, time_out=5, raise_if_not_found=False
             ) and not self.wait_click_feature(
-                feature=fL.restart_battle,
+                feature=fL.to_max_produce_num,
                 box=self.box_of_screen(0.550, 0.885, 0.573, 0.950),
                 time_out=5,
                 raise_if_not_found=False,
