@@ -345,7 +345,6 @@ class DeliveryTask(AccountMixin, ZipLineMixin, GridNavigationMixin, MapMixin):
             self.log_info("未找到‘运送委托列表’，退出")
             return False
         self.wait_ui_stable(refresh_interval=1)
-        self.active_and_send_mouse_delta(0, self.height // 2 - 20, activate=False)
         start_time = self.active_time()
         while True:
             if self.active_time() - start_time > 600:
@@ -359,6 +358,7 @@ class DeliveryTask(AccountMixin, ZipLineMixin, GridNavigationMixin, MapMixin):
                 return False
             if results:
                 for result in results:
+                    # 从券额特征右缘横向偏移至同行右侧「接取运送委托」按钮
                     self.click(
                         (result.x + result.width) / self.width + (0.873 - 0.691),
                         (result.y + result.height) / self.height,
