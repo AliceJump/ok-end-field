@@ -54,6 +54,7 @@ class _LiaisonHarness(LiaisonMixin):
         self.logs = []
         self.map_calls = 0
         self.no_boat_entrance = False
+        self.scan_regions = []
 
     def ensure_main(self):
         self.main_calls += 1
@@ -72,6 +73,12 @@ class _LiaisonHarness(LiaisonMixin):
 
     def find_feature(self, **kwargs):
         return object()
+
+    def box_of_screen(self, left, top, right, bottom):
+        # 无需游戏执行器，仅记录传送按钮实际使用的归一化范围。
+        region = (left, top, right, bottom)
+        self.scan_regions.append(region)
+        return region
 
     def wait_feature(self, **kwargs):
         return object()
@@ -190,6 +197,9 @@ class TestDailyBoatState(unittest.TestCase):
         self.assertTrue(task.transfer_to_home_point(box=object()))
         self.assertTrue(task._daily_boat_state_confirmed)
         self.assertEqual(task.map_calls, 1)
+        self.assertEqual(task.scan_regions, [
+            (0.9463541667, 0.9027777778, 0.9640625000, 0.9342592593),
+        ])
 
     def test_already_in_boat_publishes_boat_state(self):
         # 线程7：已在帝江号区域内（wait_click_feature 找不到入口）时提前返回，
