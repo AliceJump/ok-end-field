@@ -31,6 +31,7 @@ class AutoInteractionTask(BaseEfTask, TriggerTask):
                     self.next_frame()
                     if self.click_confirm():
                         return
+            # 剧情途中的特殊通讯消息框（baker）：依次点选回复与通用按钮左轮廓特征，最后点「结束会话」关闭
             if self.find_one(
                 [fL.baker_icon, fL.baker_page_icon], horizontal_variance=0.05, vertical_variance=0.05, frame=now
             ):

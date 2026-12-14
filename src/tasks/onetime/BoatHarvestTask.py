@@ -67,6 +67,7 @@ class BoatHarvestTask(Common, LiaisonMixin):
         if not self.safe_back(feature=fL.operation_report_icon):
             self.log_info("无法返回到运转界面")
             return False
+        # 运转总览页无参 use_help 为总控中枢干员心情恢复助力（选 2 名干员），独立于上方受开关控制的制造舱生产力助力
         self.use_help()
         if not self.safe_back(feature=fL.operation_report_icon):
             self.log_info("无法返回到运转界面")

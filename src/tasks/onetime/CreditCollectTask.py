@@ -155,6 +155,7 @@ class CreditCollectTask(Common):
                                 self.log_info("继续进行助力操作")
                                 last_help = result[-1]
                                 self.click(last_help)
+                                # 好友船舱室横向滚到底后最右侧（x > 0.7）必为培育室且带额外产物弹窗；未过 0.7 说明滚轮未生效或非培育室
                                 if last_help.x / self.width > 0.7:
                                     self.wait_pop_up(time_out=5)
                                 left_help_time -= 1

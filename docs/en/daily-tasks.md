@@ -207,9 +207,9 @@ Options: 「Training bay」 in 『⭐Dijiang harvest』
 
 > Checklist: 「Procurement Center / Credit Exchange」 is available.
 
-Whether to purchase at 「Procurement Center / Credit Exchange」. Each round prioritizes 「Arsenal Quota」, 「Inlaid Jade」, and recognized discounted items, refreshing at most at a credit cost of `80/120/160/201`; refresh only happens when the credit after the estimated refresh is strictly greater than the fixed value `210`. When refreshing is no longer possible, it also tries buying other purchasable items on the page.
+Whether to purchase at 「Procurement Center / Credit Exchange」. Each round prioritizes 「Arsenal Quota」, 「Inlaid Jade」, and recognized discounted items, refreshing at most at a credit cost of `80/120/160/200`; refresh only happens when the estimated credit after refreshing is strictly greater than 『Credit shop reserve credit』 (default `300`). When refreshing is no longer possible, it also tries buying other purchasable items on the page.
 
-『Credit shop reserve credit』 is the stop threshold after a successful purchase: the program does not reserve this credit before purchasing, but after deducting the item price, it stops further purchases when the remaining credit is less than or equal to this value. This config does not control refreshing; refreshing always uses the fixed `210` above.
+『Credit shop reserve credit』 controls both the refresh gate and the post-purchase stop threshold: before refreshing, the estimated credit remaining after deducting the refresh cost must be strictly greater than this value; during purchasing, the program does not reserve this credit beforehand, but after deducting the item price, it stops further purchases when the remaining credit is less than or equal to this value.
 
 Options: 『⭐Buy credit shop』『Credit shop reserve credit』
 

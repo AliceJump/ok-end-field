@@ -67,10 +67,12 @@ class DemoDrawTask(DemoLevelMixin, Common):
                 self.log_warning("抽牌后等级未变化")
                 return False
             level_diff = current_level - previous_level
+            # 演算等级为 0~10 共 11 级环形回绕（10 级 +1 回到 0 级）；特定奖励要求恰好触发 1 次跨圈回落且第 5 抽停在 10 级
             if -level_diff > 0:
                 down_count += 1
             if level_diff < 0:
                 level_diff += 11
+            # 启发式提前退出：按单抽 +5 统计累计亏空，超过 4 即放弃本轮重开（不计入初始等级余量）
             diff_penalty_sum += 5 - level_diff
             self.log_info(
                 f"第 {draw_index + 1} 次抽牌后等级: {current_level}, "
