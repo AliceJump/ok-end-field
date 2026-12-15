@@ -1211,6 +1211,12 @@
             "file_name": "images/5.png",
             "width": 1920,
             "height": 1080
+        },
+        {
+            "id": 248,
+            "file_name": "images/5.png",
+            "width": 1920,
+            "height": 1080
         }
     ],
     "annotations": [
@@ -4400,15 +4406,15 @@
         },
         {
             "id": 234,
-            "image_id": 243,
+            "image_id": 248,
             "category_id": 285,
             "bbox": [
-                972,
-                442,
-                23,
-                29
+                966,
+                434,
+                24,
+                26
             ],
-            "area": 667,
+            "area": 624,
             "iscrowd": 0
         },
         {
