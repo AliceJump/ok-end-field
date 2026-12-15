@@ -237,7 +237,7 @@ class GameFlowMixin:
             elif close := (
                 self.find_one(fL.one_click_claim, horizontal_variance=0.1, vertical_variance=0.1)
                 or self.find_one(
-                    fL.close, box=self.box_of_screen(0.8557291667, 0.1949074074, 0.8708333333, 0.2222222222),
+                    fL.check_in_close,
                     horizontal_variance=0.1,
                     vertical_variance=0.1,
                     threshold=0.75,

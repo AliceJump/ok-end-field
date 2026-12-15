@@ -1556,6 +1556,21 @@
             "segmentation": []
         },
         {
+            "id": 25,
+            "image_id": 20,
+            "category_id": 14,
+            "bbox": [
+                3286,
+                421,
+                58,
+                59
+            ],
+            "area": 3422,
+            "iscrowd": 0,
+            "ignore": 0,
+            "segmentation": []
+        },
+        {
             "id": 26,
             "image_id": 48,
             "category_id": 86,
@@ -5274,6 +5289,11 @@
         {
             "id": 13,
             "name": "chat_icon_dark",
+            "supercategory": ""
+        },
+        {
+            "id": 14,
+            "name": "check_in_close",
             "supercategory": ""
         },
         {
