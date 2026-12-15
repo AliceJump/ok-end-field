@@ -256,6 +256,7 @@ class FeatureList(StrEnum):
     ticket_valley = "ticket_valley"
     ticket_wuling = "ticket_wuling"
     to_give_gift = "to_give_gift"
+    to_give_gift2 = "to_give_gift2"
     to_max_produce_num = "to_max_produce_num"
     top_left_tab = "top_left_tab"
     transaction_icon = "transaction_icon"

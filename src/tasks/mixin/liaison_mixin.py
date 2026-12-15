@@ -478,7 +478,7 @@ class LiaisonMixin(NavigationMixin):
         self.log_info("收下完成")
         return True
 
-    def _finish_give_gift_after_clicked(self):
+    def _finish_give_gift_after_clicked(self, entry_name):
         """在已点击『赠送』后，完成选礼与确认赠送流程。"""
         self.wait_feature(feature=fL.map_filter_icon, box=self.box_of_screen(0.282, 0.907, 0.303, 0.937), time_out=5)
         for _i in range(self.config.get("一次送礼个数", 2)):
@@ -492,6 +492,8 @@ class LiaisonMixin(NavigationMixin):
             raise_if_not_found=False,
         ):
             self.log_info("确认赠送按钮已出现")
+            if entry_name == fL.to_give_gift2 and self.click_confirm(time_out=5, after_sleep=0.5):
+                self.log_info("已确认满信赖赠礼提示")
             self.skip_dialog()
             self.log_info("成功赠送礼物")
             return True
@@ -512,20 +514,20 @@ class LiaisonMixin(NavigationMixin):
             return False
         return self._finish_collect_gift_after_clicked()
 
-    def give_gifts(self, time_out=30, gift_entry_clicked=False):
+    def give_gifts(self, time_out=30, gift_entry=None):
         """仅执行送礼流程。"""
         self.log_info("开始仅送礼流程")
-        if not gift_entry_clicked:
-            result = self._loop_wait_click_feature(
-                feature=fL.to_give_gift,
+        if gift_entry is None:
+            gift_entry = self._loop_wait_click_feature(
+                feature=[fL.to_give_gift, fL.to_give_gift2],
                 box=self._gift_action_box(),
                 time_out=time_out,
                 log_msg="等待 赠送 超时",
             )
-            if not result:
+            if not gift_entry:
                 self.log_info("未检测到赠送入口")
                 return False
-        return self._finish_give_gift_after_clicked()
+        return self._finish_give_gift_after_clicked(gift_entry.name)
 
     def collect_and_give_gifts(self):
         """
@@ -542,7 +544,7 @@ class LiaisonMixin(NavigationMixin):
                 return False
             self.sleep(0.5)
         result = self._loop_wait_click_feature(
-            feature=[fL.collect_gift, fL.to_give_gift],
+            feature=[fL.collect_gift, fL.to_give_gift, fL.to_give_gift2],
             box=self._gift_action_box(),
             time_out=30,
             log_msg="等待 收下/赠送 超时",
@@ -560,7 +562,7 @@ class LiaisonMixin(NavigationMixin):
             return self.give_gifts(time_out=30)
 
         # 命中『赠送』时，入口已被点击，直接执行送礼后续。
-        return self.give_gifts(time_out=30, gift_entry_clicked=True)
+        return self.give_gifts(time_out=30, gift_entry=result)
 
     def _loop_wait_click_feature(self, feature, box, time_out, log_msg=None):
         start_time = self.active_time()

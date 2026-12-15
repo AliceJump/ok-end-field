@@ -486,7 +486,7 @@ def navigate_to_main_hall(self) -> bool
 def navigate_to_operator_liaison_station(self)
 def perform_operator_liaison(self)
 def collect_gifts(self, time_out=30)
-def give_gifts(self, time_out=30, gift_entry_clicked=False)
+def give_gifts(self, time_out=30, gift_entry=None)
 def collect_and_give_gifts(self)
 ```
 
@@ -494,6 +494,7 @@ def collect_and_give_gifts(self)
 - `navigate_to_main_hall` 最多向前移动两次并 OCR 区域名；即使未识别到也记录日志后返回 `True`，是宽松检查。
 - `navigate_to_operator_liaison_station` 使用地图追踪和 `navigate_until_target`；途中发现聊天图标可返回 `LiaisonResult.FIND_CHAT_ICON`，因此返回值不只布尔值。
 - `perform_operator_liaison` 选择配置的优先对象，找不到时回退任一可联络对象，完成联络界面、目标对齐和聊天交互；它不包含收礼/送礼步骤。
+- `give_gifts` 的 `gift_entry` 默认为 `None`，表示需要查找并点击送礼入口；入口已点击时传入匹配结果对象，使用其 `.name` 区分入口，不传布尔值。
 - `collect_and_give_gifts` 处理当前交流界面中的收礼或送礼入口；收礼成功后继续尝试送礼。
 
 ### 3.5 ZipLineMixin

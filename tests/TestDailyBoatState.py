@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import MagicMock
 
 from src.tasks.daily.daily_task_runner import DailyTaskRunner
 from src.tasks.mixin.liaison_mixin import LiaisonMixin
@@ -81,6 +82,23 @@ class _LiaisonHarness(LiaisonMixin):
 
 
 class TestDailyBoatState(unittest.TestCase):
+    def test_gift_entry_handles_optional_trust_confirmation_after_gifting(self):
+        for entry_name, confirmation in (("to_give_gift", None), ("to_give_gift2", None), ("to_give_gift2", object())):
+            with self.subTest(entry=entry_name, confirmation=bool(confirmation)):
+                task = MagicMock()
+                task.config = {"一次送礼个数": 1}
+                task.click_confirm.return_value = confirmation
+                task.wait_click_feature.return_value = object()
+                self.assertTrue(LiaisonMixin._finish_give_gift_after_clicked(task, entry_name))
+                calls = task.method_calls
+                if entry_name == "to_give_gift2":
+                    confirm_index = next(i for i, call in enumerate(calls) if call[0] == "click_confirm")
+                    gift_index = next(i for i, call in enumerate(calls) if call[0] == "wait_click_feature")
+                    self.assertLess(gift_index, confirm_index)
+                else:
+                    task.click_confirm.assert_not_called()
+                self.assertEqual(task.wait_click_feature.call_args_list[-1].kwargs["feature"], "give_gift")
+
     def test_state_is_shared_only_across_configured_boat_tasks(self):
         task = _RunnerHarness()
         task.config = dict.fromkeys(("boat_a", "boat_b", "other", "boat_c"), True)
