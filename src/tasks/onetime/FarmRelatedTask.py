@@ -140,7 +140,7 @@ class FarmRelatedTask(Common, LiaisonMixin, MapMixin):
             self.mark_task_failure("武陵城地图缩放后未稳定")  # 避免在过渡画面识别图标
             return False  # 停止后续操作
         if not self.wait_click_feature(
-            feature=fL.auto_farmer_on_map,
+            feature=fL.auto_farmer_wuling_on_map,
             box=self.box_of_screen(0.30, 0.20, 0.65, 0.65),
             time_out=5,
             raise_if_not_found=False,
