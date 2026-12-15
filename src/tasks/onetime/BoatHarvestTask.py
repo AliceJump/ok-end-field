@@ -17,6 +17,7 @@ class BoatHarvestTask(Common, LiaisonMixin):
     config_value_migrations: ClassVar = {
         "⭐帝江号收菜": legacy_bool_switch_to_list(ops_key="帝江号收菜操作", defaults=BOAT_STAGES),
     }
+    REWARD_POP_UP_MAX_CLICKS = 3
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -57,7 +58,9 @@ class BoatHarvestTask(Common, LiaisonMixin):
         exchange_help_box = self.box_of_screen(0.1, 561 / 861, 0.9, 0.9)
         ok_bool_clue = True
         ok_up_room = True
-        self._one_click_collect()
+        if not self._one_click_collect():
+            self.mark_task_failure("奖励弹窗关闭失败")
+            return False
         if "使用制造舱助力" in self._boat_stages() and not self.up_make_room_num(exchange_help_box):
             self.mark_task_failure("制造舱任务失败")
             ok_up_room = False
@@ -74,19 +77,15 @@ class BoatHarvestTask(Common, LiaisonMixin):
         return bool(ok_bool_clue and ok_up_room)
 
     def _one_click_collect(self):
-        """
-        Collects available clues and products from the daily boat.
-
-        Returns:
-                bool: Always `True`.
-        """
+        """一键收集线索和产物，奖励弹窗关闭失败时停止收集。"""
         stages = self._boat_stages()
         clue_box = self.box_of_screen(1627 / 1920, 178 / 1080, (1627 + 76) / 1920, (178 + 154) / 1080)
         start_time = self.active_time()
         if "收集线索" in stages and self.wait_click_feature(
             feature=fL.clue_collect_icon, time_out=3, box=clue_box, raise_if_not_found=False
         ):
-            self.wait_pop_up(time_out=5)
+            if not self._close_pop_up_with_retry():
+                return False
         result = self.wait_click_feature(
             feature=fL.products_collect_icon,
             time_out=max(1, 3 - (self.active_time() - start_time)),
@@ -94,8 +93,20 @@ class BoatHarvestTask(Common, LiaisonMixin):
             raise_if_not_found=False,
         )
         if result:
-            self.wait_pop_up(time_out=5)
+            return self._close_pop_up_with_retry()
         return True
+
+    def _close_pop_up_with_retry(self, time_out=5):
+        """未发现弹窗时继续流程，仅在多次点击后 OK 按钮仍存在时返回 False。"""
+        for attempt in range(1, self.REWARD_POP_UP_MAX_CLICKS + 1):
+            if not self.wait_pop_up(time_out=time_out):
+                self.log_warning("未发现奖励弹窗的 OK 按钮")
+                return True
+            if self.wait_feature_disappear(fL.reward_ok, self.box.bottom, 0.6):
+                return True
+            if attempt < self.REWARD_POP_UP_MAX_CLICKS:
+                self.log_warning(f"奖励弹窗未关闭，准备第 {attempt + 1} 次点击 OK")
+        return False
 
     def collect_clue(self, exchange_help_box):
         if "收集线索" not in self._boat_stages():
