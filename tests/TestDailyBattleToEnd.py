@@ -194,8 +194,8 @@ class TestDailyBattleToEnd(unittest.TestCase):
             [
                 {"feature": fL.give_gift, "box": entry_box},
                 {"feature": fL.give_gift, "box": entry_box},
-                {"feature": fL.restart_battle, "vertical_variance": 0.1},
-                {"feature": fL.restart_battle, "vertical_variance": 0.1},
+                {"feature": fL.to_max_produce_num, "vertical_variance": 0.1, "box": task.box_of_screen.return_value},
+                {"feature": fL.to_max_produce_num, "vertical_variance": 0.1, "box": task.box_of_screen.return_value},
             ],
         )
         self.assertEqual(task.click.call_count, 2)

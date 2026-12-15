@@ -250,7 +250,7 @@ class MapMixin(BaseEfTask):
         """
         # 查找『传送』按钮
         result = self.wait_feature(
-            feature=fL.transfer_go,
+            feature=fL.to_max_produce_num, box=self.box_of_screen(0.9463541667, 0.9027777778, 0.9640625000, 0.9342592593),
             time_out=10,
             raise_if_not_found=False,
             horizontal_variance=horizontal_variance,
@@ -258,7 +258,7 @@ class MapMixin(BaseEfTask):
         # 未找到时再尝试一次轮廓（Canny）匹配，对按钮反色/主题变化不敏感
         if not result:
             result = self.wait_feature(
-                feature=fL.transfer_go,
+                feature=fL.to_max_produce_num, box=self.box_of_screen(0.9463541667, 0.9027777778, 0.9640625000, 0.9342592593),
                 time_out=3,
                 raise_if_not_found=False,
                 horizontal_variance=horizontal_variance,

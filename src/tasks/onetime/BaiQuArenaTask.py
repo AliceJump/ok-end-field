@@ -139,14 +139,14 @@ class BaiQuArenaTask(Common, ActivityBattleTask):  # 百趣演武独立活动任
         titles = self.wait_until(self._activity_page, time_out=10, raise_if_not_found=True)  # 复用菜单位置筛选
         self.click_box(titles)  # 点击过滤后的活动名称，避免说明正文中的同名文字
         self.wait_feature(
-            fL.transfer_go,
+            fL.to_max_produce_num,
             box=self.box_of_screen(0.90, 0.88, 1, 0.96),
             time_out=10,
             settle_time=0.5,
             raise_if_not_found=True,
         )  # 等待开启演算按钮稳定
         return self._click_transition(
-            lambda: self.find_one(fL.transfer_go, box=self.box_of_screen(0.90, 0.88, 1, 0.96)),
+            lambda: self.find_one(fL.to_max_produce_num, box=self.box_of_screen(0.90, 0.88, 1, 0.96)),
             {"draw"},
             point=(0.90, 0.92),
         )  # 验证入口模板后点击按钮中心

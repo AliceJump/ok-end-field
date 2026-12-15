@@ -1661,8 +1661,8 @@ class BattleMixin(BaseEfTask):
                 self.find_feature(feature=fL.b),
                 self.find_feature(feature=fL.battle_space_ok),
                 self.find_feature(feature=fL.battle_gather_ok),
-                self.find_feature(feature=fL.restart_battle),
-                self.find_feature(feature=fL.restart_battle, box=self.box_of_screen(0.550, 0.896, 0.574, 0.943)),
+                self.find_feature(feature=fL.to_max_produce_num, box=self.box_of_screen(0.4223958333, 0.8481481481, 0.4401041667, 0.8805555556)),
+                self.find_feature(feature=fL.to_max_produce_num, box=self.box_of_screen(0.550, 0.896, 0.574, 0.943)),
             )
         )
 

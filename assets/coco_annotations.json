@@ -2194,19 +2194,6 @@
             "iscrowd": 0
         },
         {
-            "id": 71,
-            "image_id": 122,
-            "category_id": 144,
-            "bbox": [
-                1817,
-                975,
-                34,
-                34
-            ],
-            "area": 1156,
-            "iscrowd": 0
-        },
-        {
             "id": 72,
             "image_id": 155,
             "category_id": 145,
@@ -2464,19 +2451,6 @@
                 34
             ],
             "area": 1122,
-            "iscrowd": 0
-        },
-        {
-            "id": 92,
-            "image_id": 172,
-            "category_id": 165,
-            "bbox": [
-                811,
-                916,
-                34,
-                35
-            ],
-            "area": 1190,
             "iscrowd": 0
         },
         {
@@ -3186,19 +3160,6 @@
             "iscrowd": 0,
             "ignore": 0,
             "segmentation": []
-        },
-        {
-            "id": 145,
-            "image_id": 186,
-            "category_id": 189,
-            "bbox": [
-                1823,
-                983,
-                23,
-                19
-            ],
-            "area": 437,
-            "iscrowd": 0
         },
         {
             "id": 146,
@@ -5981,11 +5942,6 @@
             "supercategory": ""
         },
         {
-            "id": 144,
-            "name": "transfer_go",
-            "supercategory": ""
-        },
-        {
             "id": 145,
             "name": "log_out_confirm",
             "supercategory": ""
@@ -6083,11 +6039,6 @@
         {
             "id": 164,
             "name": "trigger_gather_button",
-            "supercategory": ""
-        },
-        {
-            "id": 165,
-            "name": "restart_battle",
             "supercategory": ""
         },
         {
@@ -6203,11 +6154,6 @@
         {
             "id": 188,
             "name": "receive_clue_enter",
-            "supercategory": ""
-        },
-        {
-            "id": 189,
-            "name": "all_receive",
             "supercategory": ""
         },
         {

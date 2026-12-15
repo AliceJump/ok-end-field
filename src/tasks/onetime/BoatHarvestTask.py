@@ -139,7 +139,7 @@ class BoatHarvestTask(Common, LiaisonMixin):
             return
 
         if self.wait_click_feature(
-            feature=fL.all_receive,
+            feature=fL.select_confirm, box=self.box_of_screen(0.9494791667, 0.9101851852, 0.9614583333, 0.9277777778),
             time_out=4,
             raise_if_not_found=False,
         ):

@@ -128,7 +128,7 @@ class TestDeliverySendOthersClaimRetry(unittest.TestCase):
                 self.assertEqual(self.run_send_others(feature), success)
 
                 clicked = [item.kwargs.get("feature") for item in feature.wait_click_feature.call_args_list]
-                self.assertEqual(fL.transfer_go in clicked, quote_ready)
+                self.assertEqual(fL.to_max_produce_num in clicked, quote_ready)
                 self.assertEqual(feature.click_confirm.called, quote_ready)
                 self.assertEqual(feature.mark_task_failure.called, not success)
 
@@ -143,7 +143,7 @@ class TestDeliverySendOthersClaimRetry(unittest.TestCase):
                     self.assertTrue(feature.delivery_send_others())
 
                 features_clicked = [call.kwargs["feature"] for call in feature.wait_click_feature.call_args_list]
-                self.assertEqual(features_clicked, [fL.transfer_go])
+                self.assertEqual(features_clicked, [fL.to_max_produce_num])
                 feature.blind_spot_speed_up.assert_not_called()
                 feature.click_confirm.assert_called_once_with()
                 feature.wait_pop_up.assert_called_once_with()
@@ -158,7 +158,7 @@ class TestDeliverySendOthersClaimRetry(unittest.TestCase):
             self.assertFalse(feature.delivery_send_others())
 
         features_clicked = [call.kwargs["feature"] for call in feature.wait_click_feature.call_args_list]
-        self.assertEqual(features_clicked, [fL.transfer_go])
+        self.assertEqual(features_clicked, [fL.to_max_produce_num])
         feature.blind_spot_speed_up.assert_not_called()
         feature.click_confirm.assert_not_called()
         feature.wait_pop_up.assert_not_called()
@@ -171,7 +171,7 @@ class TestDeliverySendOthersClaimRetry(unittest.TestCase):
             self.assertTrue(feature.delivery_send_others())
 
         features_clicked = [call.kwargs["feature"] for call in feature.wait_click_feature.call_args_list]
-        self.assertEqual(features_clicked, [fL.give_gift, fL.fill_max, fL.give_gift, fL.transfer_go])
+        self.assertEqual(features_clicked, [fL.give_gift, fL.fill_max, fL.give_gift, fL.to_max_produce_num])
         self.assertEqual(feature.blind_spot_speed_up.call_count, 1)
         self.assertEqual(feature.blind_spot_speed_up.call_args.kwargs["feature"], fL.skip_dialog_confirm)
         feature.click_confirm.assert_called_once_with()
@@ -201,7 +201,7 @@ class TestDeliverySendOthersClaimRetry(unittest.TestCase):
         features_clicked = [call.kwargs["feature"] for call in feature.wait_click_feature.call_args_list]
         self.assertEqual(
             features_clicked,
-            [fL.give_gift, fL.fill_max, fL.give_gift, fL.transfer_go, fL.transfer_go],
+            [fL.give_gift, fL.fill_max, fL.give_gift, fL.to_max_produce_num, fL.to_max_produce_num],
         )
         feature.blind_spot_speed_up.assert_called_once()
 

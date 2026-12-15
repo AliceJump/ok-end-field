@@ -269,7 +269,7 @@ self.default_config_group.update({...})
 ```python
 from src.data.FeatureList import FeatureList as fL
 
-box = self.find_one(fL.transfer_go)
+box = self.find_one(fL.to_max_produce_num)
 boxes = self.find_feature([fL.monthly_card, fL.monthly_card2])
 ```
 
