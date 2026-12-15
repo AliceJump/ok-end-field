@@ -480,13 +480,7 @@ class LiaisonMixin(NavigationMixin):
 
     def _finish_give_gift_after_clicked(self, entry_name):
         """在已点击『赠送』后，完成选礼与确认赠送流程。"""
-        if entry_name == fL.to_give_gift2 and self.click_confirm(time_out=2, after_sleep=0.5):
-            self.log_info("已确认满信赖赠礼提示")
-        if not self.wait_feature(
-            feature=fL.map_filter_icon, box=self.box_of_screen(0.282, 0.907, 0.303, 0.937), time_out=5
-        ):
-            self.log_info("未进入选礼界面，停止赠送")
-            return False
+        self.wait_feature(feature=fL.map_filter_icon, box=self.box_of_screen(0.282, 0.907, 0.303, 0.937), time_out=5)
         for _i in range(self.config.get("一次送礼个数", 2)):
             self.click(360 / 2560, 1150 / 1440, after_sleep=0.5)  # 点击礼物位置
         self.log_info("点击赠送礼物位置")
@@ -498,6 +492,8 @@ class LiaisonMixin(NavigationMixin):
             raise_if_not_found=False,
         ):
             self.log_info("确认赠送按钮已出现")
+            if entry_name == fL.to_give_gift2 and self.click_confirm(time_out=2, after_sleep=0.5):
+                self.log_info("已确认满信赖赠礼提示")
             self.skip_dialog()
             self.log_info("成功赠送礼物")
             return True
