@@ -6,7 +6,6 @@ class FeatureList(StrEnum):
     assist_friend = "assist_friend"
     auto_farmer = "auto_farmer"
     auto_farmer_on_map = "auto_farmer_on_map"
-    auto_farmer_wuling_on_map = "auto_farmer_wuling_on_map"
     b = "b"
     b_2k = "b_2k"
     b_4k = "b_4k"

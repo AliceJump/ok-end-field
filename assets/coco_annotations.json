@@ -1217,12 +1217,6 @@
             "file_name": "images/5.png",
             "width": 1920,
             "height": 1080
-        },
-        {
-            "id": 249,
-            "file_name": "images/4.png",
-            "width": 1920,
-            "height": 1080
         }
     ],
     "annotations": [
@@ -4415,12 +4409,12 @@
             "image_id": 248,
             "category_id": 285,
             "bbox": [
-                947,
-                438,
-                37,
-                32
+                966,
+                434,
+                24,
+                26
             ],
-            "area": 1184,
+            "area": 624,
             "iscrowd": 0
         },
         {
@@ -5292,19 +5286,6 @@
                 26
             ],
             "area": 598,
-            "iscrowd": 0
-        },
-        {
-            "id": 322,
-            "image_id": 249,
-            "category_id": 299,
-            "bbox": [
-                826,
-                212,
-                40,
-                40
-            ],
-            "area": 1600,
             "iscrowd": 0
         }
     ],
@@ -6797,11 +6778,6 @@
         {
             "id": 298,
             "name": "to_give_gift2",
-            "supercategory": ""
-        },
-        {
-            "id": 299,
-            "name": "auto_farmer_wuling_on_map",
             "supercategory": ""
         }
     ]
