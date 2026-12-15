@@ -509,6 +509,8 @@ def install_kit_button_paint() -> None:
 
     def button_set_hint(self: Any, hint: Any) -> None:
         orig_set_hint(self, hint)
+        # 快捷键由按钮自绘，原生 kbd 标签的样式背景会遮住文字。
+        self._hint_label.hide()
         self._update_icon_only()
         self.updateGeometry()
         self.update()
