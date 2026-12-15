@@ -1217,6 +1217,18 @@
             "file_name": "images/5.png",
             "width": 1920,
             "height": 1080
+        },
+        {
+            "id": 249,
+            "file_name": "images/6.png",
+            "width": 1920,
+            "height": 1080
+        },
+        {
+            "id": 250,
+            "file_name": "images/5.png",
+            "width": 1920,
+            "height": 1080
         }
     ],
     "annotations": [
@@ -5287,6 +5299,45 @@
             ],
             "area": 598,
             "iscrowd": 0
+        },
+        {
+            "id": 322,
+            "image_id": 249,
+            "category_id": 299,
+            "bbox": [
+                100,
+                110,
+                36,
+                43
+            ],
+            "area": 1548,
+            "iscrowd": 0
+        },
+        {
+            "id": 323,
+            "image_id": 249,
+            "category_id": 300,
+            "bbox": [
+                100,
+                930,
+                150,
+                60
+            ],
+            "area": 9000,
+            "iscrowd": 0
+        },
+        {
+            "id": 324,
+            "image_id": 250,
+            "category_id": 301,
+            "bbox": [
+                684,
+                930,
+                150,
+                60
+            ],
+            "area": 9000,
+            "iscrowd": 0
         }
     ],
     "categories": [
@@ -6778,6 +6829,21 @@
         {
             "id": 298,
             "name": "to_give_gift2",
+            "supercategory": ""
+        },
+        {
+            "id": 299,
+            "name": "monitor_terminal_selected",
+            "supercategory": ""
+        },
+        {
+            "id": 300,
+            "name": "monitor_action_accept",
+            "supercategory": ""
+        },
+        {
+            "id": 301,
+            "name": "monitor_action_go",
             "supercategory": ""
         }
     ]
