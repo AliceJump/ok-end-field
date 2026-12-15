@@ -3523,13 +3523,13 @@ msgid "收取地区"
 msgstr "收取地区"
 
 msgid "环境监测"
-msgstr "环境监测（逐步支持中）"
+msgstr "环境监测"
 
 msgid "环境监测执行失败：{error}"
 msgstr "环境监测执行失败：{error}"
 
 msgid "⭐环境监测"
-msgstr "⭐环境监测（逐步支持中）"
+msgstr "⭐环境监测"
 
 msgid "视觉地图资源目录"
 msgstr "视觉地图资源目录"
