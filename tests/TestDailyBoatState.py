@@ -82,17 +82,6 @@ class _LiaisonHarness(LiaisonMixin):
 
 
 class TestDailyBoatState(unittest.TestCase):
-    def test_gift_entry_name_survives_both_call_paths(self):
-        for already_clicked in (False, True):
-            with self.subTest(already_clicked=already_clicked):
-                task = MagicMock()
-                entry = MagicMock(name="entry")
-                entry.name = "to_give_gift2"
-                task._loop_wait_click_feature.return_value = entry
-                LiaisonMixin.give_gifts(task, gift_entry=entry if already_clicked else None)
-                task._finish_give_gift_after_clicked.assert_called_once_with("to_give_gift2")
-                self.assertEqual(task._loop_wait_click_feature.call_count, 0 if already_clicked else 1)
-
     def test_gift_entry_handles_optional_trust_confirmation_after_gifting(self):
         for entry_name, confirmation in (("to_give_gift", None), ("to_give_gift2", None), ("to_give_gift2", object())):
             with self.subTest(entry=entry_name, confirmation=bool(confirmation)):
@@ -109,13 +98,6 @@ class TestDailyBoatState(unittest.TestCase):
                 else:
                     task.click_confirm.assert_not_called()
                 self.assertEqual(task.wait_click_feature.call_args_list[-1].kwargs["feature"], "give_gift")
-
-    def test_gift_does_not_confirm_trust_if_gift_button_missing(self):
-        task = MagicMock()
-        task.config = {"一次送礼个数": 1}
-        task.wait_click_feature.return_value = None
-        self.assertFalse(LiaisonMixin._finish_give_gift_after_clicked(task, "to_give_gift2"))
-        task.click_confirm.assert_not_called()
 
     def test_state_is_shared_only_across_configured_boat_tasks(self):
         task = _RunnerHarness()

@@ -492,7 +492,7 @@ class LiaisonMixin(NavigationMixin):
             raise_if_not_found=False,
         ):
             self.log_info("确认赠送按钮已出现")
-            if entry_name == fL.to_give_gift2 and self.click_confirm(time_out=2, after_sleep=0.5):
+            if entry_name == fL.to_give_gift2 and self.click_confirm(time_out=5, after_sleep=0.5):
                 self.log_info("已确认满信赖赠礼提示")
             self.skip_dialog()
             self.log_info("成功赠送礼物")
