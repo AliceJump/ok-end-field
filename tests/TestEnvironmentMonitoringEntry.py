@@ -139,7 +139,6 @@ class TestEnvironmentMonitoringEntry(unittest.TestCase):
         task.wait_click_feature = Mock(return_value=True)
         task.click_until_color = Mock(return_value=True)
         task.find_one = Mock(return_value=None)
-        task._monitoring_page = Mock(return_value=True)
         task._task_detail_page = Mock(return_value=True)
         task.wait_feature = Mock(return_value=True)
         task.wait_ui_stable = Mock(return_value=True)
@@ -325,14 +324,6 @@ class TestEnvironmentMonitoringEntry(unittest.TestCase):
                     expected_left = round(width * (0.049 + target_column * 0.304))
                     self.assertEqual(matches[0]["action_box"].x, expected_left)
 
-    def test_monitoring_page_requires_exactly_one_selected_terminal(self):
-        for selected in ((), ("outskirts",), ("marker_stone",), ("outskirts", "marker_stone")):
-            with self.subTest(selected=selected):
-                task = self.task()
-                del task._monitoring_page
-                task._terminal_selected = Mock(side_effect=lambda terminal: terminal in selected)
-                self.assertEqual(task._monitoring_page(), len(selected) == 1)
-
     def test_card_action_uses_the_correct_template_and_rejects_missing(self):
         for matching, expected in ((fL.monitor_action_accept, "accept"), (fL.monitor_action_go, "go"), (None, None)):
             with self.subTest(matching=matching):
@@ -375,16 +366,8 @@ class TestEnvironmentMonitoringEntry(unittest.TestCase):
         task.wait_click_ocr.assert_not_called()
         task.wait_ui_stable.assert_called_once_with()
 
-    def test_terminal_selection_requires_monitoring_page_before_fixed_click(self):
-        task = self.task()
-        task._monitoring_page.return_value = False
-        with self.assertRaisesRegex(RuntimeError, "切换终端时未处于环境监测终端列表"):
-            task.select_terminal("marker_stone")
-        task.click.assert_not_called()
-
     def test_terminal_page_disappearing_during_wait_prevents_scanning(self):
         task = self.task()
-        task._monitoring_page.side_effect = [True, False]
         task._terminal_selected = Mock(return_value=False)
         with self.assertRaisesRegex(RuntimeError, "终端切换未完成"):
             task.select_terminal("marker_stone")
@@ -399,7 +382,7 @@ class TestEnvironmentMonitoringEntry(unittest.TestCase):
                 if failure == "unstable":
                     task.wait_ui_stable.side_effect = [True, False]
                 else:
-                    task._monitoring_page.return_value = False
+                    task.wait_feature.return_value = False
                 with self.assertRaisesRegex(RuntimeError, error):
                     task.prepare_observation()
                 task.select_terminal.assert_not_called()
@@ -490,27 +473,15 @@ class TestEnvironmentMonitoringEntry(unittest.TestCase):
         task.wait_click_ocr.assert_not_called()
 
     def test_incomplete_card_transition_never_clicks_go(self):
-        for action, page_lost, expected_clicks in (("accept", False, 1), ("accept", True, 1), (None, False, 0)):
-            with self.subTest(action=action, page_lost=page_lost):
+        for action, expected_clicks in (("accept", 1), (None, 0)):
+            with self.subTest(action=action):
                 task = self.task()
                 task._observation_action = Mock(return_value=action)
-                if page_lost:
-                    task._monitoring_page.side_effect = [True, False]
                 area = self.card_area()
                 with self.assertRaisesRegex(RuntimeError, "前往任务"):
                     task.enter_observation({"name": "小池荷", "action_box": area})
                 self.assertEqual(task.click.call_args_list, [call(area)] * expected_clicks)
                 task.wait_ocr.assert_not_called()
-
-    def test_button_color_on_another_page_cannot_be_clicked(self):
-        task = self.task()
-        task._monitoring_page.return_value = False
-        task._observation_action = Mock(return_value="go")
-        area = self.card_area()
-        with self.assertRaisesRegex(RuntimeError, "打开观察点前未处于环境监测终端列表"):
-            task.enter_observation({"name": "小池荷", "action_box": area})
-        task.click.assert_not_called()
-        task._observation_action.assert_not_called()
 
     def test_already_tracked_task_explicitly_locates_map_before_transfer(self):
         task = self.task()

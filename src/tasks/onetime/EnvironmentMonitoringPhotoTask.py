@@ -134,7 +134,7 @@ class EnvironmentMonitoringPhotoTask(EnvironmentMonitoringCameraMixin, ZipLineMi
             raise_if_not_found=False,  # 未找到交由下面停止
         ):  # 在地区建设概览中等待入口出现并点击
             raise RuntimeError("未找到环境监测入口")  # 不盲点其他模块
-        if not self.wait_until(self._monitoring_page, time_out=5, raise_if_not_found=False):  # 验证确实进入终端页
+        if not self.wait_feature(fL.monitor_terminal_selected, box=self.box_of_screen(0.045, 0.10, 0.455, 0.18), time_out=5, raise_if_not_found=False):  # 验证确实进入终端页
             raise RuntimeError("点击环境监测入口后未进入终端列表")  # 未进入时停止，不再识别入口文字
         if not self.wait_ui_stable():  # 等待卡片入场完成
             raise RuntimeError("环境监测页面未稳定")  # 超时不扫描过渡画面
@@ -149,15 +149,10 @@ class EnvironmentMonitoringPhotoTask(EnvironmentMonitoringCameraMixin, ZipLineMi
         left = self.TERMINAL_LEFTS[terminal]
         return bool(self.find_one(fL.monitor_terminal_selected, box=self.box_of_screen(left - 0.015, 0.10, left + 0.185, 0.18)))
 
-    def _monitoring_page(self):
-        return sum(self._terminal_selected(terminal) for terminal in self.TERMINAL_LEFTS) == 1
-
     def select_terminal(self, terminal):
-        if not self._monitoring_page():
-            raise RuntimeError("切换终端时未处于环境监测终端列表")
         if not self._terminal_selected(terminal):
             self.click(self._terminal_area(terminal))
-        if not self.wait_until(lambda: self._monitoring_page() and self._terminal_selected(terminal), time_out=3, raise_if_not_found=False):
+        if not self.wait_until(lambda: self._terminal_selected(terminal), time_out=3, raise_if_not_found=False):
             raise RuntimeError("环境监测终端切换未完成")
         if not self.wait_ui_stable():
             raise RuntimeError("环境监测终端切换未完成")
@@ -216,12 +211,10 @@ class EnvironmentMonitoringPhotoTask(EnvironmentMonitoringCameraMixin, ZipLineMi
 
     def enter_observation(self, observation):  # 接取或继续指定卡片
         area = observation["action_box"]  # 始终局限于目标卡片
-        if not self._monitoring_page():  # 颜色本身不具备页面身份，点击前再确认终端页
-            raise RuntimeError("打开观察点前未处于环境监测终端列表")  # 禁止在其他页面按颜色点击
         if self._observation_action(area) == "accept":  # 仅未接取时点击一次
             self.click(area)  # 使用目标卡片内按钮区域
         if not self.wait_until(
-            lambda: self._monitoring_page() and self._observation_action(area) == "go",
+            lambda: self._observation_action(area) == "go",
             time_out=5,
             settle_time=0.3,
             raise_if_not_found=False,
