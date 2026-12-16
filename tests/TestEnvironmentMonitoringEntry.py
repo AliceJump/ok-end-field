@@ -338,7 +338,6 @@ class TestEnvironmentMonitoringEntry(unittest.TestCase):
             with self.subTest(selected=selected, stable=stable):
                 task = self.prepare_task([{"name": "小池荷"}], [])
                 del task.select_terminal
-                task._terminal_selected = Mock(return_value=selected)
                 task.wait_feature.return_value = selected
                 task.wait_ui_stable.return_value = stable
                 with self.assertRaisesRegex(RuntimeError, "终端切换未完成"):
@@ -352,17 +351,16 @@ class TestEnvironmentMonitoringEntry(unittest.TestCase):
     def test_terminal_selection_waits_for_template_before_scanning(self):
         task = self.prepare_task([{"name": "小池荷"}], [])
         del task.select_terminal
-        task._terminal_selected = Mock(return_value=True)
         self.assertEqual(task.prepare_observation()["name"], "小池荷")
-        task.click.assert_not_called()
+        task.wait_feature.assert_called_once()
         task.wait_click_ocr.assert_not_called()
         task.wait_ui_stable.assert_called_once_with()
 
-    def test_already_selected_stable_terminal_skips_click_and_ocr(self):
+    def test_terminal_pre_action_clicks_target_without_ocr(self):
         task = self.task()
-        task._terminal_selected = Mock(return_value=True)
         task.select_terminal("marker_stone")
-        task.click.assert_not_called()
+        task.wait_feature.call_args.kwargs["pre_action"]()
+        task.click.assert_called_once_with(task._terminal_area("marker_stone"), after_sleep=0.5)
         task.ocr.assert_not_called()
         task.wait_click_ocr.assert_not_called()
         task.wait_ui_stable.assert_called_once_with()

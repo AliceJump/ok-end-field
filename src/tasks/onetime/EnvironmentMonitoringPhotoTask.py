@@ -139,15 +139,11 @@ class EnvironmentMonitoringPhotoTask(EnvironmentMonitoringCameraMixin, ZipLineMi
         if not self.wait_ui_stable():  # 等待卡片入场完成
             raise RuntimeError("环境监测页面未稳定")  # 超时不扫描过渡画面
 
-    def _terminal_area(self, terminal):  # 两个终端顺序固定，空白区兼作点击和选中检测区域
+    def _terminal_area(self, terminal):  # 两个终端顺序固定，点击标签空白区
         left = self.TERMINAL_LEFTS[terminal]  # 内部标识定位左右标签，未知终端不回退到其他标签
         height, width = self.frame.shape[:2]  # 使用当前帧尺寸
         x, y = int(width * left), int(height * 0.145)  # 保持原裁剪的向下取整边界
         return Box(x, y, int(width * (left + 0.07)) - x, int(height * 0.16) - y)  # 避开文字与等级数字
-
-    def _terminal_selected(self, terminal):
-        left = self.TERMINAL_LEFTS[terminal]
-        return bool(self.find_one(fL.monitor_terminal_selected, box=self.box_of_screen(left - 0.015, 0.10, left + 0.185, 0.18)))
 
     def select_terminal(self, terminal):
         left = self.TERMINAL_LEFTS[terminal]
