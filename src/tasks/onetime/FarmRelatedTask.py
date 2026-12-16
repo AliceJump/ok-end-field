@@ -237,7 +237,7 @@ class FarmRelatedTask(Common, LiaisonMixin, MapMixin):
 
         for _ in range(5):  # 向下滑动 5 次
             # 农牧相关在最下方，先向下滑动再查找
-            self.scroll_relative(0.1, 0.5, -1)
+            self.scroll_relative(0.1, 0.5, -2)
             # 左侧列表寻找农牧相关图标
             if self.wait_click_feature(
                 feature=fL.farm_related_icon,
