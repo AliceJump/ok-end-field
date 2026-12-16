@@ -223,8 +223,8 @@ class TestEnvironmentMonitoringEntry(unittest.TestCase):
         )
         task.enter_observation = Mock()
         task.open_observation_map = Mock()
-        result = task.prepare_observation()
-        self.assertIsNone(result)
+        for terminal in task.TERMINAL_LEFTS:
+            self.assertIsNone(task.prepare_observation(terminal))
         task.enter_observation.assert_not_called()
 
     def test_failed_tianshi_title_variant_is_skipped(self):
@@ -235,7 +235,7 @@ class TestEnvironmentMonitoringEntry(unittest.TestCase):
         task.select_terminal = Mock()
         task.available_observations = Mock(side_effect=[[{"name": "倒塌的天师桩"}], []])
         task.enter_observation = Mock()
-        self.assertIsNone(task.prepare_observation())
+        self.assertIsNone(task.prepare_observation("outskirts"))
         task.enter_observation.assert_not_called()
 
     def test_failed_navigation_skips_same_point_with_corrected_title(self):
@@ -340,8 +340,8 @@ class TestEnvironmentMonitoringEntry(unittest.TestCase):
                 del task.select_terminal
                 task.wait_feature.return_value = selected
                 task.wait_ui_stable.return_value = stable
-                with self.assertRaisesRegex(RuntimeError, "终端切换未完成"):
-                    task.prepare_observation()
+                self.assertFalse(EnvironmentMonitoringPhotoTask.run.__wrapped__(task))
+                self.assertIn("终端切换未完成", task.mark_task_failure.call_args.args[0])
                 task.wait_click_ocr.assert_not_called()
                 task.available_observations.assert_not_called()
                 task.enter_observation.assert_not_called()
@@ -351,7 +351,7 @@ class TestEnvironmentMonitoringEntry(unittest.TestCase):
     def test_terminal_selection_waits_for_template_before_scanning(self):
         task = self.prepare_task([{"name": "小池荷"}], [])
         del task.select_terminal
-        self.assertEqual(task.prepare_observation()["name"], "小池荷")
+        task.select_terminal("outskirts")
         task.wait_feature.assert_called_once()
         task.wait_click_ocr.assert_not_called()
         task.wait_ui_stable.assert_called_once_with()
@@ -382,8 +382,8 @@ class TestEnvironmentMonitoringEntry(unittest.TestCase):
                     task.wait_ui_stable.side_effect = [True, False]
                 else:
                     task.wait_feature.return_value = False
-                with self.assertRaisesRegex(RuntimeError, error):
-                    task.prepare_observation()
+                self.assertFalse(EnvironmentMonitoringPhotoTask.run.__wrapped__(task))
+                self.assertIn(error, task.mark_task_failure.call_args.args[0])
                 task.select_terminal.assert_not_called()
                 task.available_observations.assert_not_called()
                 task.wait_ocr.assert_not_called()
@@ -458,7 +458,7 @@ class TestEnvironmentMonitoringEntry(unittest.TestCase):
                 task._observation_action = Mock(return_value="go")
                 getattr(task, condition).return_value = False
                 with self.assertRaisesRegex(RuntimeError, error):
-                    task.prepare_observation()
+                    task.prepare_observation("outskirts")
                 task.open_observation_map.assert_not_called()
                 task.wait_ocr.assert_not_called()
                 self.assertEqual(task.selected_observation["name"], "小池荷")
@@ -615,14 +615,17 @@ class TestEnvironmentMonitoringEntry(unittest.TestCase):
         task = self.task()
         task.open_monitoring = Mock()
         task.select_terminal = Mock()
-        task.available_observations = Mock(side_effect=[first, second])
+        task.tr = lambda text: text
+        task.mark_task_failure = Mock()
+        task.process_observation = Mock()
+        task.available_observations = Mock(side_effect=[first, second, []])
         task.enter_observation = Mock()
         task.open_observation_map = Mock()
         return task
 
     def test_unsupported_tasks_are_never_selected_when_no_supported_task_is_available(self):
         task = self.prepare_task([{"name": "古树"}], [{"name": "枯枝"}])
-        self.assertIsNone(task.prepare_observation())
+        self.assertTrue(EnvironmentMonitoringPhotoTask.run.__wrapped__(task))
         task.enter_observation.assert_not_called()
         task.open_observation_map.assert_not_called()
         self.assertIsNone(task.selected_observation)
@@ -630,14 +633,16 @@ class TestEnvironmentMonitoringEntry(unittest.TestCase):
     def test_supported_title_can_be_found_in_the_second_terminal(self):
         requested = {"name": "“小池荷”"}
         task = self.prepare_task([{"name": "古树"}], [requested, {"name": "枯枝"}])
-        result = task.prepare_observation()
+        self.assertTrue(EnvironmentMonitoringPhotoTask.run.__wrapped__(task))
+        result = task.process_observation.call_args.args[0]
+        self.assertEqual(task.open_monitoring.call_count, 2)
         task.enter_observation.assert_called_once_with(requested)
         task.open_observation_map.assert_not_called()
         self.assertEqual(result["name"], "“小池荷”")
         self.assertEqual(result["terminal"], "marker_stone")
         self.assertEqual(
             task.select_terminal.call_args_list,
-            [call("outskirts"), call("marker_stone")],
+            [call("outskirts"), call("marker_stone"), call("marker_stone")],
         )
 
     def test_eternal_sunset_card_selects_its_registered_route(self):
@@ -658,16 +663,16 @@ class TestEnvironmentMonitoringEntry(unittest.TestCase):
                 task = self.prepare_task([{"name": title}], [])
                 task.lang.environment_monitoring.eternal_sunset = names[locale]["string"]
                 with patch.object(EternalSunsetRoute, "transfer"):
-                    result = task.prepare_observation()
+                    result = task.prepare_observation("outskirts")
                 self.assertEqual(result["name"], title)
                 self.assertIsInstance(task.navigation, EternalSunsetRoute)
 
     def test_unsupported_cards_are_skipped_before_supported_card_in_same_terminal(self):
         supported = {"name": "小池荷"}
         task = self.prepare_task([{"name": "古树"}, supported, {"name": "枯枝"}], [])
-        self.assertEqual(task.prepare_observation()["name"], "小池荷")
+        self.assertEqual(task.prepare_observation("outskirts")["name"], "小池荷")
         task.enter_observation.assert_called_once_with(supported)
-        self.assertEqual(task.select_terminal.call_count, 1)
+        task.select_terminal.assert_not_called()
 
     def test_registered_route_is_available_without_changing_entry_logic(self):
         supported = {"name": "古树"}
@@ -677,7 +682,7 @@ class TestEnvironmentMonitoringEntry(unittest.TestCase):
             EnvironmentMonitoringPhotoTask.OBSERVATIONS,
             {"ancient_tree": (PoolLotusRoute, "contains")},
         ):
-            self.assertEqual(task.prepare_observation()["name"], "古树")
+            self.assertEqual(task.prepare_observation("outskirts")["name"], "古树")
         task.enter_observation.assert_called_once_with(supported)
 
     def test_route_matches_localized_names_without_relying_on_punctuation(self):
@@ -862,7 +867,7 @@ class TestEnvironmentMonitoringEntry(unittest.TestCase):
         track = Box(1817, 976, 34, 34)
         task.find_one.side_effect = lambda feature, **kwargs: track if feature == fL.transfer_go else None
         task._wait_for_transfer_arrival.return_value = False
-        task.prepare_observation()
+        task.prepare_observation("outskirts")
         with self.assertRaisesRegex(RuntimeError, "未确认到达"):
             task.navigation.run()
         task.to_near_transfer_point.assert_called_once_with(need_track=False)
