@@ -13,9 +13,18 @@ class TestFarmRelatedTask(unittest.TestCase):
     def test_empty_farmer_slot_stops_before_next_click(self):
         task = Mock()
         task._collect_once.return_value = CollectResult.SUCCESS
-        task.find_one.side_effect = [None, True]
+        task.find_one.side_effect = lambda *args, **kwargs: task.wait_ui_stable.called
         self.assertTrue(FarmRelatedTask._collect_to_wuling_warehouse(task, "自动农植机", fL.farm_empty_slot))
         task._collect_once.assert_called_once_with("自动农植机", 2)
+
+    def test_unstable_farmer_after_collection_stops_before_retry(self):
+        task = Mock()
+        task.find_one.return_value = None
+        task._collect_once.return_value = CollectResult.SUCCESS
+        task.wait_ui_stable.return_value = False
+        self.assertFalse(FarmRelatedTask._collect_to_wuling_warehouse(task, "自动农植机", fL.farm_empty_slot))
+        task._collect_once.assert_called_once()
+        task.mark_task_failure.assert_called_once()
 
     def test_empty_ranch_skips_collection(self):
         task = Mock()

@@ -174,6 +174,9 @@ class FarmRelatedTask(Common, LiaisonMixin, MapMixin):
         """
         collected = 0
         for _ in range(max_batches):
+            if collected and not self.wait_ui_stable():
+                self.mark_task_failure(f"{source_name}收取后界面未稳定")
+                return False
             if self.find_one(
                 empty_feature, horizontal_variance=0.004, vertical_variance=0.004
             ):
