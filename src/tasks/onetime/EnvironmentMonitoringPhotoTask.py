@@ -150,9 +150,14 @@ class EnvironmentMonitoringPhotoTask(EnvironmentMonitoringCameraMixin, ZipLineMi
         return bool(self.find_one(fL.monitor_terminal_selected, box=self.box_of_screen(left - 0.015, 0.10, left + 0.185, 0.18)))
 
     def select_terminal(self, terminal):
-        if not self._terminal_selected(terminal):
-            self.click(self._terminal_area(terminal))
-        if not self.wait_until(lambda: self._terminal_selected(terminal), time_out=3, raise_if_not_found=False):
+        left = self.TERMINAL_LEFTS[terminal]
+        if not self.wait_feature(
+            fL.monitor_terminal_selected,
+            box=self.box_of_screen(left - 0.015, 0.10, left + 0.185, 0.18),
+            pre_action=lambda: self.click(self._terminal_area(terminal), after_sleep=0.5),
+            time_out=10,
+            raise_if_not_found=False,
+        ):
             raise RuntimeError("环境监测终端切换未完成")
         if not self.wait_ui_stable():
             raise RuntimeError("环境监测终端切换未完成")

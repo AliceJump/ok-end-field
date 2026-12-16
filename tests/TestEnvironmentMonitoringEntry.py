@@ -339,6 +339,7 @@ class TestEnvironmentMonitoringEntry(unittest.TestCase):
                 task = self.prepare_task([{"name": "小池荷"}], [])
                 del task.select_terminal
                 task._terminal_selected = Mock(return_value=selected)
+                task.wait_feature.return_value = selected
                 task.wait_ui_stable.return_value = stable
                 with self.assertRaisesRegex(RuntimeError, "终端切换未完成"):
                     task.prepare_observation()
@@ -368,10 +369,10 @@ class TestEnvironmentMonitoringEntry(unittest.TestCase):
 
     def test_terminal_page_disappearing_during_wait_prevents_scanning(self):
         task = self.task()
-        task._terminal_selected = Mock(return_value=False)
+        task.wait_feature.return_value = False
         with self.assertRaisesRegex(RuntimeError, "终端切换未完成"):
             task.select_terminal("marker_stone")
-        task.click.assert_called_once()
+        self.assertEqual(task.wait_feature.call_args.kwargs["time_out"], 10)
 
     def test_invalid_monitoring_page_stops_before_terminal_selection(self):
         for failure, error in (("unstable", "页面未稳定"), ("missing", "终端列表")):
