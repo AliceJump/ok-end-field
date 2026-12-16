@@ -1229,6 +1229,18 @@
             "file_name": "images/5.png",
             "width": 1920,
             "height": 1080
+        },
+        {
+            "id": 251,
+            "file_name": "images/4.png",
+            "width": 1920,
+            "height": 1080
+        },
+        {
+            "id": 252,
+            "file_name": "images/6.png",
+            "width": 1920,
+            "height": 1080
         }
     ],
     "annotations": [
@@ -5338,6 +5350,32 @@
             ],
             "area": 9000,
             "iscrowd": 0
+        },
+        {
+            "id": 325,
+            "image_id": 251,
+            "category_id": 302,
+            "bbox": [
+                1428,
+                404,
+                80,
+                80
+            ],
+            "area": 6400,
+            "iscrowd": 0
+        },
+        {
+            "id": 326,
+            "image_id": 252,
+            "category_id": 303,
+            "bbox": [
+                1533,
+                321,
+                36,
+                36
+            ],
+            "area": 1296,
+            "iscrowd": 0
         }
     ],
     "categories": [
@@ -6844,6 +6882,16 @@
         {
             "id": 301,
             "name": "monitor_action_go",
+            "supercategory": ""
+        },
+        {
+            "id": 302,
+            "name": "farm_empty_slot",
+            "supercategory": ""
+        },
+        {
+            "id": 303,
+            "name": "ranch_empty",
             "supercategory": ""
         }
     ]

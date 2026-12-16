@@ -97,9 +97,8 @@ class FarmRelatedTask(Common, LiaisonMixin, MapMixin):
         ):
             self.mark_task_failure("未找到牧场地图图标")
             return False
-        self.wait_ui_stable()
         # 牧场目前仅收取1次即可收完
-        if not self._collect_to_wuling_warehouse("牧场", max_batches=1):
+        if not self._collect_to_wuling_warehouse("牧场", fL.ranch_empty, max_batches=1):
             return False
         # 地图中间等待并点击自动农植机地图图标
         if not self.wait_click_feature(
@@ -124,8 +123,7 @@ class FarmRelatedTask(Common, LiaisonMixin, MapMixin):
         ):
             self.mark_task_failure("未找到自动农植机列表按钮")
             return False
-        self.wait_ui_stable()
-        return self._collect_to_wuling_warehouse("自动农植机")
+        return self._collect_to_wuling_warehouse("自动农植机", fL.farm_empty_slot)
 
     def _collect_wuling_farmer(self):  # 复用能量淤积点流程定位武陵城地图
         try:
@@ -155,10 +153,10 @@ class FarmRelatedTask(Common, LiaisonMixin, MapMixin):
         ):  # 武陵城机器直接打开详情，不经过机器列表
             self.mark_task_failure("未打开武陵城自动农植机详情")  # 不在未知页面继续点击
             return False  # 停止任务
-        return self._collect_to_wuling_warehouse("武陵城自动农植机")  # 复用原有收取方法
+        return self._collect_to_wuling_warehouse("武陵城自动农植机", fL.farm_empty_slot)
 
-    def _collect_to_wuling_warehouse(self, source_name, max_misses=2, max_batches=3):
-        """反复点「存至武陵仓库」，直到确认框不再出现。
+    def _collect_to_wuling_warehouse(self, source_name, empty_feature, max_misses=2, max_batches=3):
+        """反复点「存至武陵仓库」，直到识别到空状态或确认框不再出现。
 
         一次点击只收一批，故按批循环；某批连续点击都不弹确认框即判定收完。
         目前农场最多收取3批即可收完。
@@ -166,6 +164,7 @@ class FarmRelatedTask(Common, LiaisonMixin, MapMixin):
         Args:
             source_name: 日志用的来源名。
             max_misses: 每批最多点几次；点击可能没命中，故允许重试。
+            empty_feature: 牧场暂无产出或农植机首格为空的模板。
             max_batches: 收取批数上限，防止确认框被误识别成一直存在。
 
         Returns:
@@ -173,6 +172,14 @@ class FarmRelatedTask(Common, LiaisonMixin, MapMixin):
         """
         collected = 0
         for _ in range(max_batches):
+            if not self.wait_ui_stable():
+                self.mark_task_failure(f"{source_name}收取界面未稳定")
+                return False
+            if self.find_one(
+                empty_feature, horizontal_variance=0.004, vertical_variance=0.004
+            ):
+                self.log_info(f"{source_name}暂无产出")
+                break
             result = self._collect_once(source_name, max_misses)
             if result is CollectResult.MISSING:
                 self.log_info(f"{source_name}收取失败，已收取{collected}批")
@@ -237,7 +244,7 @@ class FarmRelatedTask(Common, LiaisonMixin, MapMixin):
 
         for _ in range(5):  # 向下滑动 5 次
             # 农牧相关在最下方，先向下滑动再查找
-            self.scroll_relative(0.1, 0.5, -1)
+            self.scroll_relative(0.1, 0.5, -2)
             # 左侧列表寻找农牧相关图标
             if self.wait_click_feature(
                 feature=fL.farm_related_icon,

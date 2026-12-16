@@ -2,13 +2,37 @@ import unittest
 from unittest.mock import Mock, patch
 
 from src.core.global_config_store import KEY_CONFIG_NAME
+from src.data.FeatureList import FeatureList as fL
 from src.data.world_map import STAGE_CATEGORY_ENERGY_POOLING
 from src.tasks.navigation.mixin.map_mixin import MapMixin
-from src.tasks.onetime.FarmRelatedTask import FarmRelatedTask
+from src.tasks.onetime.FarmRelatedTask import CollectResult, FarmRelatedTask
 from tests.TestAccountKeyConfig import BASE_KEYS, _PressTask
 
 
 class TestFarmRelatedTask(unittest.TestCase):
+    def test_empty_farmer_slot_stops_before_next_click(self):
+        task = Mock()
+        task._collect_once.return_value = CollectResult.SUCCESS
+        task.find_one.side_effect = lambda *args, **kwargs: task.wait_ui_stable.call_count == 2
+        self.assertTrue(FarmRelatedTask._collect_to_wuling_warehouse(task, "自动农植机", fL.farm_empty_slot))
+        task._collect_once.assert_called_once_with("自动农植机", 2)
+
+    def test_unstable_farmer_after_collection_stops_before_retry(self):
+        task = Mock()
+        task.find_one.return_value = None
+        task._collect_once.return_value = CollectResult.SUCCESS
+        task.wait_ui_stable.side_effect = [True, False]
+        self.assertFalse(FarmRelatedTask._collect_to_wuling_warehouse(task, "自动农植机", fL.farm_empty_slot))
+        task._collect_once.assert_called_once()
+        task.mark_task_failure.assert_called_once()
+
+    def test_empty_ranch_skips_collection(self):
+        task = Mock()
+        task.find_one.return_value = True
+        self.assertTrue(FarmRelatedTask._collect_to_wuling_warehouse(task, "牧场", fL.ranch_empty, max_batches=1))
+        self.assertEqual(task.find_one.call_args.args[0], fL.ranch_empty)
+        task._collect_once.assert_not_called()
+
     def make_task(self):
         task = Mock()
         battle = Mock()
@@ -61,7 +85,7 @@ class TestFarmRelatedTask(unittest.TestCase):
         task._click_farm_related.assert_called_once()
         task.click_relative.assert_called_once_with(0.966, 0.565)
         task.wait_ui_stable.assert_called_once()
-        task._collect_to_wuling_warehouse.assert_called_once_with("武陵城自动农植机")
+        task._collect_to_wuling_warehouse.assert_called_once_with("武陵城自动农植机", fL.farm_empty_slot)
 
     def test_existing_painting_collection_runs_before_wuling(self):
         task = Mock()
