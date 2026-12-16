@@ -10,8 +10,7 @@ class EnvironmentMonitoringCameraMixin:
     def _check_camera_open(self, frame=None):
         frame = self.frame if frame is None else frame
         return bool(
-            self.find_one(fL.esc, box=self.box_of_screen(0.90, 0.55, 0.96, 0.61), frame=frame)
-            and self.find_one(fL.plus_button, box=self.box_of_screen(0.59, 0.90, 0.64, 0.96), frame=frame)
+            self.find_one(fL.plus_button, box=self.box_of_screen(0.59, 0.90, 0.64, 0.96), frame=frame)
         )
 
     def _camera_wheel_selected(self):  # 左上指针和亮弧同时出现表示选中相机

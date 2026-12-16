@@ -387,7 +387,7 @@ class TestEnvironmentMonitoringPhotoFlow(unittest.TestCase):
         task.send_key_up.assert_called_once_with("f6")
         task.press_key.assert_not_called()
 
-    def test_camera_layout_requires_both_icons_in_the_supplied_frame(self):
+    def test_camera_layout_requires_only_zoom_plus_in_the_supplied_frame(self):
         for escape_present, zoom_present in ((False, False), (True, False), (False, True), (True, True)):
             with self.subTest(escape=escape_present, zoom=zoom_present):
                 task = self.task()
@@ -396,7 +396,7 @@ class TestEnvironmentMonitoringPhotoFlow(unittest.TestCase):
                 task.find_one.side_effect = lambda feature, present=present, **kwargs: present[feature]
                 self.assertEqual(
                     EnvironmentMonitoringPhotoTask._check_camera_open(task, frame=supplied_frame),
-                    escape_present and zoom_present,
+                    zoom_present,
                 )
                 for detection in task.find_one.call_args_list:
                     self.assertIs(detection.kwargs["frame"], supplied_frame)
@@ -408,7 +408,7 @@ class TestEnvironmentMonitoringPhotoFlow(unittest.TestCase):
         task = self.task()
         first = task.frame
         second = np.full_like(first, 170)
-        task.find_one.side_effect = lambda feature, *, frame, **kwargs: frame is second or feature == fL.esc
+        task.find_one.side_effect = lambda feature, *, frame, **kwargs: frame is second
 
         def wait(condition, **kwargs):
             self.assertFalse(condition())
