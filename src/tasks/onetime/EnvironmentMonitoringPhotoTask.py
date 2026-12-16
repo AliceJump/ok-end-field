@@ -82,7 +82,7 @@ class EnvironmentMonitoringPhotoTask(EnvironmentMonitoringCameraMixin, ZipLineMi
 
         self.selected_observation = None  # 每次执行重新建立交接信息
         self.navigation = None  # 匹配观察点后创建对应导航组件
-        self.completed_observations = set()  # 本次运行已处理的点位，包括失败的点位
+        self.next_card = 0
 
     @staticmethod  # 标题符号不是观察点身份的一部分
     def normalize_title(text):  # 兼容符号、空白与英文大小写差异
@@ -160,50 +160,25 @@ class EnvironmentMonitoringPhotoTask(EnvironmentMonitoringCameraMixin, ZipLineMi
             return "go"
         return None
 
-    def available_observations(self):  # 从当前终端的三张卡片读取可执行委托
-        observations = []  # 只记录有操作按钮的卡片
-        try:
-            titles_on_page = self.ocr()  # 记录所有卡片标题，便于排查按钮状态
-        except TaskDisabledException:
-            raise
-        except Exception as error:
-            self.log_info(f"[environment-monitoring] 卡片诊断 OCR 失败: {error}")
-            titles_on_page = None  # 可操作卡片仍走原有识别与失败处理
-        for index in range(3):  # 当前界面实测固定三列
-            left = 0.049 + index * 0.304  # 根据 1920x1080 实测截图估计卡片左边界
-            right = min(left + 0.293, 0.96)  # 根据实测截图估计卡片右边界
-            title_box = self.box_of_screen(left, 0.285, right, 0.33)  # 标题下界避开拍摄说明的识别框
-            action_box = self.box_of_screen(left, 0.85, right, 0.925)  # 仅本卡片底部操作区
+    def available_observations(self, start=0):
+        for index in range(start, 3):
+            left = 0.049 + index * 0.304
+            right = left + 0.293
+            action_box = self.box_of_screen(left, 0.85, right, 0.925)
             action = self._observation_action(action_box)
-            if not action:  # 已收录卡片没有黄或白底按钮
-                diagnostic_titles = (
-                    []
-                    if titles_on_page is None
-                    else [
-                        item.name
-                        for item in titles_on_page
-                        if title_box.x <= item.x < title_box.x + title_box.width
-                        and title_box.y <= item.y < title_box.y + title_box.height
-                    ]
-                )
-                self.log_info(f"[environment-monitoring] 卡片 {index + 1}: action=none titles={diagnostic_titles}")
-                continue  # 不接取已完成观察点
-            if titles_on_page is None:  # 观察点会轮换，图标和颜色不能证明具体身份
-                titles_on_page = self.ocr()  # 为本页可操作卡片复用同一次完整标题识别
+            if not action:
+                continue
+            # 给标题留出边距，避免截断引号旁的小字。
+            area = self.box_of_screen(left, 0.28, right, 0.35)
             titles = [
-                item
-                for item in titles_on_page
-                if title_box.x <= item.x < title_box.x + title_box.width
-                and title_box.y <= item.y < title_box.y + title_box.height
-            ]  # 整帧识别后按卡片定位，避免紧裁剪漏掉引号后的小字
-            if not titles:  # 没有标题时不能推测点位
-                raise RuntimeError("无法识别环境监测观察点标题")  # 识别异常不能当作没有符合条件的点位
-            title = min(titles, key=lambda item: (item.y, item.x))  # 取卡片最上方的文字作为标题
-            self.log_info(
-                f"[environment-monitoring] 卡片 {index + 1}: action={action} titles={[item.name for item in titles]} selected={title.name!r}"
-            )
-            observations.append({"name": title.name, "action_box": action_box})  # 保留标题与操作区域
-        return observations  # 返回当前终端候选
+                item for item in self.ocr(box=area)
+                if area.x <= item.x < area.x + area.width and area.y <= item.y < self.frame.shape[0] * 0.33
+            ]
+            if not titles:
+                raise RuntimeError("无法识别环境监测观察点标题")
+            title = min(titles, key=lambda item: (item.y, item.x))
+            self.log_info(f"[environment-monitoring] 卡片 {index + 1}: action={action} selected={title.name!r}")
+            yield {"index": index, "name": title.name, "action_box": action_box}
 
     def enter_observation(self, observation):  # 接取或继续指定卡片
         area = observation["action_box"]  # 始终局限于目标卡片
@@ -260,22 +235,22 @@ class EnvironmentMonitoringPhotoTask(EnvironmentMonitoringCameraMixin, ZipLineMi
 
     def prepare_observation(self):  # 选择并接取当前支持的观察点
         self.selected_observation = None  # 清除上轮结果
-        self.open_monitoring()  # 每次从明确入口开始
-        for terminal in self.TERMINAL_LEFTS:  # 按固定左右顺序遍历两个终端
-            self.select_terminal(terminal)  # 选择终端并等待稳定
+        terminals = tuple(self.TERMINAL_LEFTS)
+        if self.next_card >= len(terminals) * 3:
+            return None
+        self.open_monitoring()
+        first_terminal, start = divmod(self.next_card, 3)
+        for position in range(first_terminal, len(terminals)):
+            terminal = terminals[position]
+            self.select_terminal(terminal)
             self.log_info(f"[environment-monitoring] 扫描终端: {terminal}")
-            for observation in self.available_observations():  # 只考虑可操作卡片
-                identity = self.observation_key(observation["name"])  # 相同点位不因 OCR 差异重复尝试
-                if identity is None:
-                    self.log_info(f"[environment-monitoring] 标题未匹配唯一路线: {observation['name']!r}")
-                    continue
-                if identity in self.completed_observations:  # 已成功或失败的点位不再尝试
-                    self.log_info(f"[environment-monitoring] 跳过已处理点位: {observation['name']!r}")
-                    continue  # 本次运行不重复拍摄
-                navigation_class = self.OBSERVATIONS[identity][0]  # 使用已确认的点位路线
+            for observation in self.available_observations(start if position == first_terminal else 0):
+                navigation_class = self.observation_route(observation["name"])
                 if not navigation_class:  # 尚未支持的观察点
                     self.log_info(f"[environment-monitoring] 标题未匹配唯一路线: {observation['name']!r}")
                     continue  # 跳过尚未支持的委托
+                # 固定卡位，接取或导航失败后也从下一格继续。
+                self.next_card = position * 3 + observation["index"] + 1
                 self.selected_observation = {
                     "name": observation["name"],
                     "terminal": terminal,
@@ -301,11 +276,10 @@ class EnvironmentMonitoringPhotoTask(EnvironmentMonitoringCameraMixin, ZipLineMi
                 raise RuntimeError(f"未支持观察点导航：{name}")
             self.navigation = route_class(self)
         self.navigation.run()
-        self.completed_observations.add(self.observation_key(observation["name"]))
 
     def run(self):  # GUI 与一键日常共用完整流程
         try:  # 独立运行和一键日常共用执行与失败处理
-            self.completed_observations = set()  # 每次运行重新扫描所有点位
+            self.next_card = 0
             failures = []  # 汇总各点位的失败原因
             succeeded = 0  # 只有全部失败才报告任务失败
             for _ in range(6):  # 两个终端各有三张卡片，最多处理六个点位
@@ -323,7 +297,6 @@ class EnvironmentMonitoringPhotoTask(EnvironmentMonitoringCameraMixin, ZipLineMi
                     if not self.selected_observation:  # 入口或扫描失败不能归属于某一点位
                         raise  # 由外层报告并终止
                     name = self.selected_observation["name"]  # 使用实际选择的点位名称
-                    self.completed_observations.add(self.observation_key(name))  # 避免重复失败
                     failures.append(f"{name}: {error}")  # 保留每个点位的失败原因
                     self.log_info(f"[environment-monitoring] 观察点失败：{name}: {error}")  # 部分成功时仍可查看失败点位
                     self.ensure_main()  # 无法恢复时由外层终止
