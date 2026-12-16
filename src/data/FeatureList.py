@@ -225,6 +225,7 @@ class FeatureList(StrEnum):
     products_icon = "products_icon"
     q = "q"
     ranch = "ranch"
+    ranch_empty = "ranch_empty"
     rationality_supplement_page = "rationality_supplement_page"
     receive_clue_enter = "receive_clue_enter"
     receive_good = "receive_good"
