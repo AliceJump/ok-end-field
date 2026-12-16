@@ -1,7 +1,7 @@
 import re  # 将观察点名称作为字面文本匹配
 from typing import ClassVar  # 标明终端布局由类共享
 
-from ok import Box, TaskDisabledException  # 保留选中背景检测的像素边界及任务中止语义
+from ok import TaskDisabledException
 from qfluentwidgets import FluentIcon  # 复用日常任务分组图标
 
 from src.data.FeatureList import FeatureList as fL  # 复用任务定位、地图和相机模板
@@ -68,7 +68,7 @@ class EnvironmentMonitoringPhotoTask(EnvironmentMonitoringCameraMixin, ZipLineMi
         "glowing_lankybeast": (GlowingLankybeastRoute, "edit_distance"),  # 吐虫长股兽向右取景
         "mysterious_graffiti": (MysteriousGraffitiRoute, "edit_distance"),  # 涂鸦向下取景
     }
-    TERMINAL_LEFTS: ClassVar[dict[str, float]] = {"outskirts": 0.06, "marker_stone": 0.27}  # 固定顺序与标签空白区
+    TERMINAL_LEFTS: ClassVar[dict[str, float]] = {"outskirts": 0.045, "marker_stone": 0.255}  # 终端顺序与搜索框左边界
 
     def __init__(self, *args, **kwargs):  # 构造阶段不操作游戏
         super().__init__(*args, **kwargs)  # 初始化项目任务与生命周期
@@ -134,58 +134,31 @@ class EnvironmentMonitoringPhotoTask(EnvironmentMonitoringCameraMixin, ZipLineMi
             raise_if_not_found=False,  # 未找到交由下面停止
         ):  # 在地区建设概览中等待入口出现并点击
             raise RuntimeError("未找到环境监测入口")  # 不盲点其他模块
-        if not self.wait_until(self._monitoring_page, time_out=5, raise_if_not_found=False):  # 验证确实进入终端页
+        if not self.wait_feature(fL.monitor_terminal_selected, box=self.box_of_screen(0.045, 0.10, 0.455, 0.18), time_out=5, raise_if_not_found=False):  # 验证确实进入终端页
             raise RuntimeError("点击环境监测入口后未进入终端列表")  # 未进入时停止，不再识别入口文字
         if not self.wait_ui_stable():  # 等待卡片入场完成
             raise RuntimeError("环境监测页面未稳定")  # 超时不扫描过渡画面
 
-    def _terminal_area(self, terminal):  # 两个终端顺序固定，空白区兼作点击和选中检测区域
-        left = self.TERMINAL_LEFTS[terminal]  # 内部标识定位左右标签，未知终端不回退到其他标签
-        height, width = self.frame.shape[:2]  # 使用当前帧尺寸
-        x, y = int(width * left), int(height * 0.145)  # 保持原裁剪的向下取整边界
-        return Box(x, y, int(width * (left + 0.07)) - x, int(height * 0.16) - y)  # 避开文字与等级数字
+    def select_terminal(self, terminal):
+        left = self.TERMINAL_LEFTS[terminal]
+        area = self.box_of_screen(left, 0.10, left + 0.20, 0.18)
+        if not self.wait_feature(
+            fL.monitor_terminal_selected,
+            box=area,
+            pre_action=lambda: self.click(area, after_sleep=0.5),
+            time_out=10,
+            raise_if_not_found=False,
+        ):
+            raise RuntimeError("环境监测终端切换未完成")
+        if not self.wait_ui_stable():
+            raise RuntimeError("环境监测终端切换未完成")
 
-    def _terminal_selected(self, terminal):  # 验证终端标签的白色选中背景
-        white = dict.fromkeys(("r", "g", "b"), (186, 255))  # 严格保留各通道大于 185 的边界
-        return self.find_color(white, self._terminal_area(terminal), threshold=0.7)  # 只有当前选中标签呈白底
-
-    def _monitoring_page(self):  # 组合控件位置和终端配色，不能只用通用按键模板认定页面
-        if not self.find_one(fL.q, box=self.box_of_screen(0.025, 0.12, 0.046, 0.155), use_gray_scale=True):
-            return False  # 左侧终端切换键必须存在
-        if not self.find_one(fL.e, box=self.box_of_screen(0.45, 0.12, 0.47, 0.155), use_gray_scale=True):
-            return False  # 右侧终端切换键必须存在
-        cyan = {"r": (0, 90), "g": (130, 240), "b": (130, 240)}  # 两个终端均有青色侧条
-        for left in (0.046, 0.25):  # 限定已验证的两条竖线位置
-            if not self.find_color(cyan, self.box_of_screen(left, 0.105, left + 0.003, 0.167), threshold=0.7):
-                return False  # 避免其他菜单的 Q/E 控件误判
-        return (
-            sum(self._terminal_selected(terminal) for terminal in self.TERMINAL_LEFTS) == 1
-        )  # 黑屏、双白底和未知状态均拒绝
-
-    def select_terminal(self, terminal):  # 两个终端共用切换逻辑
-        if not self._monitoring_page():  # 固定位置点击前确认终端页面
-            raise RuntimeError("切换终端时未处于环境监测终端列表")  # 避免在其他页面点击
-        white = dict.fromkeys(("r", "g", "b"), (186, 255))  # 复用选中标签的白色范围
-        if not self.click_until_color(
-            white, self._terminal_area(terminal), threshold=0.7, time_out=3, raise_if_not_found=False
-        ):  # 点击标签直到选中背景出现
-            raise RuntimeError("环境监测终端切换未完成")  # 超时不扫描旧卡片
-        if not (self.wait_ui_stable() and self._monitoring_page() and self._terminal_selected(terminal)):
-            raise RuntimeError("环境监测终端切换未完成")  # 确认页面和选中状态后才扫描
-
-    def _observation_action(self, area):  # 仅在已确认终端页的卡片底部区分黄色接取、白色前往和无按钮
-        sample = Box(
-            area.x + int(area.width * 0.36),
-            area.y + int(area.height * 0.2),
-            int(area.width * 0.25),
-            int(area.height * 0.6),
-        )  # 中部空白避开左侧箭头装饰和右侧按钮文字
-        yellow = {"r": (210, 255), "g": (200, 255), "b": (0, 90)}  # 已保存接取截图的亮黄背景
-        if self.find_color(yellow, sample, threshold=0.9):
-            return "accept"  # 接取按钮可以点一次等待白底
-        if self.find_color(dict.fromkeys(("r", "g", "b"), (220, 255)), sample, threshold=0.9):
-            return "go"  # 已保存前往截图的近白背景，灰色或已收录卡片不通过
-        return None  # 过渡、暗色和未知按钮均不可操作
+    def _observation_action(self, area):
+        if self.find_one(fL.monitor_action_accept, box=area):
+            return "accept"
+        if self.find_one(fL.monitor_action_go, box=area):
+            return "go"
+        return None
 
     def available_observations(self):  # 从当前终端的三张卡片读取可执行委托
         observations = []  # 只记录有操作按钮的卡片
@@ -234,12 +207,10 @@ class EnvironmentMonitoringPhotoTask(EnvironmentMonitoringCameraMixin, ZipLineMi
 
     def enter_observation(self, observation):  # 接取或继续指定卡片
         area = observation["action_box"]  # 始终局限于目标卡片
-        if not self._monitoring_page():  # 颜色本身不具备页面身份，点击前再确认终端页
-            raise RuntimeError("打开观察点前未处于环境监测终端列表")  # 禁止在其他页面按颜色点击
         if self._observation_action(area) == "accept":  # 仅未接取时点击一次
             self.click(area)  # 使用目标卡片内按钮区域
         if not self.wait_until(
-            lambda: self._monitoring_page() and self._observation_action(area) == "go",
+            lambda: self._observation_action(area) == "go",
             time_out=5,
             settle_time=0.3,
             raise_if_not_found=False,

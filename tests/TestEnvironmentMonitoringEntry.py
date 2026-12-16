@@ -139,7 +139,6 @@ class TestEnvironmentMonitoringEntry(unittest.TestCase):
         task.wait_click_feature = Mock(return_value=True)
         task.click_until_color = Mock(return_value=True)
         task.find_one = Mock(return_value=None)
-        task._monitoring_page = Mock(return_value=True)
         task._task_detail_page = Mock(return_value=True)
         task.wait_feature = Mock(return_value=True)
         task.wait_ui_stable = Mock(return_value=True)
@@ -325,91 +324,21 @@ class TestEnvironmentMonitoringEntry(unittest.TestCase):
                     expected_left = round(width * (0.049 + target_column * 0.304))
                     self.assertEqual(matches[0]["action_box"].x, expected_left)
 
-    def test_terminal_highlight_identifies_only_the_selected_tab_at_multiple_sizes(self):
-        for width, height in self.SCREEN_SIZES:
-            for selected in ("outskirts", "marker_stone"):
-                with self.subTest(size=(width, height), selected=selected):
-                    frame = np.full((height, width, 3), 40, dtype=np.uint8)
-                    x1, x2 = (0.046, 0.246) if selected == "outskirts" else (0.25, 0.45)
-                    frame[int(height * 0.1) : int(height * 0.172), int(width * x1) : int(width * x2)] = 235
-                    task = self.color_task(frame)
-                    for terminal in ("outskirts", "marker_stone"):
-                        self.assertEqual(
-                            EnvironmentMonitoringPhotoTask._terminal_selected(task, terminal), terminal == selected
-                        )
-
-    def test_colored_tab_or_sparse_white_text_is_not_a_selected_background(self):
-        for color in ((255, 255, 50), (255, 50, 50), (180, 180, 180)):
-            with self.subTest(color=color):
-                frame = np.full((1080, 1920, 3), color, dtype=np.uint8)
-                frame[::3, ::3] = 255
-                task = self.color_task(frame)
-                self.assertFalse(EnvironmentMonitoringPhotoTask._terminal_selected(task, "outskirts"))
-
-    def monitoring_frame(self, width, height, selected=("outskirts",)):
-        frame = np.full((height, width, 3), 40, dtype=np.uint8)
-        for terminal, left in (("outskirts", 0.06), ("marker_stone", 0.27)):
-            if terminal in selected:
-                frame[int(height * 0.145) : int(height * 0.16), int(width * left) : int(width * (left + 0.07))] = 235
-        for left in (0.046, 0.25):
-            x, y = round(width * left), round(height * 0.105)
-            frame[y : y + round(height * 0.062), x : x + round(width * 0.003)] = (180, 180, 0)
-        return frame
-
-    def test_monitoring_page_requires_templates_two_stripes_and_one_selected_tab(self):
-        for width, height in self.SCREEN_SIZES:
-            for selected in ((), ("outskirts",), ("marker_stone",), ("outskirts", "marker_stone")):
-                with self.subTest(size=(width, height), selected=selected):
-                    task = self.color_task(self.monitoring_frame(width, height, selected))
-                    del task._monitoring_page
-                    task.find_one.return_value = Box(0, 0, 10, 10)
-                    self.assertEqual(task._monitoring_page(), len(selected) == 1)
-                    self.assertEqual([c.args[0] for c in task.find_one.call_args_list], [fL.q, fL.e])
-                    for matched in task.find_one.call_args_list:
-                        self.assertTrue(matched.kwargs["use_gray_scale"])
-                        self.assertNotIn("threshold", matched.kwargs)
-
-    def test_monitoring_page_rejects_missing_controls_or_stripe_even_with_white_tab(self):
-        for missing in (fL.q, fL.e, "left_stripe", "right_stripe"):
-            with self.subTest(missing=missing):
-                frame = self.monitoring_frame(1920, 1080)
-                if missing in ("left_stripe", "right_stripe"):
-                    left = 0.046 if missing == "left_stripe" else 0.25
-                    x = round(1920 * left)
-                    frame[:, x : x + round(1920 * 0.003)] = 40
-                task = self.color_task(frame)
-                del task._monitoring_page
-                task.find_one.side_effect = lambda feature, missing=missing, **kwargs: (
-                    None if feature == missing else Box(0, 0, 10, 10)
-                )
-                self.assertFalse(task._monitoring_page())
-
-    def test_card_button_colors_reject_dark_gray_and_sparse_white_at_multiple_sizes(self):
-        for width, height in self.SCREEN_SIZES:
-            for color, state in (
-                ((0, 240, 255), "accept"),
-                ((236, 236, 236), "go"),
-                ((219, 219, 219), None),
-                ((40, 40, 40), None),
-            ):
-                with self.subTest(size=(width, height), color=color):
-                    frame = np.full((height, width, 3), 40, dtype=np.uint8)
-                    task = self.color_task(frame)
-                    for index in range(3):
-                        left = 0.049 + index * 0.304
-                        area = task.box_of_screen(left, 0.85, left + 0.293, 0.925)
-                        frame[area.y : area.y + area.height, area.x : area.x + area.width] = color
-                        self.assertEqual(task._observation_action(area), state)
-                        frame[area.y : area.y + area.height, area.x : area.x + area.width] = 40
-                        frame[area.y : area.y + area.height : 3, area.x : area.x + area.width : 3] = 255
-                        self.assertIsNone(task._observation_action(area))
+    def test_card_action_uses_the_correct_template_and_rejects_missing(self):
+        for matching, expected in ((fL.monitor_action_accept, "accept"), (fL.monitor_action_go, "go"), (None, None)):
+            with self.subTest(matching=matching):
+                task = self.task()
+                task.find_one.side_effect = lambda feature, **kwargs: Box(0, 0, 10, 10) if feature == matching else None
+                self.assertEqual(task._observation_action(self.card_area()), expected)
+                for item in task.find_one.call_args_list:
+                    self.assertEqual(item.kwargs["box"], self.card_area())
 
     def test_unselected_or_unstable_terminal_cannot_scan_old_cards(self):
         for selected, stable in ((False, True), (True, False)):
             with self.subTest(selected=selected, stable=stable):
                 task = self.prepare_task([{"name": "小池荷"}], [])
                 del task.select_terminal
-                task._terminal_selected = Mock(return_value=selected)
+                task.wait_feature.return_value = selected
                 task.wait_ui_stable.return_value = stable
                 with self.assertRaisesRegex(RuntimeError, "终端切换未完成"):
                     task.prepare_observation()
@@ -419,38 +348,29 @@ class TestEnvironmentMonitoringEntry(unittest.TestCase):
                 task.open_observation_map.assert_not_called()
                 self.assertIsNone(task.selected_observation)
 
-    def test_terminal_selection_waits_for_color_before_scanning(self):
+    def test_terminal_selection_waits_for_template_before_scanning(self):
         task = self.prepare_task([{"name": "小池荷"}], [])
         del task.select_terminal
-        task._terminal_selected = Mock(return_value=True)
         self.assertEqual(task.prepare_observation()["name"], "小池荷")
-        task.click_until_color.assert_called_once()
+        task.wait_feature.assert_called_once()
         task.wait_click_ocr.assert_not_called()
         task.wait_ui_stable.assert_called_once_with()
 
-    def test_already_selected_stable_terminal_skips_click_and_ocr(self):
+    def test_terminal_pre_action_clicks_target_without_ocr(self):
         task = self.task()
-        task._terminal_selected = Mock(return_value=True)
         task.select_terminal("marker_stone")
-        task.click.assert_not_called()
+        task.wait_feature.call_args.kwargs["pre_action"]()
+        task.click.assert_called_once_with(task.wait_feature.call_args.kwargs["box"], after_sleep=0.5)
         task.ocr.assert_not_called()
         task.wait_click_ocr.assert_not_called()
         task.wait_ui_stable.assert_called_once_with()
 
-    def test_terminal_selection_requires_monitoring_page_before_fixed_click(self):
-        task = self.task()
-        task._monitoring_page.return_value = False
-        with self.assertRaisesRegex(RuntimeError, "切换终端时未处于环境监测终端列表"):
-            task.select_terminal("marker_stone")
-        task.click.assert_not_called()
-
     def test_terminal_page_disappearing_during_wait_prevents_scanning(self):
         task = self.task()
-        task._monitoring_page.side_effect = [True, False]
-        task._terminal_selected = Mock(return_value=False)
+        task.wait_feature.return_value = False
         with self.assertRaisesRegex(RuntimeError, "终端切换未完成"):
             task.select_terminal("marker_stone")
-        task.click_until_color.assert_called_once()
+        self.assertEqual(task.wait_feature.call_args.kwargs["time_out"], 10)
 
     def test_invalid_monitoring_page_stops_before_terminal_selection(self):
         for failure, error in (("unstable", "页面未稳定"), ("missing", "终端列表")):
@@ -461,7 +381,7 @@ class TestEnvironmentMonitoringEntry(unittest.TestCase):
                 if failure == "unstable":
                     task.wait_ui_stable.side_effect = [True, False]
                 else:
-                    task._monitoring_page.return_value = False
+                    task.wait_feature.return_value = False
                 with self.assertRaisesRegex(RuntimeError, error):
                     task.prepare_observation()
                 task.select_terminal.assert_not_called()
@@ -552,27 +472,15 @@ class TestEnvironmentMonitoringEntry(unittest.TestCase):
         task.wait_click_ocr.assert_not_called()
 
     def test_incomplete_card_transition_never_clicks_go(self):
-        for action, page_lost, expected_clicks in (("accept", False, 1), ("accept", True, 1), (None, False, 0)):
-            with self.subTest(action=action, page_lost=page_lost):
+        for action, expected_clicks in (("accept", 1), (None, 0)):
+            with self.subTest(action=action):
                 task = self.task()
                 task._observation_action = Mock(return_value=action)
-                if page_lost:
-                    task._monitoring_page.side_effect = [True, False]
                 area = self.card_area()
                 with self.assertRaisesRegex(RuntimeError, "前往任务"):
                     task.enter_observation({"name": "小池荷", "action_box": area})
                 self.assertEqual(task.click.call_args_list, [call(area)] * expected_clicks)
                 task.wait_ocr.assert_not_called()
-
-    def test_button_color_on_another_page_cannot_be_clicked(self):
-        task = self.task()
-        task._monitoring_page.return_value = False
-        task._observation_action = Mock(return_value="go")
-        area = self.card_area()
-        with self.assertRaisesRegex(RuntimeError, "打开观察点前未处于环境监测终端列表"):
-            task.enter_observation({"name": "小池荷", "action_box": area})
-        task.click.assert_not_called()
-        task._observation_action.assert_not_called()
 
     def test_already_tracked_task_explicitly_locates_map_before_transfer(self):
         task = self.task()
