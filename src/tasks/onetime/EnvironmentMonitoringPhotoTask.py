@@ -258,26 +258,31 @@ class EnvironmentMonitoringPhotoTask(EnvironmentMonitoringCameraMixin, ZipLineMi
         if not self.wait_ui_stable():  # 等待地图上的按钮稳定
             raise RuntimeError("环境监测任务地图未稳定")  # 禁止点击过渡画面
 
-    def prepare_observation(self, terminal):
-        for observation in self.available_observations():  # 只考虑可操作卡片
-            identity = self.observation_key(observation["name"])  # 相同点位不因 OCR 差异重复尝试
-            if identity is None:
-                self.log_info(f"[environment-monitoring] 标题未匹配唯一路线: {observation['name']!r}")
-                continue
-            if identity in self.completed_observations:  # 已成功或失败的点位不再尝试
-                self.log_info(f"[environment-monitoring] 跳过已处理点位: {observation['name']!r}")
-                continue  # 本次运行不重复拍摄
-            navigation_class = self.OBSERVATIONS[identity][0]  # 使用已确认的点位路线
-            if not navigation_class:  # 尚未支持的观察点
-                self.log_info(f"[environment-monitoring] 标题未匹配唯一路线: {observation['name']!r}")
-                continue  # 跳过尚未支持的委托
-            self.selected_observation = {
-                "name": observation["name"],
-                "terminal": terminal,
-            }  # 先记录点位以便失败后跳过
-            self.enter_observation(observation)  # 接取或继续所选观察点
-            self.navigation = navigation_class(self)  # 同一组件负责传送与后续移动
-            return self.selected_observation  # 一次只处理一个观察点
+    def prepare_observation(self):  # 选择并接取当前支持的观察点
+        self.selected_observation = None  # 清除上轮结果
+        self.open_monitoring()  # 每次从明确入口开始
+        for terminal in self.TERMINAL_LEFTS:  # 按固定左右顺序遍历两个终端
+            self.select_terminal(terminal)  # 选择终端并等待稳定
+            self.log_info(f"[environment-monitoring] 扫描终端: {terminal}")
+            for observation in self.available_observations():  # 只考虑可操作卡片
+                identity = self.observation_key(observation["name"])  # 相同点位不因 OCR 差异重复尝试
+                if identity is None:
+                    self.log_info(f"[environment-monitoring] 标题未匹配唯一路线: {observation['name']!r}")
+                    continue
+                if identity in self.completed_observations:  # 已成功或失败的点位不再尝试
+                    self.log_info(f"[environment-monitoring] 跳过已处理点位: {observation['name']!r}")
+                    continue  # 本次运行不重复拍摄
+                navigation_class = self.OBSERVATIONS[identity][0]  # 使用已确认的点位路线
+                if not navigation_class:  # 尚未支持的观察点
+                    self.log_info(f"[environment-monitoring] 标题未匹配唯一路线: {observation['name']!r}")
+                    continue  # 跳过尚未支持的委托
+                self.selected_observation = {
+                    "name": observation["name"],
+                    "terminal": terminal,
+                }  # 先记录点位以便失败后跳过
+                self.enter_observation(observation)  # 接取或继续所选观察点
+                self.navigation = navigation_class(self)  # 同一组件负责传送与后续移动
+                return self.selected_observation  # 一次只处理一个观察点
         self.log_info("[environment-monitoring] 没有符合条件的观察点，跳过")  # 没有支持的委托属于正常结果
         return None  # 不需要传送或执行后续路线
 
@@ -303,33 +308,25 @@ class EnvironmentMonitoringPhotoTask(EnvironmentMonitoringCameraMixin, ZipLineMi
             self.completed_observations = set()  # 每次运行重新扫描所有点位
             failures = []  # 汇总各点位的失败原因
             succeeded = 0  # 只有全部失败才报告任务失败
-            need_open = True
-            for terminal in self.TERMINAL_LEFTS:
-                for _ in range(3):  # 每个终端最多三张卡片
-                    self.navigation = None
-                    self.selected_observation = None
-                    if need_open:
-                        self.open_monitoring()
-                    self.select_terminal(terminal)
-                    self.log_info(f"[environment-monitoring] 扫描终端: {terminal}")
-                    need_open = True
-                    try:
-                        observation = self.prepare_observation(terminal)
-                        if observation is None:
-                            need_open = False  # 仍在列表，可直接切换终端
-                            break
-                        self.process_observation(observation)  # 传送、导航并拍照
-                        succeeded += 1  # 拍照成功后计数
-                    except TaskDisabledException:  # 用户中止必须立即传递
-                        raise  # 不继续下一个点位
-                    except Exception as error:  # 已选择的点位失败时记录并跳过
-                        if not self.selected_observation:  # 入口或扫描失败不能归属于某一点位
-                            raise  # 由外层报告并终止
-                        name = self.selected_observation["name"]  # 使用实际选择的点位名称
-                        self.completed_observations.add(self.observation_key(name))  # 避免重复失败
-                        failures.append(f"{name}: {error}")  # 保留每个点位的失败原因
-                        self.log_info(f"[environment-monitoring] 观察点失败：{name}: {error}")  # 部分成功时仍可查看失败点位
-                        self.ensure_main()  # 无法恢复时由外层终止
+            for _ in range(6):  # 两个终端各有三张卡片，最多处理六个点位
+                self.navigation = None  # 每轮清除上一次观察点的导航组件
+                self.selected_observation = None  # 避免入口失败误用上一轮点位
+                try:  # 仅已确定点位的失败可以跳过
+                    observation = self.prepare_observation()  # 选择并接取当前支持的观察点
+                    if observation is None:  # 当前没有符合条件的观察点
+                        break  # 汇总本次执行结果
+                    self.process_observation(observation)  # 传送、导航并拍照
+                    succeeded += 1  # 拍照成功后计数
+                except TaskDisabledException:  # 用户中止必须立即传递
+                    raise  # 不继续下一个点位
+                except Exception as error:  # 已选择的点位失败时记录并跳过
+                    if not self.selected_observation:  # 入口或扫描失败不能归属于某一点位
+                        raise  # 由外层报告并终止
+                    name = self.selected_observation["name"]  # 使用实际选择的点位名称
+                    self.completed_observations.add(self.observation_key(name))  # 避免重复失败
+                    failures.append(f"{name}: {error}")  # 保留每个点位的失败原因
+                    self.log_info(f"[environment-monitoring] 观察点失败：{name}: {error}")  # 部分成功时仍可查看失败点位
+                    self.ensure_main()  # 无法恢复时由外层终止
             if failures and not succeeded:  # 有尝试且全部失败
                 self.mark_task_failure(
                     self.tr("环境监测执行失败：{error}").format(error="; ".join(failures))

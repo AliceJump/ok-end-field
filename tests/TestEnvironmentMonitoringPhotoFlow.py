@@ -207,7 +207,7 @@ class TestEnvironmentMonitoringPhotoFlow(unittest.TestCase):
             raise RuntimeError("传送失败")
 
         attempts = iter((failed_transfer, lambda: {"name": "表象"}, lambda: None))
-        task.prepare_observation.side_effect = lambda terminal: next(attempts)()
+        task.prepare_observation.side_effect = lambda: next(attempts)()
         task.photograph_observation.side_effect = None
         task.photograph_observation.return_value = True
         self.assertTrue(EnvironmentMonitoringPhotoTask.run.__wrapped__(task))
@@ -272,7 +272,6 @@ class TestEnvironmentMonitoringPhotoFlow(unittest.TestCase):
 
     def task(self):
         task = Mock()
-        task.TERMINAL_LEFTS = {"outskirts": 0.06}
         task.navigation.photo_step_scale = 1.0
         service = SimpleNamespace(visual_cold_start_preselection=nullcontext)
         task.ensure_runtime_position_service.return_value = service
@@ -683,7 +682,7 @@ class TestEnvironmentMonitoringPhotoFlow(unittest.TestCase):
                 route.assert_called_once_with()
                 self.assertEqual(
                     stages.mock_calls,
-                    [call.prepare_observation("outskirts"), call.navigate(), call.prepare_photo(), call.prepare_observation("outskirts")],
+                    [call.prepare_observation(), call.navigate(), call.prepare_photo(), call.prepare_observation()],
                 )
                 task.open_camera.assert_called_once_with()
                 task.adjust_photo_view.assert_called_once_with()
@@ -698,10 +697,8 @@ class TestEnvironmentMonitoringPhotoFlow(unittest.TestCase):
 
     def test_run_processes_multiple_observations(self):
         task = self.task()
-        task.TERMINAL_LEFTS = EnvironmentMonitoringPhotoTask.TERMINAL_LEFTS
         task.prepare_observation.side_effect = [
             {"name": "小池荷", "terminal": "outskirts"},
-            None,
             {"name": "表象", "terminal": "marker_stone"},
             None,
         ]
@@ -714,7 +711,6 @@ class TestEnvironmentMonitoringPhotoFlow(unittest.TestCase):
 
     def test_run_stops_after_six_observations(self):
         task = self.task()
-        task.TERMINAL_LEFTS = EnvironmentMonitoringPhotoTask.TERMINAL_LEFTS
         task.prepare_observation.side_effect = [{"name": "小池荷", "terminal": "outskirts"} for _ in range(7)]
         task.photograph_observation.side_effect = None
         task.photograph_observation.return_value = True
