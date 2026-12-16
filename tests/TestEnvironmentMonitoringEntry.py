@@ -360,7 +360,7 @@ class TestEnvironmentMonitoringEntry(unittest.TestCase):
         task = self.task()
         task.select_terminal("marker_stone")
         task.wait_feature.call_args.kwargs["pre_action"]()
-        task.click.assert_called_once_with(task._terminal_area("marker_stone"), after_sleep=0.5)
+        task.click.assert_called_once_with(task.wait_feature.call_args.kwargs["box"], after_sleep=0.5)
         task.ocr.assert_not_called()
         task.wait_click_ocr.assert_not_called()
         task.wait_ui_stable.assert_called_once_with()

@@ -1,7 +1,7 @@
 import re  # 将观察点名称作为字面文本匹配
 from typing import ClassVar  # 标明终端布局由类共享
 
-from ok import Box, TaskDisabledException  # 保留选中背景检测的像素边界及任务中止语义
+from ok import TaskDisabledException
 from qfluentwidgets import FluentIcon  # 复用日常任务分组图标
 
 from src.data.FeatureList import FeatureList as fL  # 复用任务定位、地图和相机模板
@@ -68,7 +68,7 @@ class EnvironmentMonitoringPhotoTask(EnvironmentMonitoringCameraMixin, ZipLineMi
         "glowing_lankybeast": (GlowingLankybeastRoute, "edit_distance"),  # 吐虫长股兽向右取景
         "mysterious_graffiti": (MysteriousGraffitiRoute, "edit_distance"),  # 涂鸦向下取景
     }
-    TERMINAL_LEFTS: ClassVar[dict[str, float]] = {"outskirts": 0.06, "marker_stone": 0.27}  # 固定顺序与标签空白区
+    TERMINAL_LEFTS: ClassVar[dict[str, float]] = {"outskirts": 0.045, "marker_stone": 0.255}  # 终端顺序与搜索框左边界
 
     def __init__(self, *args, **kwargs):  # 构造阶段不操作游戏
         super().__init__(*args, **kwargs)  # 初始化项目任务与生命周期
@@ -139,18 +139,13 @@ class EnvironmentMonitoringPhotoTask(EnvironmentMonitoringCameraMixin, ZipLineMi
         if not self.wait_ui_stable():  # 等待卡片入场完成
             raise RuntimeError("环境监测页面未稳定")  # 超时不扫描过渡画面
 
-    def _terminal_area(self, terminal):  # 两个终端顺序固定，点击标签空白区
-        left = self.TERMINAL_LEFTS[terminal]  # 内部标识定位左右标签，未知终端不回退到其他标签
-        height, width = self.frame.shape[:2]  # 使用当前帧尺寸
-        x, y = int(width * left), int(height * 0.145)  # 保持原裁剪的向下取整边界
-        return Box(x, y, int(width * (left + 0.07)) - x, int(height * 0.16) - y)  # 避开文字与等级数字
-
     def select_terminal(self, terminal):
         left = self.TERMINAL_LEFTS[terminal]
+        area = self.box_of_screen(left, 0.10, left + 0.20, 0.18)
         if not self.wait_feature(
             fL.monitor_terminal_selected,
-            box=self.box_of_screen(left - 0.015, 0.10, left + 0.185, 0.18),
-            pre_action=lambda: self.click(self._terminal_area(terminal), after_sleep=0.5),
+            box=area,
+            pre_action=lambda: self.click(area, after_sleep=0.5),
             time_out=10,
             raise_if_not_found=False,
         ):
