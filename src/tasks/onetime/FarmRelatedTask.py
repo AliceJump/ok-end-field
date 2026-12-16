@@ -97,7 +97,6 @@ class FarmRelatedTask(Common, LiaisonMixin, MapMixin):
         ):
             self.mark_task_failure("未找到牧场地图图标")
             return False
-        self.wait_ui_stable()
         # 牧场目前仅收取1次即可收完
         if not self._collect_to_wuling_warehouse("牧场", fL.ranch_empty, max_batches=1):
             return False
@@ -124,7 +123,6 @@ class FarmRelatedTask(Common, LiaisonMixin, MapMixin):
         ):
             self.mark_task_failure("未找到自动农植机列表按钮")
             return False
-        self.wait_ui_stable()
         return self._collect_to_wuling_warehouse("自动农植机", fL.farm_empty_slot)
 
     def _collect_wuling_farmer(self):  # 复用能量淤积点流程定位武陵城地图
@@ -174,8 +172,8 @@ class FarmRelatedTask(Common, LiaisonMixin, MapMixin):
         """
         collected = 0
         for _ in range(max_batches):
-            if collected and not self.wait_ui_stable():
-                self.mark_task_failure(f"{source_name}收取后界面未稳定")
+            if not self.wait_ui_stable():
+                self.mark_task_failure(f"{source_name}收取界面未稳定")
                 return False
             if self.find_one(
                 empty_feature, horizontal_variance=0.004, vertical_variance=0.004
