@@ -149,6 +149,7 @@ class FeatureList(StrEnum):
     essence_ui_marker = "essence_ui_marker"
     essence_unlocked = "essence_unlocked"
     exchange_room = "exchange_room"
+    farm_empty_slot = "farm_empty_slot"
     farm_related_icon = "farm_related_icon"
     fill_max = "fill_max"
     friend_chat_icon = "friend_chat_icon"
