@@ -806,7 +806,7 @@
         },
         {
             "id": 173,
-            "file_name": "images/4.png",
+            "file_name": "images/9.png",
             "width": 1920,
             "height": 1080
         },
@@ -1239,12 +1239,6 @@
         {
             "id": 252,
             "file_name": "images/6.png",
-            "width": 1920,
-            "height": 1080
-        },
-        {
-            "id": 253,
-            "file_name": "images/4.png",
             "width": 1920,
             "height": 1080
         }
@@ -5385,11 +5379,11 @@
         },
         {
             "id": 327,
-            "image_id": 253,
+            "image_id": 151,
             "category_id": 304,
             "bbox": [
                 1634,
-                334,
+                193,
                 36,
                 36
             ],
