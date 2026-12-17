@@ -1316,6 +1316,26 @@ class TestMapAssetsAndSourceService(LocalizationBundleFixture, unittest.TestCase
         service._report_position_status(state, now=9.7)
         self.assertEqual(service.log_info.call_count, 3)
 
+    def test_route_start_hint_bounds_cold_search_without_creating_an_anchor(self):
+        service = self.service()
+        locator = MapSetLocator(SimpleNamespace(), ["map01", "map02"])
+        service._visual_source = Mock(has_absolute_anchor=False, locator=locator)
+        layer = Mock(entries=[{"id": "__main__"}, {"id": "other"}])
+        layer.locate_near.return_value = None
+        locator._cache["map02"] = layer
+        start = (-1339.7, -535.0)
+        with (
+            service.visual_cold_start_preselection({"map02": ("__main__",)}, start_hint=start),
+            patch.object(locator._frame_gate, "_prepare_template", return_value=True),
+            patch.object(locator, "_warm_base_resources", return_value=True),
+        ):
+            self.assertIsNone(locator.locate_global(None, None))
+            layer.locate_near.assert_called_once_with(
+                None, start, None, search_radius_m=50.0, entries=[{"id": "__main__"}]
+            )
+            self.assertIsNone(locator._active)
+        self.assertIsNone(locator._start_hint)
+
     def test_cold_preselection_restores_candidates_on_first_fix_or_timeout(self):
         for confirmed in (True, False):
             with self.subTest(confirmed=confirmed):

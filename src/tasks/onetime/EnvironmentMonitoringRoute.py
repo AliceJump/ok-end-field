@@ -78,6 +78,7 @@ class NavigatedObservationRoute(EnvironmentMonitoringRoute):
     map_id = "map02"
     name = "环境监测"
     goal_tier = None
+    start_hint: tuple[float, float] | None = None
 
     def confirm_arrival(self):
         super().confirm_arrival()
@@ -87,9 +88,10 @@ class NavigatedObservationRoute(EnvironmentMonitoringRoute):
 
     def navigate_to_observation(self):
         service = self.task.ensure_runtime_position_service(force_start=True)
-        preselection = (
-            service.visual_cold_start_preselection(self.search_entries) if service is not None else nullcontext()
-        )
+        preselection = nullcontext()
+        if service is not None:
+            hints = {"start_hint": self.start_hint} if self.start_hint is not None else {}
+            preselection = service.visual_cold_start_preselection(self.search_entries, **hints)
         with preselection:
             options = {"goal_tier": self.goal_tier} if self.goal_tier is not None else {}
             if not self.task.navigate_grid_to(self.goal, map_id=self.map_id, **options):
@@ -229,6 +231,7 @@ class SerenityGardenTianshiPillarRoute(NavigatedObservationRoute):
 class IndoorCropsRoute(NavigatedObservationRoute):
     search_entries: ClassVar[dict[str, tuple[str, ...]]] = {"map02": ("__main__",)}
     photo_direction = "left"
+    start_hint = (-1339.7, -535.0)
     goal = (-1371.23, -540.71)
     name = "室内作物"
 

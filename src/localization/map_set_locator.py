@@ -66,6 +66,7 @@ class MapSetLocator:
         self.store, self.map_ids = store, tuple(map_ids)
         self.search_map_ids = self.map_ids
         self.search_entries = None
+        self._start_hint = None
         self.calibration = MapCalibration(
             np.array([[0.25, 0, 0], [0, -0.25, 0]]), np.array([[4.0, 0, 0], [0, -4.0, 0]])
         )
@@ -101,17 +102,20 @@ class MapSetLocator:
         self._visual_normalization_required = False
         self._closed = False
 
-    def set_search_entries(self, entries, *, anchored_map_id=None):
+    def set_search_entries(self, entries, *, anchored_map_id=None, start_hint=None):
         """Select main maps and optional floors without rebuilding resources."""
         selected = None if entries is None else {mid: tuple(sorted(set(tiers))) for mid, tiers in entries.items()}
         assert selected is None or selected, "search_entries must not be empty"
         assert selected is None or all(
             mid in self.map_ids and "__main__" in tiers for mid, tiers in selected.items()
         ), "search_entries must use known maps and include __main__"
-        if selected == self.search_entries:
+        if start_hint is not None and (not selected or len(selected) != 1):
+            raise ValueError("A start hint requires a single map")
+        if selected == self.search_entries and start_hint == self._start_hint:
             return False
         self.reset_tracking()
         self.search_entries = selected
+        self._start_hint = start_hint
         self.search_map_ids = self.map_ids if selected is None else tuple(selected)
         if anchored_map_id in self.search_map_ids:
             self._active = anchored_map_id
@@ -541,6 +545,9 @@ class MapSetLocator:
                 else f"visual_map_resources_pending: maps={pending}"
             )
             return None
+        if self._start_hint is not None:
+            # Bound the search window while still requiring visual confirmation.
+            return self.locate_on_map(frame, self.search_map_ids[0], self._start_hint, geometry, search_radius_m=50.0)
         if not self._active and not self._prepare_base_search(
             frame, scope=self._navigation_scope, generation=self._search_generation
         ):

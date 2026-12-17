@@ -712,9 +712,12 @@ class TestEnvironmentMonitoringEntry(unittest.TestCase):
         )
         task = self.task()
         task.navigate_grid_to = Mock(return_value=True)
+        preselection = Mock(return_value=nullcontext())
+        task.ensure_runtime_position_service.return_value.visual_cold_start_preselection = preselection
         route = IndoorCropsRoute(task)
         self.assertEqual(route.photo_direction, "left")
         route.navigate_to_observation()
+        preselection.assert_called_once_with({"map02": ("__main__",)}, start_hint=(-1339.7, -535.0))
         task.navigate_grid_to.assert_called_once_with((-1371.23, -540.71), map_id="map02")
         task.navigate_grid_to.return_value = False
         with self.assertRaisesRegex(RuntimeError, "室内作物导航失败"):

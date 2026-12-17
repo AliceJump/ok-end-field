@@ -192,7 +192,7 @@ class WorldPoseService(MinimapHeadingMixin, RuntimeStateMixin, CapturePoseMixin,
             self.runtime_state_hub.clear(RuntimeTopic.WORLD_POSE)
 
     @contextmanager
-    def visual_cold_start_preselection(self, entries):
+    def visual_cold_start_preselection(self, entries, *, start_hint=None):
         """Try route candidates until the visual source acquires its first anchor."""
         selection = None
         with self._visual_sample_lock:
@@ -206,7 +206,7 @@ class WorldPoseService(MinimapHeadingMixin, RuntimeStateMixin, CapturePoseMixin,
             ):
                 locator = source.locator
                 previous = locator.search_entries
-                if locator.set_search_entries(entries):
+                if locator.set_search_entries(entries, start_hint=start_hint):
                     # Sampling continues during executor pauses (ignore_pause
                     # jobs), so this window must advance on wall time.
                     selection = (locator, previous, time.monotonic() + _VISUAL_PRESELECTION_TIMEOUT_S)
