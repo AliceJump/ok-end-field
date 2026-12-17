@@ -175,9 +175,7 @@ class FarmRelatedTask(Common, LiaisonMixin, MapMixin):
             if not self.wait_ui_stable():
                 self.mark_task_failure(f"{source_name}收取界面未稳定")
                 return False
-            if self.find_one(
-                empty_feature, horizontal_variance=0.004, vertical_variance=0.004
-            ):
+            if self.find_one(empty_feature, horizontal_variance=0.004, vertical_variance=0.004):
                 self.log_info(f"{source_name}暂无产出")
                 break
             result = self._collect_once(source_name, max_misses)

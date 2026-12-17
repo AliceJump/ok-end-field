@@ -134,7 +134,12 @@ class EnvironmentMonitoringPhotoTask(EnvironmentMonitoringCameraMixin, ZipLineMi
             raise_if_not_found=False,  # 未找到交由下面停止
         ):  # 在地区建设概览中等待入口出现并点击
             raise RuntimeError("未找到环境监测入口")  # 不盲点其他模块
-        if not self.wait_feature(fL.monitor_terminal_selected, box=self.box_of_screen(0.045, 0.10, 0.455, 0.18), time_out=5, raise_if_not_found=False):  # 验证确实进入终端页
+        if not self.wait_feature(
+            fL.monitor_terminal_selected,
+            box=self.box_of_screen(0.045, 0.10, 0.455, 0.18),
+            time_out=5,
+            raise_if_not_found=False,
+        ):  # 验证确实进入终端页
             raise RuntimeError("点击环境监测入口后未进入终端列表")  # 未进入时停止，不再识别入口文字
         if not self.wait_ui_stable():  # 等待卡片入场完成
             raise RuntimeError("环境监测页面未稳定")  # 超时不扫描过渡画面
