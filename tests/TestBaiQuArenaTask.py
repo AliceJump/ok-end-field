@@ -403,6 +403,7 @@ class TestActivityBattleFlow(unittest.TestCase):
             with self.subTest(close=close):
                 task = Mock()
                 task.BATTLE_DIALOG_CLOSE_REGION = WarEchoTask.BATTLE_DIALOG_CLOSE_REGION
+                task.BATTLE_DIALOG_CLOSE_FEATURE = WarEchoTask.BATTLE_DIALOG_CLOSE_FEATURE
                 task.wait_feature.return_value = close
                 task._find_battle_dialog_close.side_effect = lambda **kwargs: WarEchoTask._find_battle_dialog_close(
                     task, **kwargs
@@ -415,7 +416,8 @@ class TestActivityBattleFlow(unittest.TestCase):
 
                 task.start_touch_challenge.assert_called_once_with()
                 task.auto_battle.assert_called_once_with()
-                self.assertEqual(task.wait_feature.call_args.args, (fL.close,))
+                self.assertEqual(task.wait_feature.call_args.args, (fL.close_white,))
+                self.assertIsNone(task.wait_feature.call_args.kwargs["frame_processor"])
                 self.assertEqual(task.wait_feature.call_args.kwargs["time_out"], 2)
                 self.assertEqual(task.wait_feature.call_args.kwargs["settle_time"], 0.2)
                 self.assertFalse(task.wait_feature.call_args.kwargs["raise_if_not_found"])
