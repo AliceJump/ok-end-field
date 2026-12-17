@@ -104,14 +104,13 @@ class ActivityBattleTask(SearchMixin, BattleMixin):
         return self.wait_click_ocr(match=matcher, box=self.box.left, time_out=5)
 
     def _find_battle_dialog_close(self):
-        """在活动指定区域等待反色模板稳定命中。"""
+        """在活动指定区域等待关闭图标稳定命中。"""
         if self.BATTLE_DIALOG_CLOSE_REGION is None:
             return None
         return self.wait_feature(
-            fL.close,
+            fL.close_white,
             box=self.box_of_screen(*self.BATTLE_DIALOG_CLOSE_REGION),
             use_gray_scale=True,
-            frame_processor=lambda crop: 255 - crop,
             time_out=2,
             settle_time=0.2,
             raise_if_not_found=False,

@@ -4,7 +4,7 @@ from src.tasks.onetime.ActivityBattleTask import ActivityBattleError, ActivityBa
 
 
 class WarEchoTask(ActivityBattleTask):  # 独立运行当轮战争回响
-    BATTLE_DIALOG_CLOSE_REGION = (0.841, 0.274, 0.880, 0.328)  # 关卡说明弹窗右上角
+    BATTLE_DIALOG_CLOSE_REGION = (0.841, 0.274, 0.880, 0.350)  # 覆盖不同高度的关卡说明弹窗右上角
     BLUE = {"r": (0, 75), "g": (160, 255), "b": (175, 255)}  # 困难项左侧青蓝色条
     WHITE = dict.fromkeys(("r", "g", "b"), (220, 255))  # 实心星和选中标签的亮色
     STAGE_TABS = (0.10, 0.21, 0.32)  # 由截图估算三个关卡标签的中心

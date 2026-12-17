@@ -69,6 +69,7 @@ class FeatureList(StrEnum):
     clear_page_gather = "clear_page_gather"
     climb_the_zip_line = "climb_the_zip_line"
     close = "close"
+    close_white = "close_white"
     clue_1_icon = "clue_1_icon"
     clue_2_icon = "clue_2_icon"
     clue_3_icon = "clue_3_icon"

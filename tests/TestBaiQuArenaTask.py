@@ -415,7 +415,8 @@ class TestActivityBattleFlow(unittest.TestCase):
 
                 task.start_touch_challenge.assert_called_once_with()
                 task.auto_battle.assert_called_once_with()
-                self.assertEqual(task.wait_feature.call_args.args, (fL.close,))
+                self.assertEqual(task.wait_feature.call_args.args, (fL.close_white,))
+                self.assertNotIn("frame_processor", task.wait_feature.call_args.kwargs)
                 self.assertEqual(task.wait_feature.call_args.kwargs["time_out"], 2)
                 self.assertEqual(task.wait_feature.call_args.kwargs["settle_time"], 0.2)
                 self.assertFalse(task.wait_feature.call_args.kwargs["raise_if_not_found"])
