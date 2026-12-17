@@ -28,7 +28,6 @@ class ActivityBattleTask(SearchMixin, BattleMixin):
 
     CHALLENGE_BUTTON_REGION = (0.934, 0.881, 0.977, 0.965)  # 详情和编队页共用的右下角图标区域
     BATTLE_DIALOG_CLOSE_REGION = None
-    BATTLE_DIALOG_CLOSE_FEATURE = fL.close
 
     def __init__(self, *args, **kwargs):  # 为每个任务实例独立保存处理顺序
         super().__init__(*args, **kwargs)  # 初始化任务和战斗配置
@@ -109,10 +108,9 @@ class ActivityBattleTask(SearchMixin, BattleMixin):
         if self.BATTLE_DIALOG_CLOSE_REGION is None:
             return None
         return self.wait_feature(
-            self.BATTLE_DIALOG_CLOSE_FEATURE,
+            fL.close_white,
             box=self.box_of_screen(*self.BATTLE_DIALOG_CLOSE_REGION),
             use_gray_scale=True,
-            frame_processor=(lambda crop: 255 - crop) if self.BATTLE_DIALOG_CLOSE_FEATURE == fL.close else None,
             time_out=2,
             settle_time=0.2,
             raise_if_not_found=False,
