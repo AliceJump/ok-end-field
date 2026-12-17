@@ -653,6 +653,10 @@ class GridNavigationMixin(RuntimeStateMixin):
         position_service = self.ensure_runtime_position_service(force_start=True)
         if position_service is None:
             return False
+        load_error = getattr(position_service, "visual_map_load_error", None)
+        if isinstance(load_error, str) and load_error:
+            self.log_warning(f"导航中止，视觉定位资源加载失败：{load_error}", notify=True)
+            return False
         # 抓包直通时先确认那一局的握手真的抓到了。导航是被"位置永远不来"坑得最直接的地方，
         # 而重建连接（回登录界面再进）是个会打断玩家的动作，所以只在确实需要时做，见
         # MinimapPositionMixin.ensure_capture_session。非抓包源没有这个方法，鸭子类型跳过。

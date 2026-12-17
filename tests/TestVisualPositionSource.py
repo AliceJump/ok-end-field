@@ -1836,6 +1836,39 @@ class TestMapAssetsAndSourceService(LocalizationBundleFixture, unittest.TestCase
         self.assertIsNone(state["x"])
         self.assertTrue(service.minimap_position_ready)
 
+    def test_navigation_rejects_missing_or_invalid_manifest_before_polling(self):
+        root = self.root / "broken"
+        root.mkdir()
+        for contents in (None, "{"):
+            with self.subTest(contents=contents):
+                if contents:
+                    (root / "manifest.json").write_text(contents, encoding="utf-8")
+                service = self.service()
+                service.config[CONFIG_VISUAL_MAP_ROOT] = str(root / "maps")
+                service.start_minimap_position(wait_stable=False)
+                self.assertTrue(service.visual_map_load_error)
+                task = Mock()
+                task.ensure_runtime_position_service.return_value = service
+                task._grid_cfg_float.side_effect = lambda key, default: default
+                self.assertFalse(GridNavigationMixin.navigate_grid_to(task, (1, 2)))
+                task._grid_nav_poll.assert_not_called()
+                self.assertIn(service.visual_map_load_error, task.log_warning.call_args.args[0])
+                service.stop_minimap_position()
+                self.assertFalse(service.visual_map_load_error)
+
+    def test_navigation_waits_for_coordinates_when_resources_loaded(self):
+        service = self.service()
+        self.assertTrue(service.start_minimap_position(wait_stable=False))
+        self.addCleanup(service.stop_minimap_position)
+        task = Mock()
+        task.ensure_runtime_position_service.return_value = service
+        task._grid_cfg_float.side_effect = lambda key, default: default
+        task.active_time.return_value = 10.0
+        task._grid_navigation_timed_out.return_value = False
+        task._grid_nav_advance.side_effect = [None, True]
+        self.assertTrue(GridNavigationMixin.navigate_grid_to(task, (1, 2)))
+        self.assertEqual(task._grid_nav_poll.call_count, 2)
+
     def test_keyframe_settings_reach_source_and_changes_reinitialize_it(self):
         service = self.service()
         service.config.update(

@@ -79,7 +79,7 @@ class WorldPoseService(MinimapHeadingMixin, RuntimeStateMixin, CapturePoseMixin,
         self._source_signature = None
         self._minimap_started = False
         self._minimap_last_state = None
-        self._visual_error = "visual_map_assets_missing"
+        self._visual_error = ""
         self._visual_retry_at = 0.0
         self._source_epoch = 0
         self._last_anchor_token = None
@@ -103,6 +103,11 @@ class WorldPoseService(MinimapHeadingMixin, RuntimeStateMixin, CapturePoseMixin,
     def minimap_position_ready(self):
         # Initialization and trusted coordinates are separate contracts.
         return self._minimap_started
+
+    @property
+    def visual_map_load_error(self):
+        """仅报告定位资源初始化失败，等待首帧或重新定位时为空。"""
+        return self._visual_error
 
     @property
     def minimap_odometry(self):
@@ -169,7 +174,7 @@ class WorldPoseService(MinimapHeadingMixin, RuntimeStateMixin, CapturePoseMixin,
             self._visual_error = ""
         except (OSError, ValueError) as exc:
             self._visual_retry_at = self.active_time() + 5.0
-            self._visual_error = str(exc)
+            self._visual_error = str(exc) or type(exc).__name__
             self.log_warning(f"Visual localization unavailable: {exc}")
         return self.minimap_position_ready
 
@@ -274,6 +279,7 @@ class WorldPoseService(MinimapHeadingMixin, RuntimeStateMixin, CapturePoseMixin,
 
     def _stop_visual_source(self):
         self._source_epoch += 1
+        self._visual_error = ""
         self._visual_preselection = None
         if self._visual_source is not None:
             self._visual_source.close()
