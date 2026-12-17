@@ -9,9 +9,7 @@ class EnvironmentMonitoringCameraMixin:
 
     def _check_camera_open(self, frame=None):
         frame = self.frame if frame is None else frame
-        return bool(
-            self.find_one(fL.plus_button, box=self.box_of_screen(0.59, 0.90, 0.64, 0.96), frame=frame)
-        )
+        return bool(self.find_one(fL.plus_button, box=self.box_of_screen(0.59, 0.90, 0.64, 0.96), frame=frame))
 
     def _camera_wheel_selected(self):  # 左上指针和亮弧同时出现表示选中相机
         white = {"r": (220, 255), "g": (220, 255), "b": (220, 255)}  # 截图中的白色指针和亮弧
