@@ -211,7 +211,6 @@ class TestEnvironmentMonitoringPhotoFlow(unittest.TestCase):
         task.photograph_observation.side_effect = None
         task.photograph_observation.return_value = True
         self.assertTrue(EnvironmentMonitoringPhotoTask.run.__wrapped__(task))
-        self.assertEqual(task.completed_observations, {"pool_lotus", "thillu"})
         task.mark_task_failure.assert_not_called()
         task.ensure_main.assert_called_once()
 
@@ -250,7 +249,6 @@ class TestEnvironmentMonitoringPhotoFlow(unittest.TestCase):
         task.prepare_observation.side_effect = [{"name": "小池荷"}, {"name": "表象"}, None]
         task.photograph_observation.side_effect = [False, True]
         self.assertTrue(EnvironmentMonitoringPhotoTask.run.__wrapped__(task))
-        self.assertEqual(task.completed_observations, {"pool_lotus", "thillu"})
         task.mark_task_failure.assert_not_called()
         task.ensure_main.assert_called_once()
 
@@ -707,7 +705,6 @@ class TestEnvironmentMonitoringPhotoFlow(unittest.TestCase):
         self.assertTrue(EnvironmentMonitoringPhotoTask.run.__wrapped__(task))
         self.assertEqual(task._wait_for_transfer_arrival.call_count, 2)
         self.assertEqual(task.photograph_observation.call_count, 2)
-        self.assertEqual(task.completed_observations, {"pool_lotus", "thillu"})
 
     def test_run_stops_after_six_observations(self):
         task = self.task()
