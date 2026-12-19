@@ -150,6 +150,34 @@ class TestDeliveryAreaConfig(unittest.TestCase):
         self.assertEqual(results, [])
         task.find_feature.assert_not_called()
 
+    def test_accept_order_skips_legacy_relative_mouse_delta(self):
+        delivery_entry = Mock()
+        matched = Mock(x=1250, y=300, width=80, height=30)
+        lang = Mock()
+        lang.DeliveryTask.k_ae8fb114 = "运送委托列表"
+        task = Mock(
+            CFG_DELIVERY_AREA=DeliveryTask.CFG_DELIVERY_AREA,
+            CFG_TARGET_TICKET_NUM=DeliveryTask.CFG_TARGET_TICKET_NUM,
+            delivery_area="武陵",
+            config={
+                DeliveryTask.CFG_DELIVERY_AREA: "武陵",
+                DeliveryTask.CFG_TARGET_TICKET_NUM: ["119000"],
+            },
+            lang=lang,
+            width=1920,
+            height=1080,
+            active_time=Mock(return_value=0.0),
+            wait_ocr=Mock(return_value=[delivery_entry]),
+            switch_to_area_delivery_list=Mock(return_value=True),
+            box_of_screen=Mock(return_value="order_box"),
+            _find_accept_order_results=Mock(return_value=([matched], True)),
+            wait_click_feature=Mock(return_value=True),
+            wait_feature=Mock(return_value=None),
+        )
+
+        self.assertTrue(DeliveryTask.accept_order(task))
+        task.active_and_send_mouse_delta.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()
