@@ -23,6 +23,7 @@ def install_startup_patches():
     from src.patches.no_frame_task_patch import install_no_frame_task_patch
     from src.patches.ocr_text_fix_patch import install_ocr_text_fix_patch
     from src.patches.ok_qt_compat import install_ok_qt_compat
+    from src.patches.pending_start_patch import install_pending_start_patch
     from src.patches.position_service_patch import install_position_service_patch
     from src.patches.process_execute_patch import install_process_execute_patch
     from src.patches.qfluent_navigation_patch import install_qfluent_navigation_patch
@@ -50,6 +51,7 @@ def install_startup_patches():
     install_log_upload_patch()
     install_ocr_text_fix_patch()
     install_process_execute_patch()
+    install_pending_start_patch()
     install_position_service_patch()
     install_screenshot_sidecar_patch()
     install_startup_window_patch()
