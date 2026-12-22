@@ -306,7 +306,14 @@ class TakeDeliveryTask(BaseEfTask, TriggerTask):
                         cx = int(self.width * 0.5)
                         cy = int(self.height * 0.5)
                         self.scroll(cx, cy, scroll_direction * 3)
-                        self.sleep(1.0)  # 等待滚动动画
+                        # 等列表画面稳定即走（持续 0.2s 无变化），
+                        # 替代固定 sleep(1.0)，画面本就稳定时几乎不耗时。
+                        self.wait_ui_stable(
+                            box=self.box_of_screen(0.05, 0.15, 0.95, 0.95),
+                            stable_time=0.2,
+                            max_wait=5,
+                            refresh_interval=0.1,
+                        )
                         continue  # 滚动后重新OCR
 
                     # 3. 滚动次数已满，准备刷新
@@ -332,7 +339,13 @@ class TakeDeliveryTask(BaseEfTask, TriggerTask):
                         scroll_direction *= -1
                         scroll_step = 0  # 重置计数
 
-                        self.sleep(1.0)  # 等待刷新内容加载
+                        # 刷新后等列表画面稳定即走，替代固定 sleep(1.0)。
+                        self.wait_ui_stable(
+                            box=self.box_of_screen(0.05, 0.15, 0.95, 0.95),
+                            stable_time=0.2,
+                            max_wait=5,
+                            refresh_interval=0.1,
+                        )
                     else:
                         refresh_not_found_count += 1
                         self.log_info(f"警告: 尚未定位到刷新按钮位置 ({refresh_not_found_count}/10)")

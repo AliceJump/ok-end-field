@@ -125,7 +125,7 @@ class CreditCollectTask(Common):
                 self.tr("已进入好友帝江号，准备进行{actions}操作").format(actions="".join(self.tr(a) for a in actions))
             )
             self.press_key("y")
-            self.wait_ui_stable(refresh_interval=1)
+            self.wait_ui_stable(stable_time=0.2, refresh_interval=0.1)
             if left_exchange_time > 0 and self.wait_click_feature(
                 feature=fL.info_exchange,
                 box=exchange_help_box,
