@@ -712,7 +712,7 @@ class RegionalBuildTask(RegionScopeMixin, Common, MapMixin, ZipLineMixin):
                         return False, went_friend_boat
                     self.back()
                 self.click(buy_good.name_box)
-                self.wait_ui_stable(refresh_interval=1)
+                self.wait_ui_stable(stable_time=0.2, refresh_interval=0.1)
                 if self.plus_max():
                     self.wait_click_ocr(match=self.lang.daily_trade_mixin.k_7cf40bbd, box=self.box.bottom_right)
                     self.wait_pop_up()
@@ -755,7 +755,7 @@ class RegionalBuildTask(RegionScopeMixin, Common, MapMixin, ZipLineMixin):
                 ):
                     self.log_info("未找到卖出货物，无法出售")
                     continue
-                self.wait_ui_stable(refresh_interval=1)
+                self.wait_ui_stable(stable_time=0.2, refresh_interval=0.1)
                 self.wait_click_ocr(
                     match=self.lang.daily_trade_mixin.k_cd3a269a,
                     box=self.box.bottom_right,
@@ -796,7 +796,7 @@ class RegionalBuildTask(RegionScopeMixin, Common, MapMixin, ZipLineMixin):
                 ):
                     self.log_info("未找到卖出货物，无法出售")
                     continue
-                self.wait_ui_stable(refresh_interval=1)
+                self.wait_ui_stable(stable_time=0.2, refresh_interval=0.1)
                 if self.plus_max():
                     self.wait_click_ocr(
                         match=self.lang.daily_trade_mixin.k_b84e4cb0,
