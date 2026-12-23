@@ -1241,6 +1241,12 @@
             "file_name": "images/6.png",
             "width": 1920,
             "height": 1080
+        },
+        {
+            "id": 253,
+            "file_name": "images/4.png",
+            "width": 1920,
+            "height": 1080
         }
     ],
     "annotations": [
@@ -5389,6 +5395,19 @@
             ],
             "area": 1296,
             "iscrowd": 0
+        },
+        {
+            "id": 328,
+            "image_id": 253,
+            "category_id": 305,
+            "bbox": [
+                159,
+                978,
+                13,
+                9
+            ],
+            "area": 117,
+            "iscrowd": 0
         }
     ],
     "categories": [
@@ -6910,6 +6929,11 @@
         {
             "id": 304,
             "name": "close_white",
+            "supercategory": ""
+        },
+        {
+            "id": 305,
+            "name": "battle_lv_intl",
             "supercategory": ""
         }
     ]

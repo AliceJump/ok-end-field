@@ -5,6 +5,12 @@ from unittest.mock import patch
 import cv2
 import numpy as np
 
+from ok import Box
+from ok.feature.FeatureSet import FeatureSet
+
+from src.data.FeatureList import FeatureList as fL
+from src.image.frame_processes import isolate_by_hsv_ranges
+from src.image.hsv_config import HSVRange
 from src.image.squad_hud_detector import (
     SquadHudObservation,
     SquadHudState,
@@ -192,6 +198,48 @@ class TestSquadHudExit(unittest.TestCase):
         for _ in range(4):
             task.now += 0.5
             self.assertFalse(task.is_combat_ended())
+
+
+class _LvHarness:
+    ocr_lv = BattleMixin.ocr_lv
+
+    def __init__(self, matched):
+        self.matched = matched
+        self.probed = None
+
+    def box_of_screen(self, *args, **kwargs):
+        return args
+
+    def make_hsv_isolator(self, *args, **kwargs):
+        return "white-mask"
+
+    def find_one(self, feature_name, **kwargs):
+        self.probed = list(feature_name)
+        return object() if any(name in self.matched for name in self.probed) else None
+
+
+class TestOcrLv(unittest.TestCase):
+    """International servers show a lowercase "Lv." where CN shows "LV"."""
+
+    def test_intl_prefix_does_not_match_combat_hud(self):
+        features = FeatureSet(False, "assets/coco_annotations.json", 0.002, 0.002, 0.7)
+
+        def matches(image):
+            return features.find_one_feature(
+                image, fL.battle_lv_intl, box=Box(38, 961, 404, 43), threshold=0.7,
+                mask_function=lambda mat: isolate_by_hsv_ranges(mat, HSVRange.WHITE, invert=True),
+            )
+
+        for name in ("two_alive", "three_alive", "four_two_markers", "four_one_dead"):
+            with self.subTest(name=name):
+                self.assertFalse(matches(fixture_frame(name)))
+
+    def test_both_templates_probed_and_either_hit_is_true(self):
+        for matched in ({fL.battle_lv}, {fL.battle_lv_intl}, set()):
+            with self.subTest(matched=matched):
+                task = _LvHarness(matched)
+                self.assertEqual(task.ocr_lv(), bool(matched))
+                self.assertEqual(task.probed, [fL.battle_lv, fL.battle_lv_intl])
 
 
 class _LeftEntryHarness:

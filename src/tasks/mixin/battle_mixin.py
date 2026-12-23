@@ -1475,11 +1475,13 @@ class BattleMixin(BaseEfTask):
     def ocr_lv(self):
         """
         检测是否出现 LV 或等级 UI。
-        """
 
+        国际服（GRYPHLINK 客户端）左下角等级文字是「Lv.」（小写 v 加句点），
+        与国服大写「LV」不同，因此两套模板任一命中都算出现等级 UI。
+        """
         return bool(
             self.find_one(
-                fL.battle_lv,
+                [fL.battle_lv, fL.battle_lv_intl],
                 mask_function=self.make_hsv_isolator(hR.WHITE, invert=True),
                 threshold=0.7,
                 box=self.box_of_screen(0.02, 0.89, 0.23, 0.93),
