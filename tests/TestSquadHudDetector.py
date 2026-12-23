@@ -5,6 +5,7 @@ from unittest.mock import patch
 import cv2
 import numpy as np
 
+from src.data.FeatureList import FeatureList as fL
 from src.image.squad_hud_detector import (
     SquadHudObservation,
     SquadHudState,
@@ -192,6 +193,58 @@ class TestSquadHudExit(unittest.TestCase):
         for _ in range(4):
             task.now += 0.5
             self.assertFalse(task.is_combat_ended())
+
+
+class _LvHarness:
+    ocr_lv = BattleMixin.ocr_lv
+
+    def __init__(self, matched):
+        self.matched = set(matched)
+        self.boxes = []
+        self.mask_calls = 0
+        self.find_calls = []
+
+    def box_of_screen(self, *args, **kwargs):
+        return args
+
+    def make_hsv_isolator(self, *args, **kwargs):
+        self.mask_calls += 1
+        return "white-mask"
+
+    def find_one(self, feature_name, **kwargs):
+        self.find_calls.append((feature_name, kwargs))
+        return object() if feature_name in self.matched else None
+
+
+class TestOcrLv(unittest.TestCase):
+    """International servers show a lowercase "Lv." where CN shows "LV"."""
+
+    def test_either_template_match_returns_true(self):
+        for matched in (fL.battle_lv, fL.battle_lv_intl):
+            with self.subTest(matched=matched):
+                task = _LvHarness({matched})
+                self.assertTrue(task.ocr_lv())
+                self.assertEqual(task.mask_calls, 1)
+                for _, kwargs in task.find_calls:
+                    self.assertEqual(kwargs["threshold"], 0.7)
+                    self.assertEqual(kwargs["mask_function"], "white-mask")
+
+    def test_cn_hit_short_circuits_before_intl_probe(self):
+        task = _LvHarness({fL.battle_lv})
+        self.assertTrue(task.ocr_lv())
+        self.assertEqual([name for name, _ in task.find_calls], [fL.battle_lv])
+
+    def test_intl_probe_runs_when_cn_template_misses(self):
+        task = _LvHarness({fL.battle_lv_intl})
+        self.assertTrue(task.ocr_lv())
+        self.assertEqual(
+            [name for name, _ in task.find_calls],
+            [fL.battle_lv, fL.battle_lv_intl],
+        )
+
+    def test_no_match_returns_false(self):
+        task = _LvHarness(set())
+        self.assertFalse(task.ocr_lv())
 
 
 class _LeftEntryHarness:

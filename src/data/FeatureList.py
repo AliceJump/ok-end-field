@@ -51,6 +51,7 @@ class FeatureList(StrEnum):
     battle_lv = "battle_lv"
     battle_lv_2k = "battle_lv_2k"
     battle_lv_4k = "battle_lv_4k"
+    battle_lv_intl = "battle_lv_intl"
     battle_page_icon = "battle_page_icon"
     battle_space_left = "battle_space_left"
     battle_space_ok = "battle_space_ok"
