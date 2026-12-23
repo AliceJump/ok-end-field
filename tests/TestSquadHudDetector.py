@@ -200,7 +200,6 @@ class _LvHarness:
 
     def __init__(self, matched):
         self.matched = set(matched)
-        self.boxes = []
         self.mask_calls = 0
         self.find_calls = []
 
@@ -213,38 +212,30 @@ class _LvHarness:
 
     def find_one(self, feature_name, **kwargs):
         self.find_calls.append((feature_name, kwargs))
-        return object() if feature_name in self.matched else None
+        names = feature_name if isinstance(feature_name, list) else [feature_name]
+        return object() if any(name in self.matched for name in names) else None
 
 
 class TestOcrLv(unittest.TestCase):
     """International servers show a lowercase "Lv." where CN shows "LV"."""
 
+    def test_both_level_templates_are_probed_together(self):
+        task = _LvHarness(set())
+        self.assertFalse(task.ocr_lv())
+        self.assertEqual(len(task.find_calls), 1)
+        feature_names, kwargs = task.find_calls[0]
+        self.assertEqual(list(feature_names), [fL.battle_lv, fL.battle_lv_intl])
+        self.assertEqual(kwargs["threshold"], 0.7)
+        self.assertEqual(kwargs["mask_function"], "white-mask")
+        self.assertEqual(task.mask_calls, 1)
+
     def test_either_template_match_returns_true(self):
         for matched in (fL.battle_lv, fL.battle_lv_intl):
             with self.subTest(matched=matched):
-                task = _LvHarness({matched})
-                self.assertTrue(task.ocr_lv())
-                self.assertEqual(task.mask_calls, 1)
-                for _, kwargs in task.find_calls:
-                    self.assertEqual(kwargs["threshold"], 0.7)
-                    self.assertEqual(kwargs["mask_function"], "white-mask")
-
-    def test_cn_hit_short_circuits_before_intl_probe(self):
-        task = _LvHarness({fL.battle_lv})
-        self.assertTrue(task.ocr_lv())
-        self.assertEqual([name for name, _ in task.find_calls], [fL.battle_lv])
-
-    def test_intl_probe_runs_when_cn_template_misses(self):
-        task = _LvHarness({fL.battle_lv_intl})
-        self.assertTrue(task.ocr_lv())
-        self.assertEqual(
-            [name for name, _ in task.find_calls],
-            [fL.battle_lv, fL.battle_lv_intl],
-        )
+                self.assertTrue(_LvHarness({matched}).ocr_lv())
 
     def test_no_match_returns_false(self):
-        task = _LvHarness(set())
-        self.assertFalse(task.ocr_lv())
+        self.assertFalse(_LvHarness(set()).ocr_lv())
 
 
 class _LeftEntryHarness:

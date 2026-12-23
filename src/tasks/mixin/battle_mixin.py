@@ -1479,16 +1479,13 @@ class BattleMixin(BaseEfTask):
         国际服（GRYPHLINK 客户端）左下角等级文字是「Lv.」（小写 v 加句点），
         与国服大写「LV」不同，因此两套模板任一命中都算出现等级 UI。
         """
-        box = self.box_of_screen(0.02, 0.89, 0.23, 0.93)
-        mask_function = self.make_hsv_isolator(hR.WHITE, invert=True)
-        return any(
+        return bool(
             self.find_one(
-                feature_name,
-                mask_function=mask_function,
+                [fL.battle_lv, fL.battle_lv_intl],
+                mask_function=self.make_hsv_isolator(hR.WHITE, invert=True),
                 threshold=0.7,
-                box=box,
+                box=self.box_of_screen(0.02, 0.89, 0.23, 0.93),
             )
-            for feature_name in (fL.battle_lv, fL.battle_lv_intl)
         )
 
     def wait_in_combat(self, time_out=3, click=False):
