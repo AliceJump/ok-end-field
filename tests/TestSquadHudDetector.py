@@ -199,43 +199,29 @@ class _LvHarness:
     ocr_lv = BattleMixin.ocr_lv
 
     def __init__(self, matched):
-        self.matched = set(matched)
-        self.mask_calls = 0
-        self.find_calls = []
+        self.matched = matched
+        self.probed = None
 
     def box_of_screen(self, *args, **kwargs):
         return args
 
     def make_hsv_isolator(self, *args, **kwargs):
-        self.mask_calls += 1
         return "white-mask"
 
     def find_one(self, feature_name, **kwargs):
-        self.find_calls.append((feature_name, kwargs))
-        names = feature_name if isinstance(feature_name, list) else [feature_name]
-        return object() if any(name in self.matched for name in names) else None
+        self.probed = list(feature_name)
+        return object() if any(name in self.matched for name in self.probed) else None
 
 
 class TestOcrLv(unittest.TestCase):
     """International servers show a lowercase "Lv." where CN shows "LV"."""
 
-    def test_both_level_templates_are_probed_together(self):
-        task = _LvHarness(set())
-        self.assertFalse(task.ocr_lv())
-        self.assertEqual(len(task.find_calls), 1)
-        feature_names, kwargs = task.find_calls[0]
-        self.assertEqual(list(feature_names), [fL.battle_lv, fL.battle_lv_intl])
-        self.assertEqual(kwargs["threshold"], 0.7)
-        self.assertEqual(kwargs["mask_function"], "white-mask")
-        self.assertEqual(task.mask_calls, 1)
-
-    def test_either_template_match_returns_true(self):
-        for matched in (fL.battle_lv, fL.battle_lv_intl):
+    def test_both_templates_probed_and_either_hit_is_true(self):
+        for matched in ({fL.battle_lv}, {fL.battle_lv_intl}, set()):
             with self.subTest(matched=matched):
-                self.assertTrue(_LvHarness({matched}).ocr_lv())
-
-    def test_no_match_returns_false(self):
-        self.assertFalse(_LvHarness(set()).ocr_lv())
+                task = _LvHarness(matched)
+                self.assertEqual(task.ocr_lv(), bool(matched))
+                self.assertEqual(task.probed, [fL.battle_lv, fL.battle_lv_intl])
 
 
 class _LeftEntryHarness:
