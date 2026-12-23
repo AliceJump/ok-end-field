@@ -5,7 +5,12 @@ from unittest.mock import patch
 import cv2
 import numpy as np
 
+from ok import Box
+from ok.feature.FeatureSet import FeatureSet
+
 from src.data.FeatureList import FeatureList as fL
+from src.image.frame_processes import isolate_by_hsv_ranges
+from src.image.hsv_config import HSVRange
 from src.image.squad_hud_detector import (
     SquadHudObservation,
     SquadHudState,
@@ -215,6 +220,24 @@ class _LvHarness:
 
 class TestOcrLv(unittest.TestCase):
     """International servers show a lowercase "Lv." where CN shows "LV"."""
+
+    def test_intl_prefix_matches_without_level_digits(self):
+        features = FeatureSet(False, "assets/coco_annotations.json", 0.002, 0.002, 0.7)
+        frame = np.zeros((1080, 1920, 3), np.uint8)
+        # Issue #832, second slot. Hide the digits so a numeric template cannot pass.
+        crop = cv2.imread(str(FIXTURES / "intl_lv80.png"))
+        frame[961:1004, 150:173] = crop[:, :23]
+
+        def matches(image):
+            return features.find_one_feature(
+                image, fL.battle_lv_intl, box=Box(38, 961, 404, 43), threshold=0.7,
+                mask_function=lambda mat: isolate_by_hsv_ranges(mat, HSVRange.WHITE, invert=True),
+            )
+
+        self.assertTrue(matches(frame))
+        for name in ("two_alive", "three_alive", "four_two_markers", "four_one_dead"):
+            with self.subTest(name=name):
+                self.assertFalse(matches(fixture_frame(name)))
 
     def test_both_templates_probed_and_either_hit_is_true(self):
         for matched in ({fL.battle_lv}, {fL.battle_lv_intl}, set()):
