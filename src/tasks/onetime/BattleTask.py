@@ -1052,14 +1052,26 @@ class BattleTask(Common, MapMixin, ZipLineMixin, BattleMixin):
                 if not stable:
                     self.log_info(f"『{click_key}』按钮未稳定显示，跳过直接点击，继续寻路")
                     return False
-                self.click_with_alt(stable[0])
-
                 if self.battle_ctx.is_extra_mode:
+                    self.click_with_alt(stable[0])
                     self.click_confirm()
                     self.log_info("已放弃未领取的奖励")
                     return True
 
-                if self.wait_feature(feature=fL.get_claim_page, time_out=3, raise_if_not_found=False):
+                def click_claim():
+                    nonlocal stable
+                    # 首次使用稳定识别结果，重试时只点击重新识别到的提示。
+                    prompt = stable or check()
+                    stable = None
+                    if prompt:
+                        self.click_with_alt(prompt[0], after_sleep=0.5)
+
+                if self.wait_feature(
+                    feature=fL.get_claim_page,
+                    pre_action=click_claim,
+                    time_out=5,
+                    raise_if_not_found=False,
+                ):
                     return True
                 self.log_info("点击领取提示后未进入奖励页，继续寻找奖励点")
                 return False
