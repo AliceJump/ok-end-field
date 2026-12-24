@@ -4,7 +4,6 @@ from unittest.mock import patch
 
 import cv2
 import numpy as np
-
 from ok import Box
 from ok.feature.FeatureSet import FeatureSet
 
@@ -226,7 +225,10 @@ class TestOcrLv(unittest.TestCase):
 
         def matches(image):
             return features.find_one_feature(
-                image, fL.battle_lv_intl, box=Box(38, 961, 404, 43), threshold=0.7,
+                image,
+                fL.battle_lv_intl,
+                box=Box(38, 961, 404, 43),
+                threshold=0.7,
                 mask_function=lambda mat: isolate_by_hsv_ranges(mat, HSVRange.WHITE, invert=True),
             )
 
