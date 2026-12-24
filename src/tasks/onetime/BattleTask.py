@@ -1061,7 +1061,9 @@ class BattleTask(Common, MapMixin, ZipLineMixin, BattleMixin):
                 def click_claim():
                     prompt = check()
                     if prompt:
-                        self.click_with_alt(prompt[0], after_sleep=0.5)
+                        self.click_with_alt(prompt[0])
+                    else:
+                        self.log_info("未识别到领取提示，跳过点击")
 
                 if self.wait_feature(
                     feature=fL.get_claim_page,
@@ -1069,8 +1071,9 @@ class BattleTask(Common, MapMixin, ZipLineMixin, BattleMixin):
                     time_out=5,
                     raise_if_not_found=False,
                 ):
+                    self.log_info("已进入奖励页")
                     return True
-                self.log_info("点击领取提示后未进入奖励页，继续寻找奖励点")
+                self.log_info("等待奖励页超时，继续寻找奖励点")
                 return False
             if not observations.has_recent_target():
                 detect_marker()
