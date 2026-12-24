@@ -304,6 +304,7 @@ class TestDailyBattleToEnd(unittest.TestCase):
     def test_claim_retry_uses_fresh_prompt_and_skips_missing_prompt(self):
         feature = _make_impl(_ToEndTaskHarness())
         feature.battle_ctx = BattleContext(category_name="normal")
+        feature.log_info = Mock()
         first, moved = object(), object()
         feature.wait_ocr = Mock(side_effect=[[object()], [object()], [first], [], [moved]])
         feature.click_with_alt = Mock()
@@ -320,6 +321,9 @@ class TestDailyBattleToEnd(unittest.TestCase):
             call(first, after_sleep=0.5), call(moved, after_sleep=0.5)
         ])
         feature.wait_feature.assert_called_once()
+        logs = [entry.args[0] for entry in feature.log_info.call_args_list]
+        self.assertIn("领奖第2轮未识别到领取提示，跳过点击", logs)
+        self.assertTrue(any("已进入奖励页（识别3轮，点击2次" in line for line in logs))
 
     def test_existing_reward_page_does_not_move_or_click(self):
         feature = _make_impl(_ToEndTaskHarness())
