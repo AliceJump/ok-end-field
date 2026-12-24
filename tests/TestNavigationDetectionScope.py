@@ -82,13 +82,15 @@ class TestNavigationDetectionScope(unittest.TestCase):
         task._open_index = Mock()
         task.to_stage = Mock(return_value=True)
         task.find_one = Mock(return_value=None)
-        task.wait_feature = Mock(
-            side_effect=lambda **kwargs: (
-                (task.detection if state["page"] else None)
-                if kwargs.get("feature") == fL.get_claim_page
-                else follow_button
-            )
-        )
+
+        def wait_feature(*, feature, pre_action=None, **kwargs):
+            if pre_action:
+                pre_action()
+            if feature == fL.get_claim_page:
+                return task.detection if state["page"] else None
+            return follow_button
+
+        task.wait_feature = Mock(side_effect=wait_feature)
 
         def ensure_main():
             self.assertFalse(learning_allowed())
@@ -105,7 +107,7 @@ class TestNavigationDetectionScope(unittest.TestCase):
             return True
 
         task.navigate_until_target = Mock(side_effect=navigate)
-        task.click_with_alt = Mock(side_effect=lambda *_args: state.update(page=True))
+        task.click_with_alt = Mock(side_effect=lambda *_args, **_kwargs: state.update(page=True))
         task._gather_retry_navigate = Mock(return_value=False)
         task.mark_task_failure = Mock()
         task._find_end = lambda: BattleTask._find_end(task)

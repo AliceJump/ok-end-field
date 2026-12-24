@@ -1,7 +1,7 @@
 import types
 import unittest
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import ANY, Mock, call, patch
 
 from src.data.FeatureList import FeatureList as fL
 from src.data.world_map import stages_cost
@@ -292,22 +292,34 @@ class TestDailyBattleToEnd(unittest.TestCase):
         feature.battle_ctx = BattleContext(category_name="normal")
         feature.wait_ocr = Mock(return_value=[object()])
         feature.click_with_alt = Mock()
-        feature.wait_feature = Mock(return_value=None)
+        feature.wait_feature = Mock(side_effect=lambda **kwargs: kwargs["pre_action"]())
         with patch("src.tasks.onetime.BattleTask.is_world_map_text", return_value=False):
             self.assertFalse(feature.to_end())
         self.assertEqual(feature.click_with_alt.call_count, 3)
-        feature.wait_feature.assert_called_with(feature=fL.get_claim_page, time_out=3, raise_if_not_found=False)
+        feature.wait_feature.assert_called_with(
+            feature=fL.get_claim_page, pre_action=ANY, time_out=5, raise_if_not_found=False
+        )
         self.assertIn("align", feature.events)
 
-    def test_missing_reward_page_can_recover_on_later_click(self):
+    def test_claim_retry_uses_fresh_prompt_and_skips_missing_prompt(self):
         feature = _make_impl(_ToEndTaskHarness())
         feature.battle_ctx = BattleContext(category_name="normal")
-        feature.wait_ocr = Mock(return_value=[object()])
+        first, moved = object(), object()
+        feature.wait_ocr = Mock(side_effect=[[object()], [object()], [first], [], [moved]])
         feature.click_with_alt = Mock()
-        feature.wait_feature = Mock(side_effect=[None, object()])
+
+        def wait_page(*, pre_action, **kwargs):
+            for _ in range(3):
+                pre_action()
+            return object()
+
+        feature.wait_feature = Mock(side_effect=wait_page)
         with patch("src.tasks.onetime.BattleTask.is_world_map_text", return_value=False):
             self.assertTrue(feature.to_end())
-        self.assertEqual(feature.click_with_alt.call_count, 2)
+        self.assertEqual(feature.click_with_alt.call_args_list, [
+            call(first, after_sleep=0.5), call(moved, after_sleep=0.5)
+        ])
+        feature.wait_feature.assert_called_once()
 
     def test_existing_reward_page_does_not_move_or_click(self):
         feature = _make_impl(_ToEndTaskHarness())
