@@ -1059,10 +1059,7 @@ class BattleTask(Common, MapMixin, ZipLineMixin, BattleMixin):
                     return True
 
                 def click_claim():
-                    nonlocal stable
-                    # 首次使用稳定识别结果，重试时只点击重新识别到的提示。
-                    prompt = stable or check()
-                    stable = None
+                    prompt = check()
                     if prompt:
                         self.click_with_alt(prompt[0], after_sleep=0.5)
 

@@ -305,7 +305,7 @@ class TestDailyBattleToEnd(unittest.TestCase):
         feature = _make_impl(_ToEndTaskHarness())
         feature.battle_ctx = BattleContext(category_name="normal")
         first, moved = object(), object()
-        feature.wait_ocr = Mock(side_effect=[[object()], [first], [], [moved]])
+        feature.wait_ocr = Mock(side_effect=[[object()], [object()], [first], [], [moved]])
         feature.click_with_alt = Mock()
 
         def wait_page(*, pre_action, **kwargs):
