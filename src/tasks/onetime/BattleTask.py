@@ -1058,29 +1058,23 @@ class BattleTask(Common, MapMixin, ZipLineMixin, BattleMixin):
                     self.log_info("已放弃未领取的奖励")
                     return True
 
-                started = self.active_time()
-                checks = clicks = 0
-
                 def click_claim():
-                    nonlocal checks, clicks
-                    checks += 1
                     prompt = check()
-                    if not prompt:
-                        self.log_info(f"领奖第{checks}轮未识别到领取提示，跳过点击")
-                        return
-                    clicks += 1
-                    self.log_info(f"领奖第{checks}轮识别到领取提示，执行第{clicks}次 Alt+点击")
-                    self.click_with_alt(prompt[0], after_sleep=0.5)
+                    if prompt:
+                        self.click_with_alt(prompt[0])
+                    else:
+                        self.log_info("未识别到领取提示，跳过点击")
 
-                page = self.wait_feature(
+                if self.wait_feature(
                     feature=fL.get_claim_page,
                     pre_action=click_claim,
                     time_out=5,
                     raise_if_not_found=False,
-                )
-                outcome = "已进入奖励页" if page else "等待奖励页超时，继续寻找奖励点"
-                self.log_info(f"{outcome}（识别{checks}轮，点击{clicks}次，耗时{self.active_time() - started:.1f}秒）")
-                return bool(page)
+                ):
+                    self.log_info("已进入奖励页")
+                    return True
+                self.log_info("等待奖励页超时，继续寻找奖励点")
+                return False
             if not observations.has_recent_target():
                 detect_marker()
             self.click(key="middle", after_sleep=0.3)
