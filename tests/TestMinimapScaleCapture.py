@@ -10,13 +10,18 @@ import time
 import unittest
 from datetime import datetime
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock
 
 import numpy as np
 from ok.test.TaskTestCase import TaskTestCase
+from ok.ui.qt.common.config import cfg
+from ok.util.config import Config
 
 from src.config import config
 from src.runtime_state.state_hub import RuntimeStateHub
 from src.runtime_state.topics import RuntimeTopic
+from src.tasks.localization.MinimapRealtimePosition import MinimapRealtimePosition
 from src.tasks.localization.MinimapScaleCapture import (
     CONFIG_INTERVAL,
     CONFIG_REST_TICKS,
@@ -75,6 +80,16 @@ class TestMinimapScaleCaptureTask(TaskTestCase):
 
     task_class = MinimapScaleCapture
     config = config
+
+    @classmethod
+    def setUpClass(cls):
+        cls.addClassCleanup(setattr, cfg, "language", cfg.language)
+        folder = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(folder.cleanup)
+        cls.addClassCleanup(setattr, Config, "config_folder", Config.config_folder)
+        Config.config_folder = folder.name
+        cls.config = dict(cls.config, config_folder=folder.name)
+        super().setUpClass()
 
     def _prepare(self, states, tmp, *, target=1, rest_ticks=3, frame_size=(FRAME_W, FRAME_H)):
         task = self.task
@@ -350,6 +365,24 @@ class TestMinimapScaleCaptureTask(TaskTestCase):
             task.config[CONFIG_SAVE_DIR] = tmp
             task.run()
             self.assertEqual(list(Path(tmp).glob("*")), [])
+
+
+class TestMinimapRealtimePositionConfig(unittest.TestCase):
+    def test_sampling_reads_config_and_falls_back_for_invalid_values(self):
+        task = MinimapRealtimePosition.__new__(MinimapRealtimePosition)
+        task.config = {"采样间隔(秒)": "0.05", "运行时长(秒)": "invalid", "日志间隔(拍)": None}
+        self.assertEqual(task._cfg_float("采样间隔(秒)", 1), 0.05)
+        self.assertEqual(task._cfg_float("运行时长(秒)", 20), 20)
+        self.assertEqual(task._cfg_int("日志间隔(拍)", 1), 1)
+
+        task.config["运行时长(秒)"] = 0.05
+        task.in_world = Mock(return_value=True)
+        task.ensure_runtime_position_service = Mock(return_value=SimpleNamespace(config={}, minimap_fusion=None))
+        task.active_time = Mock(side_effect=[0, 0, 0.05, 0.05])
+        task.sleep = Mock()
+        task.log_info = Mock()
+        MinimapRealtimePosition.run.__wrapped__(task)
+        task.sleep.assert_called_once()
 
 
 if __name__ == "__main__":

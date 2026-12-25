@@ -1,10 +1,13 @@
 # Test case
+import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from ok.test.TaskTestCase import TaskTestCase
+from ok.ui.qt.common.config import cfg
+from ok.util.config import Config
 
 from src.config import config
 from src.core.base_mixin.runtime_mixin import RuntimeMixin
@@ -17,6 +20,17 @@ class TestMyOneTimeTask(TaskTestCase):
     task_class = AutoCombatTask
 
     config = config
+
+    @classmethod
+    def setUpClass(cls):
+        # TaskTestCase replaces the language setting with an enum.
+        cls.addClassCleanup(setattr, cfg, "language", cfg.language)
+        folder = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(folder.cleanup)
+        cls.addClassCleanup(setattr, Config, "config_folder", Config.config_folder)
+        Config.config_folder = folder.name
+        cls.config = dict(cls.config, config_folder=folder.name)
+        super().setUpClass()
 
     def set_image(self, image):
         if not Path(image).exists():

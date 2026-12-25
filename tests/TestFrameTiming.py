@@ -1,8 +1,12 @@
+import ctypes
+import gc
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import Mock, patch
 
 import numpy as np
 
@@ -88,24 +92,53 @@ class TestFrameClockMapping(unittest.TestCase):
 
 class TestWgcImageTimingPairing(unittest.TestCase):
     def setUp(self):
-        class Capture:
+        class Session:
             def __init__(self):
                 self.lock = threading.RLock()
                 self.ticks = 99_900_000
                 self.fail = False
+                self.image = None
 
             def convert_dx_frame(self, frame):
                 return np.zeros((3, 3), dtype=np.uint8)
 
-            def _do_get_frame(self, frame_deadline=None):
+            def wait(self, timeout):
+                image, self.image = self.image, None
+                return image
+
+        class Capture:
+            def __init__(self):
+                self.session = Session()
+
+            @property
+            def ticks(self):
+                return self.session.ticks
+
+            @ticks.setter
+            def ticks(self, value):
+                self.session.ticks = value
+
+            @property
+            def fail(self):
+                return self.session.fail
+
+            @fail.setter
+            def fail(self, value):
+                self.session.fail = value
+
+            def _do_get_frame(self, frame_deadline=None, recognition=None, region=None):
                 self.frame_deadline = frame_deadline
+                self.recognition = recognition
+                self.region = region
                 if self.fail:
                     return None
-                return self.convert_dx_frame(SimpleNamespace(SystemRelativeTime=self.ticks)).copy()
+                self.session.image = self.session.convert_dx_frame(SimpleNamespace(SystemRelativeTime=self.ticks))
+                return self.session.wait(0).copy()
 
         self.cls = Capture
+        self.session_cls = Session
         self.observer = lambda ticks: map_frame_time(ticks, 100_000_000, 100_000_020, 10_000_000, 1_000_000_000_000)
-        install_wgc_frame_timing(Capture, self.observer)
+        install_wgc_frame_timing(Capture, Session, self.observer)
         self.capture = Capture()
 
     def test_metadata_matches_returned_image_after_crop_or_copy(self):
@@ -114,8 +147,10 @@ class TestWgcImageTimingPairing(unittest.TestCase):
         self.assertIsNone(timing_for_frame(self.capture, image.copy()))
 
     def test_probe_frame_deadline_is_forwarded_to_updated_capture_api(self):
-        image = self.capture._do_get_frame(frame_deadline=123.5)
+        image = self.capture._do_get_frame(frame_deadline=123.5, recognition="test", region="region")
         self.assertEqual(self.capture.frame_deadline, 123.5)
+        self.assertEqual(self.capture.recognition, "test")
+        self.assertEqual(self.capture.region, "region")
         self.assertIsNotNone(timing_for_frame(self.capture, image))
 
     def test_framework_bgra_slice_keeps_timestamp_without_intermediate_view(self):
@@ -146,7 +181,7 @@ class TestWgcImageTimingPairing(unittest.TestCase):
 
     def test_install_is_idempotent(self):
         wrapper = self.cls._do_get_frame
-        install_wgc_frame_timing(self.cls, self.observer)
+        install_wgc_frame_timing(self.cls, self.session_cls, self.observer)
         self.assertIs(self.cls._do_get_frame, wrapper)
 
     def test_retained_frame_uses_its_own_time_after_refresh(self):
@@ -157,9 +192,85 @@ class TestWgcImageTimingPairing(unittest.TestCase):
         self.assertEqual(timing_for_frame(self.capture, old).system_relative_100ns, ticks)
         self.assertEqual(timing_for_frame(self.capture, new).system_relative_100ns, ticks + 1000)
 
-    def test_registry_is_bounded_and_never_crosses_capture_owners(self):
+    def test_registry_follows_image_lifetime_and_never_crosses_capture_owners(self):
         images = [self.capture._do_get_frame() for _ in range(40)]
-        self.assertLessEqual(len(_FRAME_TIMINGS), 32)
-        self.assertIsNone(timing_for_frame(self.capture, images[0]))
+        self.assertIsNotNone(timing_for_frame(self.capture, images[0]))
         self.assertIsNotNone(timing_for_frame(self.capture, images[-1]))
         self.assertIsNone(timing_for_frame(self.cls(), images[-1]))
+        owner = id(self.capture)
+        del images
+        gc.collect()
+        self.assertFalse(any(key[0] == owner for key in _FRAME_TIMINGS))
+
+    def test_session_change_and_non_image_results_do_not_receive_timing(self):
+        original = self.cls._do_get_frame.__wrapped__
+
+        def changed_session(capture, **kwargs):
+            image = original(capture, **kwargs)
+            capture.session = self.session_cls()
+            return image
+
+        # Install a separate capture wrapper around a session-changing request.
+        class ChangingCapture(self.cls):
+            _localization_timing_installed = False
+            _do_get_frame = changed_session
+
+        # Reuse the already wrapped session methods without wrapping them twice.
+        class SessionProxy:
+            convert_dx_frame = self.session_cls.convert_dx_frame.__wrapped__
+            wait = self.session_cls.wait.__wrapped__
+
+        install_wgc_frame_timing(ChangingCapture, SessionProxy, self.observer)
+        changing = ChangingCapture()
+        image = changing._do_get_frame()
+        self.assertIsNone(timing_for_frame(changing, image))
+
+    def test_real_framework_session_timestamps_survive_crop_and_copy(self):
+        from ok.capture.windows.python_wgc import PythonWGCSession
+        from ok.device.capture_methods.windows_graphics import WindowsGraphicsCaptureMethod
+
+        install_wgc_frame_timing()
+        self.assertTrue(WindowsGraphicsCaptureMethod.__dict__["_localization_timing_installed"])
+        session = PythonWGCSession()
+        ticks, frequency = ctypes.c_longlong(), ctypes.c_longlong()
+        ctypes.windll.kernel32.QueryPerformanceCounter(ctypes.byref(ticks))
+        ctypes.windll.kernel32.QueryPerformanceFrequency(ctypes.byref(frequency))
+        frame = Mock()
+        frame.SystemRelativeTime = int(ticks.value * 10_000_000 / frequency.value)
+        frame.ContentSize = SimpleNamespace(Width=20, Height=20)
+        session.last_size = frame.ContentSize
+        session.dxdevice = object()
+        session.immediatedc = Mock()
+        session.cputex = object()
+        session.IDirect3DDxgiInterfaceAccess = object()
+        session.d3d11 = SimpleNamespace(ID3D11Texture2D=SimpleNamespace(GUID=0), D3D11_MAP_READ=0)
+        session.read_mapped_frame = Mock(return_value=np.zeros((20, 20, 4), dtype=np.uint8))
+        session.frame_pool = Mock()
+        session.frame_pool.TryGetNextFrame.return_value = frame
+        request = session.request
+
+        def request_frame():
+            request()
+            session.frame_arrived_callback()
+
+        session.request = request_frame
+        capture = WindowsGraphicsCaptureMethod.__new__(WindowsGraphicsCaptureMethod)
+        capture.lock = threading.RLock()
+        capture.exit_event = threading.Event()
+        capture._frame_cancel_generation = 0
+        capture.session = session
+        capture.start_or_stop = lambda: True
+        capture.crop_image = lambda image: image[1:-1, 1:-1]
+        capture._hwnd_window = None
+        capture.contexts = {}
+        with patch(
+            "ok.device.capture_methods.windows_graphics.composite_hwnds", side_effect=lambda image, *a: image.copy()
+        ):
+            image = capture._do_get_frame()
+        self.assertEqual(image.shape, (18, 18, 4))
+        self.assertEqual(timing_for_frame(capture, image[:, :, :3]).system_relative_100ns, frame.SystemRelativeTime)
+        frame.Close.assert_called_once()
+        session.request = request
+        self.assertIsNone(capture._do_get_frame(frame_deadline=time.monotonic()))
+        self.assertIs(capture._do_get_frame(region=(20, 20, 1, 1, 4, 4)), NotImplemented)
+        self.assertIsNotNone(timing_for_frame(capture, image))

@@ -369,7 +369,13 @@ class TestOkScript3SkinAdaptation(unittest.TestCase):
         from ok.ui.qt.kit.switch import Switch
         from ok.ui.qt.settings.GlobalConfigTab import GlobalConfigTab as EndfieldNotificationTab
         from ok.ui.qt.widget.Tab import Tab
-        from ok.util.GlobalConfig import GlobalConfig, notification_options
+        from ok.util.GlobalConfig import (
+            NTFY_NOTIFICATION_ENABLED,
+            NTFY_TOKEN,
+            NTFY_TOPIC_URL,
+            GlobalConfig,
+            notification_options,
+        )
         from PySide6.QtCore import QSignalBlocker
         from qfluentwidgets import SwitchButton
 
@@ -579,9 +585,29 @@ class TestOkScript3SkinAdaptation(unittest.TestCase):
         self.assertIsInstance(notif_tab, Tab)
         margins = notif_tab.vBoxLayout.contentsMargins()
         self.assertEqual((margins.left(), margins.top(), margins.right(), margins.bottom()), (16, 16, 16, 16))
-        self.assertEqual(len(notif_tab.config_groups), 10)
+        children = {
+            child
+            for meta in notification_options.config_type.values()
+            for values in (meta.get("sub_configs", {}).values() if isinstance(meta, dict) else ())
+            for child in values
+        }
+        expected_keys = [key for key in notification_options.default_config if key not in children]
+        self.assertEqual(
+            [getattr(card, "_toggle_key", None) or getattr(card, "key", None) for card in notif_tab.config_groups],
+            expected_keys,
+        )
+        self.assertIn(NTFY_NOTIFICATION_ENABLED, expected_keys)
+        self.assertEqual(len(notif_tab.config_groups), 11)
         indices = [card._endfield_entry_index.text() for card in notif_tab.config_groups]
-        self.assertEqual(indices, [f"{i:02d}" for i in range(1, 11)])
+        self.assertEqual(indices, [f"{i:02d}" for i in range(1, len(expected_keys) + 1)])
+        ntfy_card = notif_tab.config_groups[expected_keys.index(NTFY_NOTIFICATION_ENABLED)]
+        for key in (NTFY_TOPIC_URL, NTFY_TOKEN):
+            self.assertTrue(ntfy_card.config_widget_by_key[key].isHidden())
+        ntfy_card.enable_switch.setChecked(True)
+        self.app.processEvents()
+        for key in (NTFY_TOPIC_URL, NTFY_TOKEN):
+            self.assertFalse(ntfy_card.config_widget_by_key[key].isHidden())
+        ntfy_card.enable_switch.setChecked(False)
 
         # Discord sub_configs visibility across initial OFF -> ON -> OFF while preserving saved webhook
         discord_card = next(
