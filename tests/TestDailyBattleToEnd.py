@@ -317,9 +317,7 @@ class TestDailyBattleToEnd(unittest.TestCase):
         feature.wait_feature = Mock(side_effect=wait_page)
         with patch("src.tasks.onetime.BattleTask.is_world_map_text", return_value=False):
             self.assertTrue(feature.to_end())
-        self.assertEqual(feature.click_with_alt.call_args_list, [
-            call(first), call(moved)
-        ])
+        self.assertEqual(feature.click_with_alt.call_args_list, [call(first), call(moved)])
         feature.wait_feature.assert_called_once()
         logs = [entry.args[0] for entry in feature.log_info.call_args_list]
         self.assertIn("未识别到领取提示，跳过点击", logs)
