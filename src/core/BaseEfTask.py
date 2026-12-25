@@ -223,7 +223,15 @@ class BaseEfTask(
         return super().unpause()
 
     def wait_until(
-        self, condition, time_out=0, pre_action=None, post_action=None, settle_time=-1, raise_if_not_found=False
+        self,
+        condition,
+        time_out=0,
+        pre_action=None,
+        post_action=None,
+        settle_time=-1,
+        raise_if_not_found=False,
+        *,
+        refresh_frame=True,
     ):
         """Framework wait_until variant whose timeout freezes while paused."""
         self.executor.reset_scene()
@@ -235,7 +243,11 @@ class BaseEfTask(
         while not self.executor.exit_event.is_set():
             if pre_action is not None:
                 pre_action()
-            self.next_frame()
+            if refresh_frame:
+                frame = self.next_frame()
+            else:
+                self.executor.reset_scene()
+                frame = None
             result = condition()
             if result:
                 if settle_time == -1:
@@ -254,6 +266,8 @@ class BaseEfTask(
                 post_action()
             if self.active_time() - start > time_out:
                 break
+            if frame is None:
+                self.sleep(0.01)
 
         if raise_if_not_found:
             raise WaitFailedException()
