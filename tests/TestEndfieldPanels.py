@@ -253,7 +253,10 @@ class PanelTest(unittest.TestCase):
             self.assertFalse(card.isExpand)
             task = SimpleNamespace(config=card.config, config_type=types)
             entry = EndfieldCheckpointCard("01", "任务", task)
-            self.assertTrue(entry.config_btn.isHidden())
+            self.assertFalse(entry.config_btn.isHidden())
+            with patch("src.gui.components.EndfieldTacticalDrawer.og") as globals_mock:
+                entry.config_btn.click()
+                globals_mock.app.start_controller.start.assert_called_once_with(task)
             self.assertIsNone(open_task_drawer(self.host, "任务", task))
             entry.deleteLater()
         self.assertNotIn(id(self.host), _DRAWERS)

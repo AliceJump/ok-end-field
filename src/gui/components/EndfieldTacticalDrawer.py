@@ -28,6 +28,14 @@ from src.gui.EndfieldTypography import field_font, ui_font
 logger = Logger.get_logger(__name__)
 
 
+def start_subtask(task):
+    # 与任务卡片的「开始」走同一入口；TaskExecutor 没有按任务启动的方法
+    start_controller = getattr(getattr(og, "app", None), "start_controller", None)
+    if task is None or start_controller is None:
+        return
+    start_controller.start(task)
+
+
 def is_dark() -> bool:
     return qconfig.theme == Theme.DARK
 
@@ -434,11 +442,7 @@ class EndfieldTacticalDrawer(QFrame):
         self.close_drawer()
 
     def run_subtask_now(self):
-        # 与任务卡片的「开始」走同一入口；TaskExecutor 没有按任务启动的方法
-        start_controller = getattr(getattr(og, "app", None), "start_controller", None)
-        if self.current_task is None or start_controller is None:
-            return
-        start_controller.start(self.current_task)
+        start_subtask(self.current_task)
 
     def close_drawer(self, *, save=True):
         self._clear_form(save=save)
