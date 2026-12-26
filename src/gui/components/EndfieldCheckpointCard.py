@@ -13,9 +13,10 @@ from PySide6.QtWidgets import (  # type: ignore
     QLabel,
     QWidget,
 )
+from qfluentwidgets import FluentIcon
 
 from src.core.BattleConfig import BATTLE_CONFIG_MODE_KEY, DEFAULT_BATTLE_CONFIG
-from src.gui.components.EndfieldTacticalDrawer import is_dark, sync_bus  # type: ignore
+from src.gui.components.EndfieldTacticalDrawer import is_dark, start_subtask, sync_bus  # type: ignore
 from src.gui.EndfieldConfigContent import has_task_configuration
 from src.gui.EndfieldPrimitives import EndfieldActionButton, EndfieldTag, ui_tr
 from src.gui.EndfieldTheme import palette
@@ -141,12 +142,17 @@ class EndfieldCheckpointCard(QFrame):
         self.main_layout.addWidget(self.tag_container, 1)
 
         # 配置按钮：切角灰块，悬停时黄色擦入
-        self.config_btn = EndfieldActionButton(None, ui_tr("配置"), self)
+        if has_task_configuration(task_obj):
+            self.config_btn = EndfieldActionButton(None, ui_tr("配置"), self)
+            self.config_btn.clicked.connect(self._on_config_clicked)
+        else:
+            self.config_btn = EndfieldActionButton(FluentIcon.PLAY, "", self)
+            self.config_btn.setToolTip(ui_tr("立即单测运行"))
+            self.config_btn.setAccessibleName(self.config_btn.toolTip())
+            self.config_btn.clicked.connect(lambda: start_subtask(self.task_obj))
         self.config_btn.setObjectName("checkpointConfigBtn")
         self.config_btn.setFixedSize(64, 28)
         self.config_btn.setFont(ui_font(13, QFont.DemiBold))
-        self.config_btn.clicked.connect(self._on_config_clicked)
-        self.config_btn.setVisible(has_task_configuration(task_obj))
         self.main_layout.addWidget(self.config_btn)
 
         # 渲染 Tag 与初始主题
