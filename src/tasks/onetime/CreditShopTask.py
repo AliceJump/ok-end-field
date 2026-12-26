@@ -25,7 +25,6 @@ class CreditShopTask(Common):
 
     CFG_BUY_CREDIT_SHOP = "⭐买信用商店"
     CFG_DRAW_FIRST = "抽卡道具优先"
-    CFG_PAID_EXTRAS = "允许用余量购买普通商品"
     CFG_KEEP_CREDIT = "信用商店保留信用"
     CFG_CREDIT_SHOP_WARNING = "信用商店警告"
 
@@ -40,29 +39,49 @@ class CreditShopTask(Common):
         self.default_config.update(
             {
                 self.CFG_DRAW_FIRST: False,
-                self.CFG_PAID_EXTRAS: False,
                 self.CFG_KEEP_CREDIT: 300,
             }
         )
-        self.config_type[self.CFG_DRAW_FIRST] = {"sub_configs": {True: [self.CFG_PAID_EXTRAS]}}
+        self.config_type[self.CFG_DRAW_FIRST] = {"sub_configs": {False: [self.CFG_KEEP_CREDIT]}}
+        self.config_type["抽卡优先策略"] = {
+            "type": "button",
+            "text": "查看说明",
+            "icon": FluentIcon.INFO,
+            "callback": self.show_draw_priority_help,
+        }
         self.config_description.update(
             {
                 self.CFG_DRAW_FIRST: (
-                    "只花信用买武库配额和嵌晶玉，普通商品默认只领免费的。"
-                    "四次刷新前至少要有 500、540、580、620 信用。余额不足时通知你接管，允许结余超过 300。"
+                    "优先买武库配额和嵌晶玉，免费商品照领。四次刷新分别需要至少 500、540、580、620 信用。"
+                    "刷满四次并买完抽卡道具后，自动用超过 300 的部分买普通商品。"
                 ),
-                self.CFG_PAID_EXTRAS: (
-                    "额外允许购买高折扣商品，最后一页也可买其他商品。"
-                    "买后须留够后续所有刷新费、每页 420 信用，并满足普通商品保留额。"
-                ),
-                self.CFG_KEEP_CREDIT: (
-                    "原策略在购买后按此值停止。抽卡道具优先时只限制付费普通商品，不限制抽卡道具、免费商品和刷新。"
-                ),
+                self.CFG_KEEP_CREDIT: "原策略每次购买后，若余额小于或等于此值，就停止采购。",
             }
         )
         self.refresh_count = 0
         self.refresh_cost_list = [80, 120, 160, 201]
         self.credit_good_search_box = None
+
+    def show_draw_priority_help(self):
+        from ok import og
+        from qfluentwidgets import MessageBox
+
+        dialog = MessageBox(
+            self.tr("为什么要等到最后一页才花信用买材料？"),
+            self.tr(
+                "体力用不完、材料也不缺时，普通商品再便宜，买了也没多少收益。"
+                "武库配额和嵌晶玉更难攒，信用留给抽卡资源更划算。\n\n"
+                "最后一次刷新要花 200 信用，还得留 420 买道具。手里刚好有 620 时，"
+                "花 1 信用买材料就只剩 619，会少一次刷出抽卡资源的机会。所以刷满四次前，普通商品只领免费的。\n\n"
+                "明天最多能带走 300 信用。刷满四次、买完抽卡道具后，多出来的信用才用来买材料。"
+                "比如还剩 350，最多花 50。"
+            ),
+            og.main_window,
+        )
+        dialog.cancelButton.hide()
+        dialog.yesButton.setText(self.tr("知道了"))
+        dialog.exec()
+        dialog.deleteLater()
 
     def refresh(self, sum_credit):
         if self.refresh_count >= len(self.refresh_cost_list):

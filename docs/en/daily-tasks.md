@@ -209,17 +209,18 @@ Options: 「Training bay」 in 『⭐Dijiang harvest』
 
 The standalone credit shop task and daily routine use the same settings. Draw priority is off by default. When both tasks are selected, the daily routine collects credits before shopping.
 
-Enable **Prioritize draw items** (`抽卡道具优先`) to spend credits on Arsenal Tickets and Oroberyl. Other goods must be confirmed free twice in the purchase dialog, even when the balance exceeds the daily carryover limit of 300. Each refresh must leave at least 420 for one draw item on the next page. A shortfall stops the shop and triggers a notification with the balance and gap.
+Enable **Prioritize draw items** (`抽卡道具优先`) to buy Arsenal Tickets and Oroberyl first. Until all four refreshes are complete, the task only collects other goods if the purchase dialog confirms twice that they are free. At 620 credits, even a 1-credit purchase would rule out the last refresh. Use the explanation button in the shop settings to see why.
 
-You can opt in to buying discounted goods with surplus credits (`允许用余量购买普通商品`) and other goods on the last page. This reserves all remaining refresh fees and 420 per future page. The minimum after buying ordinary goods is the higher of the last column and your configured credit reserve.
+Each refresh must leave 420 credits for one draw item on the next page. The task uses the actual price in the purchase dialog when buying an item.
 
-| Refreshes used | Next fee | Minimum before refresh | Minimum after paid ordinary goods |
-| ---: | ---: | ---: | ---: |
-| 0 | 80 | 500 | 2240 |
-| 1 | 120 | 540 | 1740 |
-| 2 | 160 | 580 | 1200 |
-| 3 | 200 | 620 | 620 |
-| 4 | — | — | Configured reserve |
+| Refresh | Fee | Minimum before refresh |
+| ---: | ---: | ---: |
+| 1 | 80 | 500 |
+| 2 | 120 | 540 |
+| 3 | 160 | 580 |
+| 4 | 200 | 620 |
+
+**After the fourth successful refresh and all detected draw purchases**, the task automatically spends only the excess above 300 on ordinary goods, checking steep discounts first. For example, with 350 credits it can spend up to 50. Each purchase must leave at least 300 for tomorrow. This limit only applies to ordinary goods. If the task stops early, a draw item is unaffordable or the refresh cannot be verified, the task notifies you and skips paid ordinary goods.
 
 With draw priority off, the original strategy buys draw items and highly discounted goods, checks the configured reserve after purchasing and estimates refresh costs at `80/120/160/201`. It refreshes if the estimated remaining balance exceeds 210 and may spend credits on other goods at the end.
 

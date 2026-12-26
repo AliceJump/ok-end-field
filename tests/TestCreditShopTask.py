@@ -14,7 +14,6 @@ from src.tasks.onetime.credit_shop_priority import (
     _fee,
     _price,
     item_price,
-    ordinary_floor,
     refresh_minimum,
 )
 from src.tasks.onetime.CreditShopTask import CreditShopTask
@@ -27,8 +26,8 @@ def product(kind, price, tag=None, x=100):
 class Shop(CreditShopTask):
     width, height = 1280, 720
 
-    def __init__(self, credit, pages, *, used=0, paid=False, keep=300):
-        self.config = {self.CFG_DRAW_FIRST: True, self.CFG_PAID_EXTRAS: paid, self.CFG_KEEP_CREDIT: keep}
+    def __init__(self, credit, pages, *, used=0, keep=300):
+        self.config = {self.CFG_DRAW_FIRST: True, self.CFG_KEEP_CREDIT: keep}
         self.box = SimpleNamespace(top_right=None)
         self.lang = SimpleNamespace(daily_shop_mixin=SimpleNamespace(k_9a0004ef="信用"))
         self.balance = credit
@@ -122,17 +121,16 @@ class TestCreditShopTask(unittest.TestCase):
     def test_defaults_and_task_tags(self):
         t = CreditShopTask(SimpleNamespace(scene=None, pause_start=None), SimpleNamespace())
         self.assertIs(t.default_config[t.CFG_DRAW_FIRST], False)
-        self.assertIs(t.default_config[t.CFG_PAID_EXTRAS], False)
-        self.assertEqual(t.config_type[t.CFG_DRAW_FIRST]["sub_configs"][True], [t.CFG_PAID_EXTRAS])
+        self.assertNotIn("允许用余量购买普通商品", t.default_config)
+        self.assertEqual(t.config_type[t.CFG_DRAW_FIRST]["sub_configs"], {False: [t.CFG_KEEP_CREDIT]})
+        self.assertEqual(t.config_type["抽卡优先策略"]["callback"], t.show_draw_priority_help)
         t.config = dict(t.default_config)
         self.assertEqual(extract_strategy_tags(t.name, t), ["自动兑换"])
         t.config[t.CFG_DRAW_FIRST] = True
-        self.assertEqual(extract_strategy_tags(t.name, t), ["仅抽卡和免费商品"])
-        t.config[t.CFG_PAID_EXTRAS] = True
         self.assertEqual(extract_strategy_tags(t.name, t), ["抽卡道具优先"])
         with Path("i18n/zh_TW/LC_MESSAGES/ok.mo").open("rb") as f:
             tr = gettext.GNUTranslations(f).gettext
-        for key in (t.CFG_DRAW_FIRST, t.CFG_PAID_EXTRAS, t.CFG_KEEP_CREDIT):
+        for key in (t.CFG_DRAW_FIRST, t.CFG_KEEP_CREDIT):
             self.assertNotEqual(tr(t.config_description[key]), t.config_description[key])
         self.assertEqual(tr(t.CFG_DRAW_FIRST), "抽卡道具優先")
 
@@ -146,7 +144,8 @@ class TestCreditShopTask(unittest.TestCase):
         self.assertEqual(t.actions, [])
 
     def test_disabled_switch_ignores_saved_extra_and_preserves_legacy_flow(self):
-        t = Shop(1900, {}, paid=True, keep=360)
+        t = Shop(1900, {}, keep=360)
+        t.config["允许用余量购买普通商品"] = True
         t.config[t.CFG_DRAW_FIRST] = False
         t.detect_ticket_number = Mock(return_value=1900)
         t.buy_once = Mock(return_value=(False, 550, True))
@@ -161,10 +160,8 @@ class TestCreditShopTask(unittest.TestCase):
         self.assertEqual(extract_strategy_tags("买信用商店", t), ["自动兑换"])
         self.assertEqual(t.actions, [])
 
-    def test_both_reserves(self):
+    def test_refresh_minimum_includes_one_draw(self):
         self.assertEqual([refresh_minimum(i) for i in range(5)], [500, 540, 580, 620, None])
-        self.assertEqual([ordinary_floor(i, 300) for i in range(5)], [2240, 1740, 1200, 620, 300])
-        self.assertEqual(ordinary_floor(3, 900), 900)
 
     def test_refresh_every_boundary_and_keep_does_not_block_draws(self):
         for used, minimum in enumerate((500, 540, 580, 620)):
@@ -202,9 +199,14 @@ class TestCreditShopTask(unittest.TestCase):
             t = Shop(initial, pages)
             self.assertTrue(t.credit_shop())
             self.assertEqual(t.used, 4)
-            self.assertEqual(t.balance, initial - 1560)
+            self.assertEqual(t.balance, 339 if initial == 1900 else 369)
             self.assertEqual([c for _, k, c in t.actions if k == "refresh"], [80, 120, 160, 200])
-            self.assertEqual([k for _, k, _ in t.actions if k != "refresh"], [fL.orobertyl] * 5)
+            purchases = [a for a in t.actions if a[1] != "refresh"]
+            self.assertEqual(purchases[:5], [(i, fL.orobertyl, 200) for i in range(5)])
+            extras = [(4, "tag", 1)]
+            if initial == 2000:
+                extras.append((4, fL.credit_can_buy, 70))
+            self.assertEqual(purchases[5:], extras)
             self.assertIn(str(t.balance), t.notifications[-1])
             t.buy_left.assert_not_called()
 
@@ -233,26 +235,49 @@ class TestCreditShopTask(unittest.TestCase):
         self.assertIn("还差 1", t.notifications[-1])
         self.assertFalse(t.refresh_open)
 
-    def test_ordinary_budget_before_each_confirmation(self):
-        for used, floor in enumerate((2240, 1740, 1200, 620)):
-            items = [product("tag", 10, "95%"), product("tag", 1, "99%", 300)]
-            t = Shop(floor + 10, {used: items}, used=used, paid=True)
-            self.assertTrue(t.credit_shop())
-            self.assertEqual(t.actions[0], (used, "tag", 10))
-            self.assertFalse(items[1].sold)
-            self.assertEqual(t.used, 4)
+    def test_no_paid_goods_before_last_page_even_with_excess_credit(self):
+        pages = {i: [product("tag", 1, "99%"), product(fL.credit_can_buy, 10)] for i in range(4)}
+        t = Shop(3000, pages, keep=0)
+        t.config["允许用余量购买普通商品"] = True
+        self.assertTrue(t.credit_shop())
+        self.assertEqual(t.actions, [(i, "refresh", fee) for i, fee in enumerate(REFRESH_FEES)])
 
-    def test_final_page_paid_goods_only_on_explicit_opt_in_and_respect_keep(self):
-        for paid in (False, True):
-            items = [product(fL.credit_can_buy, 121), product(fL.credit_can_buy, 120)]
-            t = Shop(620, {4: items}, used=3, paid=paid)
+    def test_last_page_rechecks_surplus_and_skips_items_over_budget(self):
+        for keep in (0, 300, 900):
+            items = [
+                product(fL.orobertyl, 200),
+                product("tag", 20, "95%"),
+                product(fL.credit_can_buy, 31),
+                product(fL.credit_can_buy, 30),
+                product(fL.credit_can_buy, 1),
+            ]
+            t = Shop(750, {4: items}, used=3, keep=keep)
             self.assertTrue(t.credit_shop())
-            self.assertFalse(items[0].sold)
-            self.assertEqual(items[1].sold, paid)
-            self.assertEqual(t.balance, 300 if paid else 420)
+            self.assertEqual(
+                t.actions, [(3, "refresh", 200), (4, fL.orobertyl, 200), (4, "tag", 20), (4, fL.credit_can_buy, 30)]
+            )
+            self.assertEqual(t.balance, 300)
+
+    def test_last_page_carryover_boundary_and_free_goods(self):
+        for remaining in (299, 300, 301):
+            free = product("tag", "免費", "免費")
+            paid = product("tag", 1, "99%", 310)
+            t = Shop(remaining + 620, {4: [paid, free, product(fL.weapon_quota, 420)]}, used=3)
+            self.assertTrue(t.credit_shop())
+            self.assertTrue(free.sold)
+            self.assertEqual(paid.sold, remaining == 301)
+            self.assertEqual(t.balance, min(remaining, 300))
+
+    def test_unaffordable_last_page_draw_blocks_spending_even_above_carryover(self):
+        items = [product(fL.weapon_quota, 420), product("tag", 1, "99%"), product(fL.credit_can_buy, 2)]
+        t = Shop(620, {4: [product(fL.weapon_quota, 10), *items]}, used=3)
+        self.assertTrue(t.credit_shop())
+        self.assertEqual(t.balance, 410)
+        self.assertFalse(any(p.sold for p in items))
+        self.assertIn("还差 10", t.notifications[-1])
 
     def test_unaffordable_draw_never_triggers_paid_extras_or_refresh(self):
-        t = Shop(410, {0: [product(fL.weapon_quota, 420), product("tag", 0, "0")]}, paid=True, keep=0)
+        t = Shop(410, {0: [product(fL.weapon_quota, 420), product("tag", 0, "0")]}, keep=0)
         self.assertTrue(t.credit_shop())
         self.assertEqual(t.actions, [(0, "tag", 0)])
         self.assertIn("武库配额", t.notifications[-1])
@@ -298,8 +323,15 @@ class TestCreditShopTask(unittest.TestCase):
         self.assertEqual(t.actions, [(0, "tag", 0)])
         self.assertIn("未能确认免费商品", t.notifications[-1])
 
+    def test_unverified_last_refresh_never_unlocks_surplus(self):
+        t = Shop(620, {4: [product("tag", 1, "99%"), product(fL.credit_can_buy, 10)]}, used=3)
+        t.refresh_offset = 1
+        self.assertFalse(t.credit_shop())
+        self.assertEqual(t.actions, [(3, "refresh", 200)])
+        self.assertIn("不符", t.notifications[-1])
+
     def test_no_bonus_spending_when_the_shelf_is_empty(self):
-        t = Shop(2000, {i: [product("tag", 1, "99%"), product(fL.credit_can_buy, 10)] for i in range(5)})
+        t = Shop(2000, {})
         self.assertTrue(t.credit_shop())
         self.assertEqual(t.actions, [(i, "refresh", cost) for i, cost in enumerate(REFRESH_FEES)])
         self.assertEqual(t.balance, 1440)

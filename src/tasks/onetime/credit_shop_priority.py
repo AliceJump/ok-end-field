@@ -7,6 +7,7 @@ from src.data.FeatureList import FeatureList as fL
 
 REFRESH_FEES = (80, 120, 160, 200)
 DRAW_RESERVE = 420
+DAILY_CARRYOVER = 300
 _DRAW_ITEMS = ((fL.weapon_quota, "武库配额"), (fL.orobertyl, "嵌晶玉"))
 _DISCOUNT = re.compile(r"[-−]?(?:99|95)[%％]?")
 
@@ -14,11 +15,6 @@ _DISCOUNT = re.compile(r"[-−]?(?:99|95)[%％]?")
 def refresh_minimum(used):
     """仅保证下一页买得起一件 420 的道具，余额等于门槛时允许刷新。"""
     return REFRESH_FEES[used] + DRAW_RESERVE if 0 <= used < len(REFRESH_FEES) else None
-
-
-def ordinary_floor(used, keep):
-    """本页抽卡道具已处理。付费普通商品要为所有未刷的页面留钱。"""
-    return max(keep, sum(fee + DRAW_RESERVE for fee in REFRESH_FEES[used:]))
 
 
 def item_price(text):
@@ -62,11 +58,15 @@ class _Unconfirmed(Exception):
 class DrawPriorityShop:
     def __init__(self, task):
         self.task = task
-        self.paid_extras = task.config.get(task.CFG_PAID_EXTRAS, False) is True
-        self.keep = task.config.get(task.CFG_KEEP_CREDIT, 300)
         self.used = 0
         self.credit = None
         self.unaffordable = None
+
+    def _ordinary_budget(self):
+        # 只有第四次刷新扣款已核实、末页抽卡道具已处理，才能花明天带不走的部分。
+        if self.used != len(REFRESH_FEES) or self.unaffordable:
+            return 0
+        return max(0, self.credit - DAILY_CARRYOVER)
 
     def _read(self, roi, parse, attempts=4):
         """使用不同帧和缩放比例确认数值，含价格为 0 的情形。"""
@@ -119,9 +119,7 @@ class DrawPriorityShop:
                 self.unaffordable = (draw_name, cost)
                 self._check_shop()
                 return
-        elif cost > 0 and (
-            not self.paid_extras or self.unaffordable or self.credit - cost < ordinary_floor(self.used, self.keep)
-        ):
+        elif cost > self._ordinary_budget():
             self._check_shop()
             return
 
@@ -153,7 +151,7 @@ class DrawPriorityShop:
             for item in t.find_feature(feature=feature, box=t.credit_good_search_box) or []:
                 self._buy(item, t.tr(name))
 
-        # 未开启余量购买时也查免费标签和大折扣。只有详情页两次识别为零元才领。
+        # 高折扣商品可能免费。先核实详情价，刷满四次之前只领零元商品。
         t.next_frame()
         tags = t.ocr(box=t.credit_good_search_box, target_height=1080, log=False) or []
         seen = []
@@ -167,10 +165,10 @@ class DrawPriorityShop:
             seen.append(tag)
             self._buy(tag)
 
-        if self.paid_extras and not self.unaffordable and self.used == len(REFRESH_FEES):
+        if self._ordinary_budget() > 0:
             t.next_frame()
             for item in t.find_feature(feature=fL.credit_can_buy, box=t.credit_good_search_box) or []:
-                if self.credit <= self.keep:
+                if self._ordinary_budget() == 0:
                     break
                 self._buy(item)
 
