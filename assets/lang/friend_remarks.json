@@ -1,0 +1,26 @@
+{
+  "menu_friend": {
+    "zh_CN": {
+      "pattern": "好友"
+    },
+    "zh_TW": {
+      "pattern": "好友"
+    }
+  },
+  "remark_entry": {
+    "zh_CN": {
+      "pattern": "备注"
+    },
+    "zh_TW": {
+      "pattern": "備註"
+    }
+  },
+  "remark_confirm": {
+    "zh_CN": {
+      "pattern": "^(确定|确认|保存|完成)$"
+    },
+    "zh_TW": {
+      "pattern": "^(確定|確認|儲存|完成)$"
+    }
+  }
+}
