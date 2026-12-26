@@ -167,6 +167,7 @@ config = {
         ["src.tasks.onetime.BattleTask", "BattleTask"],
         ["src.tasks.onetime.DemoDrawTask", "DemoDrawTask"],
         ["src.tasks.onetime.WarEchoTask", "WarEchoTask"],
+        ["src.tasks.onetime.SwitchOtherAccountTask", "SwitchOtherAccountTask"],
         ["src.tasks.onetime.TestStartGame", "TestStartGame"],
         ["src.tasks.test.TestReloginTask", "TestReloginTask"],
         ["src.tasks.test.RealtimeDetectTask", "RealtimeYoloScanTask"],
