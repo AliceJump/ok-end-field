@@ -1,8 +1,8 @@
 import unittest
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
-from ok import TaskDisabledException
+from ok import BaseTask, TaskDisabledException
 
 from src.tasks.onetime.SwitchOtherAccountTask import SwitchOtherAccountTask as Switch
 from src.tasks.onetime.SwitchOtherAccountTask import WindowNotReady, accounts, other_row
@@ -260,12 +260,43 @@ class TestSwitchFlow(unittest.TestCase):
             Switch._pick(t, A)
         t._qt_click.assert_called_once()
 
+    def test_unpause_resumes_task_but_defers_monitor_until_switch_finishes(self):
+        task = object.__new__(Switch)
+        task._init_topmost_mixin()
+        task._task_pause_started_at = None
+        task._active_time_paused_total = 0
+        task.start_topmost_monitor = Mock()
+        task._is_topmost_enabled = Mock(return_value=True)
+
+        def switch():
+            task.pause()
+            task.unpause()
+            self.assertTrue(task._topmost_paused)
+            task.start_topmost_monitor.assert_not_called()
+            return "done"
+
+        task._switch = switch
+        with patch.object(BaseTask, "pause"), patch.object(BaseTask, "unpause") as unpause:
+            self.assertEqual(task.run(), "done")
+            unpause.assert_called_once()
+        self.assertFalse(task._switching)
+        self.assertFalse(task._topmost_paused)
+        task.start_topmost_monitor.assert_called_once()
+
     def test_monitor_restored_on_failure(self):
-        self.t._switch.side_effect = RuntimeError("stop")
-        with self.assertRaises(RuntimeError):
-            Switch.run.__wrapped__(self.t)
-        self.t.pause_topmost_monitor.assert_called_once()
-        self.t.resume_topmost_monitor.assert_called_once()
+        task = object.__new__(Switch)
+        task._init_topmost_mixin()
+        task._is_topmost_enabled = Mock(return_value=True)
+        task.start_topmost_monitor = Mock()
+        for error in (RuntimeError("stop"), TaskDisabledException()):
+            with self.subTest(error=type(error)):
+                task.start_topmost_monitor.reset_mock()
+                task._switch = Mock(side_effect=error)
+                with self.assertRaises(type(error)):
+                    task.run()
+                self.assertFalse(task._switching)
+                self.assertFalse(task._topmost_paused)
+                task.start_topmost_monitor.assert_called_once()
 
     def _login_ready(self):
         t = self.t

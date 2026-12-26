@@ -110,6 +110,7 @@ class SwitchOtherAccountTask(BaseEfTask):
         self.group_name = "收尾"
         self.icon = FluentIcon.SYNC
         self.supported_languages = ["zh_CN", "zh_TW"]
+        self._switching = False
 
     def _wait(self, label, fn, seconds=12):
         deadline = self.active_time() + seconds
@@ -333,9 +334,19 @@ class SwitchOtherAccountTask(BaseEfTask):
         self._qt_click("UIPlatform", login)
         return self._enter_world(original)
 
+    def resume_topmost_monitor(self):
+        # unpause() 可以恢复任务，但登录窗口交互结束前仍需保持置顶监测暂停。
+        with self._topmost_state_lock:
+            if not self._switching:
+                super().resume_topmost_monitor()
+
     def run(self):
-        self.pause_topmost_monitor()
+        with self._topmost_state_lock:
+            self.pause_topmost_monitor()
+            self._switching = True
         try:
             return self._switch()
         finally:
-            self.resume_topmost_monitor()
+            with self._topmost_state_lock:
+                self._switching = False
+                self.resume_topmost_monitor()
