@@ -502,6 +502,40 @@ class TakeDeliveryTaskModule(_LangModuleBaseT):
     """运送委托列表"""
 
 
+class VisitAdvancedModule(_LangModuleBaseT):
+    """visit_advanced — OCR 语言节点（值取自 zh_CN）"""
+
+    menu_friend: re.Pattern[str]
+    """好友"""
+
+    terminal_open_hint: re.Pattern[str]
+    """打开访客终端"""
+
+    terminal_title: re.Pattern[str]
+    """访客终端"""
+
+    clue_exchange: re.Pattern[str]
+    """情报交流"""
+
+    clue_exchange_in_progress: re.Pattern[str]
+    """情报交流进行中"""
+
+    clue_exchange_success: re.Pattern[str]
+    """额外奖励"""
+
+    assist_nexus_success: re.Pattern[str]
+    """心情恢复"""
+
+    assist_mfg_success: re.Pattern[str]
+    """制造加速"""
+
+    assist_full: re.Pattern[str]
+    """明日再来"""
+
+    quick_visit: re.Pattern[str]
+    """快速拜访下一?位"""
+
+
 class WarEchoModule(_LangModuleBaseT):
     """war_echo — OCR 语言节点（值取自 zh_CN）"""
 
@@ -866,6 +900,7 @@ class _LangAccessorTyped:
     liaison_mixin: LiaisonMixinModule
     login_mixin: LoginMixinModule
     TakeDeliveryTask: TakeDeliveryTaskModule
+    visit_advanced: VisitAdvancedModule
     war_echo: WarEchoModule
     WarehouseTransferTask: WarehouseTransferTaskModule
     world_map: WorldMapModule
