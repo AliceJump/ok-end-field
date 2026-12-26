@@ -240,13 +240,16 @@ class SwitchOtherAccountTask(BaseEfTask):
         words = self.ocr(box=region, log=False)
         if not any(b.confidence >= ACCOUNT_CONFIDENCE and any(s in clean(b) for s in prompts) for b in words):
             return None
+        button_region = self.box_of_screen(
+            Frac(655, 1280), Frac(395, 720), Frac(841, 1280), Frac(481, 720)
+        )
         buttons = [
             b
             for b in words
             if clean(b) in ("确认", "確認", "確定")
             and b.confidence >= ACCOUNT_CONFIDENCE
-            and 655 <= b.x <= 840
-            and 395 <= b.y <= 480
+            and button_region.x <= b.x < button_region.x + button_region.width
+            and button_region.y <= b.y < button_region.y + button_region.height
         ]
         return buttons[0] if len(buttons) == 1 else None
 
