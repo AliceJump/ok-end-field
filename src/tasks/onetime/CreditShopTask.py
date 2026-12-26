@@ -46,14 +46,15 @@ class CreditShopTask(Common):
             }
         )
         self.refresh_count = 0
-        self.refresh_cost_list = [80, 120, 160, 201]
+        self.refresh_cost_list = [80, 120, 160, 200]
         self.credit_good_search_box = None
 
     def refresh(self, sum_credit):
         if self.refresh_count >= len(self.refresh_cost_list):
             return False, sum_credit
         cost = self.refresh_cost_list[self.refresh_count]
-        if sum_credit - cost > 210:
+        reserve_credit = self.config.get(self.CFG_KEEP_CREDIT, 300)
+        if sum_credit - cost > reserve_credit:
             if not self.back_shop():
                 self.log_info("信用商店刷新中断：未能返回采购页面")
                 return False, sum_credit
@@ -145,9 +146,10 @@ class CreditShopTask(Common):
 
         discount_list = [99, 95]
 
+        # 折扣角标搜索框按 1920x1080 基准归一化，避免高分辨率下按运行时宽高相除导致区域缩水
         discount_results = self.wait_ocr(
             match=[re.compile(str(i)) for i in discount_list],
-            box=self.box_of_screen(120 / self.width, 156 / self.height, 1815 / self.width, 211 / self.height),
+            box=self.box_of_screen(120 / 1920, 156 / 1080, 1815 / 1920, 211 / 1080),
             time_out=2,
         )
 
@@ -182,6 +184,7 @@ class CreditShopTask(Common):
             cost = self.get_cost()
             if cost <= 0:
                 if is_discount_item:
+                    # 折扣商品价格漏识（如极低折后价或已售罄无价格）时用哨兵值 10 占位；后续若无确认框则静默跳过而不判任务失败
                     self.log_info(
                         self.tr("商品: {name}，未识别到有效价格，折扣商品设置价格为10.000").format(name=item_name)
                     )
