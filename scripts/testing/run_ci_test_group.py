@@ -21,6 +21,7 @@ TEST_GROUPS: dict[str, tuple[str, tuple[str, ...]]] = {
             "TestAccountOverrideMixin.py",
             "TestAccountScopeStore.py",
             "TestLoginMixin.py",
+            "TestSwitchOtherAccountTask.py",
         ),
     ),
     "config-task-ui": (

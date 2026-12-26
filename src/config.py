@@ -167,7 +167,6 @@ config = {
         ["src.tasks.onetime.BattleTask", "BattleTask"],
         ["src.tasks.onetime.DemoDrawTask", "DemoDrawTask"],
         ["src.tasks.onetime.WarEchoTask", "WarEchoTask"],
-        ["src.tasks.onetime.SwitchOtherAccountTask", "SwitchOtherAccountTask"],
         ["src.tasks.onetime.TestStartGame", "TestStartGame"],
         ["src.tasks.test.TestReloginTask", "TestReloginTask"],
         ["src.tasks.test.RealtimeDetectTask", "RealtimeYoloScanTask"],
@@ -190,6 +189,7 @@ config = {
         ["src.tasks.test.TestCircularPulseDetect", "TestCircularPulseDetect"],
         ["src.tasks.test.TeamCompositionDetectTask", "TeamCompositionDetectTask"],
         ["src.tasks.onetime.FarmRelatedTask", "FarmRelatedTask"],
+        ["src.tasks.onetime.SwitchOtherAccountTask", "SwitchOtherAccountTask"],
     ],
     "custom_tabs": [
         ["src.gui.GlobalConfigTab", "GlobalConfigTab"],

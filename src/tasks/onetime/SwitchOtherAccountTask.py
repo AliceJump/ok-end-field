@@ -8,6 +8,7 @@ from collections import Counter
 from types import SimpleNamespace
 
 import cv2
+import pywintypes
 import win32gui as gui
 import win32process
 from ok import Box, TaskDisabledException
@@ -16,6 +17,12 @@ from ok.device.interaction_methods.pynput import PynputInteraction
 from qfluentwidgets import FluentIcon
 
 from src.core.BaseEfTask import BaseEfTask
+from src.data.FeatureList import FeatureList as fL
+from src.interaction.Mouse import active_and_send_mouse_delta
+
+
+class WindowNotReady(Exception):
+    """Temporary failure while observing the login UI. Never retry a click."""
 
 
 def clean(b):
@@ -24,9 +31,21 @@ def clean(b):
 
 def accounts(words):
     rows = []
-    for b in words:
-        text = clean(b).replace("最近", "")
-        if re.fullmatch(r"(?:\d{3}\*{4}\d{4}|[^@]*\*{5}[^@]*@[^@]+)", text) and b.confidence >= 0.85:
+    parts = sorted((b for b in words if b.confidence >= 0.85), key=lambda b: b.x)
+    for i, b in enumerate(parts):
+        text = clean(b).removeprefix("+86")
+        if not re.match(r"\d{3}|[^@]*\*{5}[^@]*@", text):
+            continue
+        right = b.x + b.width
+        for part in parts[i + 1 :]:
+            if abs(part.y - b.y) > 10 or not 0 <= part.x - right <= 20:
+                continue
+            if not re.fullmatch(r"[\d*]+", clean(part)):
+                break
+            text += clean(part)
+            right = part.x + part.width
+        text = text.rstrip("▼▽∨⌄").removesuffix("最近").rstrip("▼▽∨⌄")
+        if re.fullmatch(r"(?:\d{3}\*{4}\d{4}|[^@]*\*{5}[^@]*@[^@]+)", text):
             rows.append((text, b))
     return rows
 
@@ -42,23 +61,24 @@ def other_row(words, current):
         or len(last) != 2
         or abs(rows[0][1].y - rows[1][1].y) < 50
     ):
-        raise RuntimeError("需恰好兩個可辨識的帳號及唯一最近標記")
+        raise RuntimeError("需要恰好两个可识别的账号和唯一的最近标记")
     marked = [key for key, b in rows if abs(b.y - recent[0].y) < 18]
     if marked != [current] or not all(any(15 <= label.y - b.y <= 55 for label in last) for _, b in rows):
-        raise RuntimeError("最近帳號與目前選擇不一致")
+        raise RuntimeError("最近账号与当前选择不一致")
     return next(r for r in rows if r[0] != current)
 
 
 class SwitchOtherAccountTask(BaseEfTask):
     def _owner_uid(self):
         if (self.screen_width, self.screen_height) != (1280, 720):
-            raise RuntimeError("帳號辨識需要 1280×720")
-        for _ in range(3):
+            raise RuntimeError(self.tr("账号识别需要 1280×720"))
+        # Try alternate crops when a bright background merges the UID with the latency label.
+        for region in ((60, 690, 118, 30), (69, 694, 94, 26), (45, 685, 150, 35)):
             self.next_frame()
             votes = Counter()
-            for scale in (3, 5, 6, 8):
+            for scale in (3, 5, 6, 8, 4):
                 words = self.ocr(
-                    box=Box(60, 690, 118, 30),
+                    box=Box(*region),
                     log=False,
                     frame_processor=lambda a, n=scale: cv2.resize(a, None, fx=n, fy=n, interpolation=cv2.INTER_CUBIC),
                 )
@@ -69,28 +89,31 @@ class SwitchOtherAccountTask(BaseEfTask):
                 if votes and max(votes.values()) >= 3:
                     return votes.most_common(1)[0][0]
             self.sleep(0.25)
-        raise RuntimeError("未確認目前玩家帳號，已停止")
+        raise RuntimeError(self.tr("未确认当前玩家账号，请核对 UID 后再操作"))
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.name = "一鍵切換另一個帳號"
-        self.description = "從遊戲主畫面啟動。在兩個已保存帳號間切換一次，登入後核對 UID。"
-        if getattr(getattr(self._app, "locale", None), "name", lambda: "")() == "zh_CN":
-            self.name = "一键切换另一个账号"
-            self.description = "从游戏主画面启动。在两个已保存账号之间切换一次，登录后核对 UID。"
+        self.name = "一键切换另一个账号"
+        self.description = "从游戏主画面启动。在两个已保存账号之间切换一次，登录后核对 UID。"
+        if self.runtime_locale == "zh_TW":
+            self.name = "一鍵切換另一個帳號"
+            self.description = "從遊戲主畫面啟動。在兩個已保存帳號間切換一次，登入後核對 UID。"
+        self.group_name = "收尾"
         self.icon = FluentIcon.SYNC
-        self.group_icon = FluentIcon.CALENDAR
         self.supported_languages = ["zh_CN", "zh_TW"]
 
-    def _wait(self, fn, seconds=12):
+    def _wait(self, label, fn, seconds=12):
         deadline = self.active_time() + seconds
         while self.active_time() < deadline:
             self.next_frame()
-            value = fn()
+            try:
+                value = fn()
+            except WindowNotReady:
+                value = None
             if value:
                 return value
             self.sleep(0.5)
-        raise RuntimeError(f"等待 {fn.__name__} 超時，請檢查登入畫面")
+        raise RuntimeError(self.tr("等待{step}超时，请检查游戏窗口和当前账号").format(step=label))
 
     def _qt(self, title):
         game = self.executor.device_manager.hwnd_window.hwnd
@@ -98,13 +121,18 @@ class SwitchOtherAccountTask(BaseEfTask):
         found = []
 
         def check(h, _):
-            if (
-                gui.IsWindowVisible(h)
-                and win32process.GetWindowThreadProcessId(h)[1] == pid
-                and gui.GetWindowText(h) == title
-                and re.fullmatch(r"Qt\d+QWindowToolSaveBits", gui.GetClassName(h))
-            ):
-                found.append(h)
+            try:
+                if (
+                    gui.IsWindowVisible(h)
+                    and win32process.GetWindowThreadProcessId(h)[1] == pid
+                    and gui.GetWindowText(h) == title
+                    and re.fullmatch(r"Qt\d+QWindowToolSaveBits", gui.GetClassName(h))
+                ):
+                    found.append(h)
+            except pywintypes.error:
+                # The desktop window may have disappeared during enumeration.
+                if gui.IsWindow(h):
+                    raise
 
         gui.EnumWindows(check, None)
         return found[0] if len(found) == 1 else None
@@ -112,12 +140,12 @@ class SwitchOtherAccountTask(BaseEfTask):
     def _surface(self, title):
         h = self._qt(title)
         if not h:
-            raise RuntimeError("未找到唯一登入視窗")
+            raise WindowNotReady(self.tr("未找到唯一登录窗口"))
         x, y, r, d = gui.GetWindowRect(h)
         if title == "Endfield" and not (480 <= r - x <= 520 and 150 <= d - y <= 180):
-            raise RuntimeError("帳號列表尺寸不符合雙帳號佈局")
+            raise WindowNotReady(self.tr("请确认恰好保存了两个账号"))
         if title == "UIPlatform" and not (1280 <= r - x <= 1282 and 720 <= d - y <= 722):
-            raise RuntimeError("登入視窗尺寸不符")
+            raise WindowNotReady(self.tr("登录窗口尺寸不符"))
 
         def active():
             return gui.GetForegroundWindow() in (self._qt("UIPlatform"), self._qt("Endfield")) and gui.GetWindowRect(
@@ -137,14 +165,23 @@ class SwitchOtherAccountTask(BaseEfTask):
         )
 
     def _qt_words(self, title):
+        try:
+            return self._read_panel(title)
+        except pywintypes.error as exc:
+            raise WindowNotReady(self.tr("登录窗口正在切换")) from exc
+
+    def _read_panel(self, title):
         surface = self._surface(title)
+        if not surface.is_foreground():
+            active_and_send_mouse_delta(self._qt("UIPlatform"), only_activate=True)
+            raise WindowNotReady(self.tr("等待登录窗口置前"))
         capture = ForegroundBitBltCaptureMethod(surface)
         try:
             frame = capture.do_get_frame()
         finally:
             capture.close()
         if frame is None:
-            raise RuntimeError("登入視窗不在前景")
+            raise WindowNotReady(self.tr("登录窗口不在前景"))
         roi = Box(254, 130, 863, 495) if title == "UIPlatform" else None
         return self.ocr(frame=frame[:, :, :3].copy(), box=roi, log=False)
 
@@ -152,11 +189,11 @@ class SwitchOtherAccountTask(BaseEfTask):
         surface = self._surface(title)
         point = surface.x + b.x + b.width // 2, surface.y + b.y + b.height // 2
         if not surface.is_foreground() or gui.GetAncestor(gui.WindowFromPoint(point), 2) != surface.hwnd:
-            raise RuntimeError("帳號視窗被遮擋")
+            raise RuntimeError(self.tr("账号窗口被遮挡"))
         dm = self.executor.device_manager
         x, y = point[0] - dm.hwnd_window.x, point[1] - dm.hwnd_window.y
         if tuple(dm.capture_method.get_abs_cords(x, y)) != point:
-            raise RuntimeError("點擊座標不符")
+            raise RuntimeError(self.tr("点击坐标不符"))
         PynputInteraction(dm.capture_method, surface).click(x, y, down_time=0.08)
         self.sleep(0.85)
 
@@ -173,13 +210,25 @@ class SwitchOtherAccountTask(BaseEfTask):
 
     def _pick(self, current):
         title = "Endfield"
-        self._wait(lambda: self._qt(title), 5)
-        key, row = other_row(self._qt_words(title), current)
+
+        def candidate():
+            words = self._qt_words(title)
+            if (
+                len(accounts(words)) < 2
+                or sum("次登" in clean(b) for b in words) < 2
+                or not any("最近" in clean(b) for b in words)
+            ):
+                return None
+            return other_row(words, current)
+
+        self._wait(self.tr("账号列表展开"), lambda: self._qt(title), 5)
+        self.sleep(0.5)
+        key, row = self._wait(self.tr("两个已保存账号和最近标记"), candidate, 8)
         self._qt_click(title, row)
-        self._wait(lambda: not self._qt(title))
-        selected, _, login = self._wait(self._selected)
+        self._wait(self.tr("列表收起"), lambda: not self._qt(title))
+        selected, _, login = self._wait(self.tr("选中账号回读"), self._selected)
         if selected != key:
-            raise RuntimeError("選中帳號與目標不同，已停止")
+            raise RuntimeError(self.tr("选中账号与目标不同，已停止"))
         return login
 
     def _confirm(self, prompts):
@@ -211,50 +260,77 @@ class SwitchOtherAccountTask(BaseEfTask):
         )
 
     def _world_ready(self):
+        if self.in_world():
+            return True
         return any(
             clean(b).upper() == "ESC" and b.x >= 1200 and b.y < 28
             for b in self.ocr(box=Box(850, 0, 430, 90), log=False)
         )
 
     def _enter_world(self, original):
-        self._wait(lambda: not self._qt("UIPlatform"), 60)
-        self._wait(self._title_ready, 180)
-        self.click(1180, 376, after_sleep=4)
+        self._wait(self.tr("登录窗口关闭"), lambda: not self._qt("UIPlatform"), 60)
+        self._wait(self.tr("游戏置前"), self._activate_game)
+        self._wait(self.tr("登录标题画面"), self._title_ready, 180)
+        for _ in range(3):
+            self.click(1180, 376, after_sleep=4)
+            self.next_frame()
+            if not self._title_ready() or self._qt("UIPlatform"):
+                break
 
         def loaded():
-            if not self._qt("UIPlatform") and self._world_ready():
+            if self._qt("UIPlatform"):
+                return None
+            # wait_login also clicks claim buttons. Only dismiss a recognized close control here.
+            close = self.find_one(fL.check_in_close, horizontal_variance=0.1, vertical_variance=0.1, threshold=0.9)
+            if close and (self.find_one(fL.one_click_claim) or self.find_one(fL.login_reward_icon)):
+                self.click(close, after_sleep=1)
+                return None
+            if self._world_ready():
                 try:
                     return self._owner_uid()
                 except TaskDisabledException:
                     raise
                 except RuntimeError:
-                    pass
+                    return None
+            return None
 
-        uid = self._wait(loaded, 180)
+        uid = self._wait(self.tr("主界面（如有月卡或奖励弹窗，请手动处理，勿重复切号）"), loaded, 180)
         self.sleep(1)
-        if uid != self._owner_uid() or uid == original:
-            raise RuntimeError("切換後 UID 不穩定或仍是原帳號")
+        if uid != self._owner_uid() or uid == original or not self._world_ready():
+            raise RuntimeError(self.tr("切换后主界面或 UID 未确认，请先核对账号"))
         self.log_info(f"UID {original[-4:]} → {uid[-4:]}", notify=True)
         return uid[-4:]
 
-    def run(self):
+    def _activate_game(self):
+        return self.active_and_send_mouse_delta(0, 0, activate=True, only_activate=True)
+
+    def _switch(self):
+        self._wait(self.tr("游戏置前"), self._activate_game)
         original = self._owner_uid()
         if not self._menu():
             if not self._world_ready():
-                raise RuntimeError("請先回到遊戲主畫面")
-            self.send_key("esc")
+                raise RuntimeError(self.tr("请先回到游戏主画面"))
+            self.back()
             self.sleep(1.5)
-        self._wait(self._menu)
+        self._wait(self.tr("游戏主菜单"), self._menu)
         self.click(86, 607, after_sleep=0.8)
-        self.click(
-            self._wait(lambda: self._confirm(("退出至登录界面", "退出至登入介面", "返回登入畫面"))), after_sleep=1
+        confirm = self._wait(
+            self.tr("退出至登录界面确认"), lambda: self._confirm(("退出至登录界面", "退出至登入介面", "返回登入畫面"))
         )
-        self._wait(self._logout_button, 180)
+        self.click(confirm, after_sleep=1)
+        self._wait(self.tr("账户登出按钮"), self._logout_button, 180)
         self.click(1249, 161, after_sleep=0.8)
-        self.click(self._wait(lambda: self._confirm(("确认退出当前账号", "確定登出", "確認登出"))), after_sleep=1)
-        self._wait(lambda: self._qt("UIPlatform"), 60)
-        current, field, _ = self._wait(self._selected)
+        confirm = self._wait(self.tr("确认登出"), lambda: self._confirm(("确认退出当前账号", "確定登出", "確認登出")))
+        self.click(confirm, after_sleep=1)
+        current, field, _ = self._wait(self.tr("登录面板和当前账号"), self._selected, 60)
         self._qt_click("UIPlatform", field)
         login = self._pick(current)
         self._qt_click("UIPlatform", login)
-        self._enter_world(original)
+        return self._enter_world(original)
+
+    def run(self):
+        self.pause_topmost_monitor()
+        try:
+            return self._switch()
+        finally:
+            self.resume_topmost_monitor()
