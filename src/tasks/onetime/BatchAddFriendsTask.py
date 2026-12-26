@@ -1,29 +1,4 @@
-"""批量添加好友（陌生人推荐）。
-
-两种模式
---------
-**快速模式**（默认，原有实现，保持不变）
-    只看列表右侧是否出现「添加好友」按钮，见到就点，不判断对方是谁。
-
-**名片筛选模式**（移植自 MaaEnd ``BatchAddFriends`` 陌生人筛选）
-    逐人进名片页读权限等级 / 四号谷地等级 / 武陵等级 / 战争回响增辉，
-    全部满足才发送申请。更精确，但每人都要多几次点击与识别，慢得多。
-
-流程（两种模式共用的入口部分）：
-
-1. 大世界左上角菜单按钮做模板匹配，**Alt + 左键**打开菜单；
-2. 菜单总列表里 OCR「好友」并点击；
-3. 好友页面顶部标签行里 OCR「添加好友」标签并点击；
-4. 之后按所选模式走各自的添加流程。
-
-如果用户已经手动停在「添加好友」页或好友列表，任务会直接进入添加流程，**绝不退回大世界**，
-避免把用户所在的页面退出去。
-
-坐标
-----
-所有 ROI 都按 **1280x720** 标定，运行时按 ``screen_width / 1280`` 等比换算 ROI，
-模板也按同样比例缩放，因此在项目支持的 16:9 分辨率（1080P/2K 等）下同样可用。
-"""
+"""批量添加好友。名片筛选按 MaaEnd v3.7.0 的陌生人模式执行，基准分辨率 1280×720。"""
 
 import os
 import time
@@ -92,6 +67,7 @@ class BatchAddFriendsTask(BatchAddFriendsProfileMixin, Common):
 
     CFG_MAX_COUNT = "最大添加数量"
     CFG_BATCH_LIMIT = "换一批前最大添加数"
+    # 快速模式不再维护，保留已有设置和原执行流程。
     CFG_FAST_MODE = "快速模式"
 
     def __init__(self, *args, **kwargs):
@@ -107,10 +83,13 @@ class BatchAddFriendsTask(BatchAddFriendsProfileMixin, Common):
                 self.CFG_BATCH_LIMIT: 10,
                 self.CFG_FAST_MODE: True,
                 # ---- 名片筛选模式 ----
+                self.CFG_AUTHORITY_LIMIT: False,
                 self.CFG_AUTHORITY_MIN: 0,
                 self.CFG_AUTHORITY_MAX: 60,
+                self.CFG_VALLEY_LIMIT: False,
                 self.CFG_VALLEY_MIN: 0,
                 self.CFG_VALLEY_MAX: 99,
+                self.CFG_WULING_LIMIT: False,
                 self.CFG_WULING_MIN: 0,
                 self.CFG_WULING_MAX: 99,
                 self.CFG_REQUIRE_WAR_ECHO: False,
@@ -122,10 +101,12 @@ class BatchAddFriendsTask(BatchAddFriendsProfileMixin, Common):
             self.config_type[key] = {"min": 0, "max": 60}
         for key in (self.CFG_VALLEY_MIN, self.CFG_VALLEY_MAX, self.CFG_WULING_MIN, self.CFG_WULING_MAX):
             self.config_type[key] = {"min": 0, "max": 99}
+        for switch, lower, upper in self.PROFILE_LEVEL_FILTERS:
+            self.config_type[switch] = {"sub_configs": {True: [lower, upper]}}
         self.config_type[self.CFG_MAX_ATTEMPTS] = {"min": 0, "max": 999}
         self.config_description.update(
             {
-                self.CFG_MAX_COUNT: "达到数量后自动停止。",
+                self.CFG_MAX_COUNT: "达到数量后自动停止。名片模式下 0 使用默认值 20。",
                 self.CFG_BATCH_LIMIT: (
                     "同一批陌生人最多添加多少个就点「换一批」，默认 10。\n0 表示不加限制，把当前这一批能加的都加完。\n"
                     "仅快速模式使用。"
@@ -136,14 +117,14 @@ class BatchAddFriendsTask(BatchAddFriendsProfileMixin, Common):
                 ),
                 self.CFG_AUTHORITY_MIN: "权限等级下限（含）。仅名片筛选模式使用。",
                 self.CFG_AUTHORITY_MAX: "权限等级上限（含）。仅名片筛选模式使用。",
-                self.CFG_VALLEY_MIN: "四号谷地建设等级下限（含）。地区未解锁时不做该项判定。",
+                self.CFG_VALLEY_MIN: "四号谷地建设等级下限（含）。开启筛选后，未读到等级的玩家将被跳过。",
                 self.CFG_VALLEY_MAX: "四号谷地建设等级上限（含）。",
-                self.CFG_WULING_MIN: "武陵建设等级下限（含）。地区未解锁时不做该项判定。",
+                self.CFG_WULING_MIN: "武陵建设等级下限（含）。开启筛选后，未读到等级的玩家将被跳过。",
                 self.CFG_WULING_MAX: "武陵建设等级上限（含）。",
                 self.CFG_REQUIRE_WAR_ECHO: "开启后只添加名片上带「战争回响增辉」标识的玩家。",
                 self.CFG_MAX_ATTEMPTS: (
                     "判定过多少个陌生人就停止（含添加成功与被拒绝）。\n"
-                    "名片筛选比快速模式慢很多，用它避免任务时间无限拖长。0 表示不限制。"
+                    "名片模式下，判定人数和添加数量任一达到上限即停止。0 使用默认值 30。"
                 ),
             }
         )
@@ -152,6 +133,9 @@ class BatchAddFriendsTask(BatchAddFriendsProfileMixin, Common):
 
     def run(self):
         self._template_cache = {}
+        if not self.config.get(self.CFG_FAST_MODE, True):
+            self.run_profile()
+            return
         self._list_snapshot = None
         self.log_info(f"当前分辨率 {self.screen_width}x{self.screen_height}，好友坐标按 1280x720 等比换算")
         # 优先：用户可能已手动停在「添加好友」页。能确认就直接开加，绝不再把页面退出去。
@@ -183,13 +167,8 @@ class BatchAddFriendsTask(BatchAddFriendsProfileMixin, Common):
         self._dispatch_add()
 
     def _dispatch_add(self):
-        """按「快速模式」开关选择添加流程。"""
-        if bool(self.config.get(self.CFG_FAST_MODE, True)):
-            self.log_info(self.tr("快速模式：见到「添加好友」按钮就发送申请"))
-            self.add_strangers()
-        else:
-            self.log_info(self.tr("名片筛选模式：逐人读取名片属性后决定是否发送"))
-            self.add_strangers_by_profile()
+        self.log_info(self.tr("快速模式：见到「添加好友」按钮就发送申请"))
+        self.add_strangers()
 
     # ---------- 场景导航 ----------
 

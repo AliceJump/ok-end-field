@@ -41,6 +41,7 @@ TEST_GROUPS: dict[str, tuple[str, tuple[str, ...]]] = {
     "daily-flow": (
         "Daily task flow",
         (
+            "TestBatchAddFriends.py",
             "TestCreditQuickVisit.py",
             "TestMainRecoveryFreshness.py",
             "TestDailyBattleToEnd.py",

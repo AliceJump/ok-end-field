@@ -30,5 +30,41 @@
     "zh_TW": {
       "pattern": "好友列表已滿"
     }
+  },
+  "view_profile": {
+    "zh_CN": { "pattern": "查看个人名片|查看個人名片" },
+    "zh_TW": { "pattern": "查看個人名片|查看个人名片" }
+  },
+  "profile_request": {
+    "zh_CN": { "pattern": "申请好友|申請好友" },
+    "zh_TW": { "pattern": "申請好友|申请好友" }
+  },
+  "request_sent": {
+    "zh_CN": { "pattern": "已发送好友申请|已傳送好友申請" },
+    "zh_TW": { "pattern": "已傳送好友申請|已发送好友申请" }
+  },
+  "profile_full": {
+    "zh_CN": { "pattern": "你的好友列表已满.*无法再发送申请|你的好友列表已滿.*無法再傳送申請" },
+    "zh_TW": { "pattern": "你的好友列表已滿.*無法再傳送申請|你的好友列表已满.*无法再发送申请" }
+  },
+  "profile_refresh": {
+    "zh_CN": { "pattern": "换一批|換一批" },
+    "zh_TW": { "pattern": "換一批|换一批" }
+  },
+  "menu_level": {
+    "zh_CN": { "pattern": "权限等阶|權限等階|探索等级|探索等級" },
+    "zh_TW": { "pattern": "權限等階|权限等阶|探索等級|探索等级" }
+  },
+  "menu_field": {
+    "zh_CN": { "pattern": "FIELD|ENDFIELD" },
+    "zh_TW": { "pattern": "FIELD|ENDFIELD" }
+  },
+  "menu_industry": {
+    "zh_CN": { "pattern": "工业计划|工業計劃|工业简报|工業簡報" },
+    "zh_TW": { "pattern": "工業計劃|工业计划|工業簡報|工业简报" }
+  },
+  "network_loading": {
+    "zh_CN": { "pattern": "正在连接到终末地网络|正在連線到終末地網路" },
+    "zh_TW": { "pattern": "正在連線到終末地網路|正在连接到终末地网络" }
   }
 }

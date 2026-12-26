@@ -477,6 +477,33 @@ class FriendMixinModule(_LangModuleBaseT):
     friend_list_full: re.Pattern[str]
     """好友列表已满"""
 
+    view_profile: re.Pattern[str]
+    """查看个人名片|查看個人名片"""
+
+    profile_request: re.Pattern[str]
+    """申请好友|申請好友"""
+
+    request_sent: re.Pattern[str]
+    """已发送好友申请|已傳送好友申請"""
+
+    profile_full: re.Pattern[str]
+    """你的好友列表已满.*无法再发送申请|你的好友列表已滿.*無法再傳送申請"""
+
+    profile_refresh: re.Pattern[str]
+    """换一批|換一批"""
+
+    menu_level: re.Pattern[str]
+    """权限等阶|權限等階|探索等级|探索等級"""
+
+    menu_field: re.Pattern[str]
+    """FIELD|ENDFIELD"""
+
+    menu_industry: re.Pattern[str]
+    """工业计划|工業計劃|工业简报|工業簡報"""
+
+    network_loading: re.Pattern[str]
+    """正在连接到终末地网络|正在連線到終末地網路"""
+
 
 class GameFlowMixinModule(_LangModuleBaseT):
     """game_flow_mixin — OCR 语言节点（值取自 zh_CN）"""
