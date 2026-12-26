@@ -24,6 +24,8 @@ class CreditShopTask(Common):
     """买信用商店子任务：信用交易所自动采购，日常任务经 DailyFeature 接入。"""
 
     CFG_BUY_CREDIT_SHOP = "⭐买信用商店"
+    CFG_DRAW_FIRST = "抽卡道具优先"
+    CFG_PAID_EXTRAS = "允许用余量购买普通商品"
     CFG_KEEP_CREDIT = "信用商店保留信用"
     CFG_CREDIT_SHOP_WARNING = "信用商店警告"
 
@@ -37,12 +39,25 @@ class CreditShopTask(Common):
         self.support_multi_account = True
         self.default_config.update(
             {
+                self.CFG_DRAW_FIRST: False,
+                self.CFG_PAID_EXTRAS: False,
                 self.CFG_KEEP_CREDIT: 300,
             }
         )
+        self.config_type[self.CFG_DRAW_FIRST] = {"sub_configs": {True: [self.CFG_PAID_EXTRAS]}}
         self.config_description.update(
             {
-                self.CFG_KEEP_CREDIT: ("若剩余信用小于这个数值，则终止采购。"),
+                self.CFG_DRAW_FIRST: (
+                    "只花信用买武库配额和嵌晶玉，普通商品默认只领免费的。"
+                    "四次刷新前至少要有 500、540、580、620 信用。余额不足时通知你接管，允许结余超过 300。"
+                ),
+                self.CFG_PAID_EXTRAS: (
+                    "额外允许购买高折扣商品，最后一页也可买其他商品。"
+                    "买后须留够后续所有刷新费、每页 420 信用，并满足普通商品保留额。"
+                ),
+                self.CFG_KEEP_CREDIT: (
+                    "原策略在购买后按此值停止。抽卡道具优先时只限制付费普通商品，不限制抽卡道具、免费商品和刷新。"
+                ),
             }
         )
         self.refresh_count = 0
@@ -239,6 +254,11 @@ class CreditShopTask(Common):
             match=self.lang.daily_shop_mixin.k_9a0004ef, time_out=7, box=self.box.top_right, recheck_time=1
         ):
             return False
+        if self.config.get(self.CFG_DRAW_FIRST, False) is True:
+            from src.tasks.onetime.credit_shop_priority import DrawPriorityShop
+
+            return DrawPriorityShop(self).run()
+
         sum_credit = self.detect_ticket_number()
         while sum_credit > 0:
             finish, sum_credit, success = self.buy_once(sum_credit)

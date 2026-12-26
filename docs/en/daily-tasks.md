@@ -207,11 +207,21 @@ Options: 「Training bay」 in 『⭐Dijiang harvest』
 
 > Checklist: 「Procurement Center / Credit Exchange」 is available.
 
-Whether to purchase at 「Procurement Center / Credit Exchange」. Each round prioritizes 「Arsenal Quota」, 「Inlaid Jade」, and recognized discounted items, refreshing at most at a credit cost of `80/120/160/201`; refresh only happens when the credit after the estimated refresh is strictly greater than the fixed value `210`. When refreshing is no longer possible, it also tries buying other purchasable items on the page.
+The standalone credit shop task and daily routine use the same settings. Draw priority is off by default. When both tasks are selected, the daily routine collects credits before shopping.
 
-『Credit shop reserve credit』 is the stop threshold after a successful purchase: the program does not reserve this credit before purchasing, but after deducting the item price, it stops further purchases when the remaining credit is less than or equal to this value. This config does not control refreshing; refreshing always uses the fixed `210` above.
+Enable **Prioritize draw items** (`抽卡道具优先`) to spend credits on Arsenal Tickets and Oroberyl. Other goods must be confirmed free twice in the purchase dialog, even when the balance exceeds the daily carryover limit of 300. Each refresh must leave at least 420 for one draw item on the next page. A shortfall stops the shop and triggers a notification with the balance and gap.
 
-Options: 『⭐Buy credit shop』『Credit shop reserve credit』
+You can opt in to buying discounted goods with surplus credits (`允许用余量购买普通商品`) and other goods on the last page. This reserves all remaining refresh fees and 420 per future page. The minimum after buying ordinary goods is the higher of the last column and your configured credit reserve.
+
+| Refreshes used | Next fee | Minimum before refresh | Minimum after paid ordinary goods |
+| ---: | ---: | ---: | ---: |
+| 0 | 80 | 500 | 2240 |
+| 1 | 120 | 540 | 1740 |
+| 2 | 160 | 580 | 1200 |
+| 3 | 200 | 620 | 620 |
+| 4 | — | — | Configured reserve |
+
+With draw priority off, the original strategy buys draw items and highly discounted goods, checks the configured reserve after purchasing and estimates refresh costs at `80/120/160/201`. It refreshes if the estimated remaining balance exceeds 210 and may spend credits on other goods at the end.
 
 ### Buy/sell
 
