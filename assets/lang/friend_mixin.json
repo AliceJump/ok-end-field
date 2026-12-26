@@ -1,0 +1,34 @@
+{
+  "menu_friend": {
+    "zh_CN": {
+      "pattern": "好友"
+    },
+    "zh_TW": {
+      "pattern": "好友"
+    }
+  },
+  "friends_add_title": {
+    "zh_CN": {
+      "pattern": "添加好友|新增好友"
+    },
+    "zh_TW": {
+      "pattern": "新增好友|添加好友"
+    }
+  },
+  "change_batch": {
+    "zh_CN": {
+      "pattern": "换一批"
+    },
+    "zh_TW": {
+      "pattern": "換一批"
+    }
+  },
+  "friend_list_full": {
+    "zh_CN": {
+      "pattern": "好友列表已满"
+    },
+    "zh_TW": {
+      "pattern": "好友列表已滿"
+    }
+  }
+}

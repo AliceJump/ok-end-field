@@ -462,6 +462,22 @@ class EnvironmentMonitoringModule(_LangModuleBaseT):
     """蓄水源石虫"""
 
 
+class FriendMixinModule(_LangModuleBaseT):
+    """friend_mixin — OCR 语言节点（值取自 zh_CN）"""
+
+    menu_friend: re.Pattern[str]
+    """好友"""
+
+    friends_add_title: re.Pattern[str]
+    """添加好友|新增好友"""
+
+    change_batch: re.Pattern[str]
+    """换一批"""
+
+    friend_list_full: re.Pattern[str]
+    """好友列表已满"""
+
+
 class GameFlowMixinModule(_LangModuleBaseT):
     """game_flow_mixin — OCR 语言节点（值取自 zh_CN）"""
 
@@ -862,6 +878,7 @@ class _LangAccessorTyped:
     daily_trade_mixin: DailyTradeMixinModule
     DeliveryTask: DeliveryTaskModule
     environment_monitoring: EnvironmentMonitoringModule
+    friend_mixin: FriendMixinModule
     game_flow_mixin: GameFlowMixinModule
     liaison_mixin: LiaisonMixinModule
     login_mixin: LoginMixinModule
