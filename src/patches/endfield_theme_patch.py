@@ -893,6 +893,7 @@ def reorganize_tasks_architecture(executor: Any) -> None:
         "AutoCombatTask": "副本",
         # 启动一次游戏：原属旧「日常任务」页，随日常任务汇总页一起归入业务与战斗的「收尾」
         "TestStartGame": "收尾",
+        "SwitchOtherAccountTask": "收尾",
         # 2. 日常一条龙：四大分区流水线；DailyTask 自身的卡片不再展示（职能由一条龙接管）
         "DailyTask": "收尾",
         "BoatHarvestTask": "帝江号",

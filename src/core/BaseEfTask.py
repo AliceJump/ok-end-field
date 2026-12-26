@@ -2,6 +2,7 @@ import contextlib
 import threading
 import time
 from datetime import datetime
+from fractions import Fraction
 from typing import Any
 
 # 覆写框架截图时间戳格式：日期_时分秒（无毫秒）
@@ -86,6 +87,9 @@ def _extract_locale_from_object(obj: Any) -> str | None:
 
 
 def _round_ratio(value):
+    # 标定点可传 Fraction(像素, 基准尺寸)，让框架在乘上实际尺寸后再取整。
+    if isinstance(value, Fraction):
+        return value
     try:
         return round(float(value), 3)
     except Exception:
