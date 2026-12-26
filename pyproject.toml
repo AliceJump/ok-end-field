@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "Endfield game automation built on ok-script"
 requires-python = ">=3.12,<3.13"
 dependencies = [
-    "ok-script==3.0.18",
+    "ok-script==3.0.34",
     "PySide6-Essentials==6.11.1",
     "PySide6-Fluent-Widgets==1.10.5",
     "PySideSix-Frameless-Window==0.7.3",
@@ -24,6 +24,7 @@ dependencies = [
 dev = [
     "mcp==2.3.0",
     "playwright>=1.55,<2",
+    "packaging>=25,<27",
     "polib>=1.2,<2",
     "pypinyin>=0.55,<1",
     "PyYAML>=6.0,<7",

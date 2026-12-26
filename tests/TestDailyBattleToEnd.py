@@ -1,5 +1,7 @@
+import threading
 import types
 import unittest
+from contextlib import nullcontext
 from types import SimpleNamespace
 from unittest.mock import ANY, Mock, call, patch
 
@@ -105,6 +107,52 @@ def _make_impl(task):
 
 
 class TestDailyBattleToEnd(unittest.TestCase):
+    def test_gather_reward_rechecks_real_ocr_before_clicking(self):
+        class Task(BattleTask):
+            def __init__(self):
+                self.now = 0
+                self._executor = SimpleNamespace(
+                    exit_event=threading.Event(),
+                    wait_scene_timeout=1,
+                    wait_until_settle_time=0,
+                    reset_scene=lambda: None,
+                )
+                self.battle_ctx = BattleContext()
+                self.lang = SimpleNamespace(daily_battle_mixin=SimpleNamespace(k_39d12e73_1="claim"))
+                self.box = SimpleNamespace(bottom_right=object())
+                self._open_index = Mock()
+                self.to_stage = Mock(return_value=True)
+                self._transfer_to_gather_stage = Mock(return_value=False)
+                self._prepare_gather_navigation = Mock(return_value=False)
+                self.log_info = Mock()
+                self.tr = lambda message: message
+                self.mark_task_failure = Mock()
+                self.click_with_alt = Mock()
+                self.find_one = Mock(return_value=object())
+
+            def active_time(self):
+                return self.now
+
+            def next_frame(self):
+                self.now += 0.1
+                return object()
+
+            def sleep(self, seconds):
+                self.now += seconds
+
+        for recheck in (None, ["moved"]):
+            with self.subTest(recheck=recheck):
+                task = Task()
+                task.ocr = Mock(side_effect=[["old"], ["old"], recheck])
+                with patch("src.tasks.onetime.BattleTask.gather_retransfer_learning", return_value=nullcontext(None)):
+                    self.assertEqual(task._gather_retry_navigate(), recheck is not None)
+                if recheck is None:
+                    task.click_with_alt.assert_not_called()
+                    task.find_one.assert_not_called()
+                else:
+                    task.click_with_alt.assert_called_once_with(recheck, after_sleep=0)
+                    task.find_one.assert_called_once()
+
     def test_failed_gather_navigation_cannot_enter_activation(self):
         task = SimpleNamespace(battle_ctx=BattleContext(), navigate_to_gather=Mock(return_value=False))
         self.assertFalse(BattleTask.battle_gather(task))

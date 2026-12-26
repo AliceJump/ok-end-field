@@ -6,6 +6,8 @@ from pathlib import Path
 
 import numpy as np
 from ok.test.TaskTestCase import TaskTestCase
+from ok.ui.qt.common.config import cfg
+from ok.util.config import Config
 
 from src.config import config
 from src.tasks.localization.MinimapRegionCheck import MinimapRegionCheck
@@ -16,6 +18,16 @@ class TestMinimapRegionCheckTask(TaskTestCase):
 
     task_class = MinimapRegionCheck
     config = config
+
+    @classmethod
+    def setUpClass(cls):
+        cls.addClassCleanup(setattr, cfg, "language", cfg.language)
+        folder = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(folder.cleanup)
+        cls.addClassCleanup(setattr, Config, "config_folder", Config.config_folder)
+        Config.config_folder = folder.name
+        cls.config = dict(cls.config, config_folder=folder.name)
+        super().setUpClass()
 
     def test_task_instantiation_and_metadata(self):
         task = self.task

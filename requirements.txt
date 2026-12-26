@@ -38,7 +38,7 @@ numpy==2.2.6
     #   opencv-python
     #   openvino
     #   shapely
-ok-script==3.0.18
+ok-script==3.0.34
     # via ok-end-field
 onnxocr-ppocrv5==0.0.14
     # via ok-end-field
@@ -56,7 +56,7 @@ psutil==7.2.2
     # via
     #   ok-script
     #   pycaw
-pyappify==1.0.23
+pyappify==1.0.30
     # via ok-script
 pyautogui==0.9.54
     # via ok-end-field
@@ -114,4 +114,6 @@ urllib3==2.7.0
     #   dulwich
     #   requests
 websockets==15.0.1
-    # via ok-end-field
+    # via
+    #   ok-end-field
+    #   ok-script

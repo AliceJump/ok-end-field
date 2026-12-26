@@ -1,4 +1,6 @@
+import threading
 import unittest
+from types import SimpleNamespace
 from typing import ClassVar
 from unittest.mock import Mock, patch
 
@@ -6,6 +8,7 @@ from ok import Box
 
 from src.core.base_mixin.game_flow_mixin import GameFlowMixin
 from src.core.base_mixin.runtime_mixin import RuntimeMixin
+from src.core.BaseEfTask import BaseEfTask
 from src.core.BattleConfig import ULT_RELEASE_MODE_ALT, ULT_RELEASE_MODE_HOLD
 from src.data.FeatureList import FeatureList as fL
 from src.tasks.mixin.battle_mixin import BattleMixin, _resolve_skill_bar_progress
@@ -259,6 +262,94 @@ class _TaskMapHarness:
 
     def to_near_transfer_point(self, need_track, need_location_list=None, need_reserve_icon_name=None):
         return True
+
+
+class _RealWaitTask(BaseEfTask):
+    def __init__(self):
+        self.events = []
+        self.now = 0.0
+        self._active_time_paused_total = 0
+        self._task_pause_started_at = None
+        self._seen_executor_pause_start = None
+        self._executor = SimpleNamespace(
+            exit_event=threading.Event(),
+            wait_scene_timeout=1,
+            wait_until_settle_time=0,
+            pause_start=None,
+            paused=False,
+            reset_scene=lambda: self.events.append("reset"),
+        )
+        self.ocr = Mock()
+        self.find_one = Mock()
+
+    def active_time(self):
+        return self.now
+
+    def next_frame(self):
+        self.events.append("frame")
+        self.now += 0.1
+        return object()
+
+    def sleep(self, seconds):
+        self.events.append(("sleep", seconds))
+        self.now += seconds
+
+
+class TestFrameworkWaitCompatibility(unittest.TestCase):
+    def test_active_time_freezes_and_resumes_across_task_pause(self):
+        task = _RealWaitTask()
+        with patch("src.core.BaseEfTask.time.monotonic", return_value=10) as clock:
+            task._task_pause_started_at = clock()
+            clock.return_value = 110
+            self.assertEqual(BaseEfTask.active_time(task), 10)
+            task._active_time_paused_total += clock() - task._task_pause_started_at
+            task._task_pause_started_at = None
+            self.assertEqual(BaseEfTask.active_time(task), 10)
+            clock.return_value = 111
+            self.assertEqual(BaseEfTask.active_time(task), 11)
+
+    def test_real_ocr_and_feature_waits_refresh_by_default(self):
+        task = _RealWaitTask()
+        task.ocr.side_effect = [None, ["found"]]
+        self.assertEqual(task.wait_ocr(match="found"), ["found"])
+        self.assertEqual(task.events, ["reset", "frame", "frame"])
+        task.events.clear()
+        task.find_one.return_value = "feature"
+        self.assertEqual(task.wait_feature("feature"), "feature")
+        self.assertEqual(task.events, ["reset", "frame"])
+
+    def test_real_region_ocr_resets_cache_without_full_frames(self):
+        task = _RealWaitTask()
+        task.ocr.side_effect = [None, ["region"]]
+        self.assertEqual(task.wait_ocr(match="region", fresh_region=True), ["region"])
+        self.assertNotIn("frame", task.events)
+        self.assertEqual(task.events.count("reset"), 3)
+        self.assertIn(("sleep", 0.01), task.events)
+        self.assertTrue(task.ocr.call_args.kwargs["fresh_region"])
+
+    def test_settling_resets_on_miss_and_post_action_only_runs_on_failure(self):
+        task = _RealWaitTask()
+        results = iter([True, False, True, True, True])
+        post = Mock()
+        pre = Mock()
+        self.assertTrue(task.wait_until(lambda: next(results), 2, pre, post, 0.15))
+        self.assertEqual(pre.call_count, 5)
+        post.assert_called_once()
+
+    def test_timeout_stop_and_exceptions(self):
+        task = _RealWaitTask()
+        post = Mock()
+        self.assertIsNone(task.wait_until(lambda: False, 0.15, post_action=post))
+        self.assertEqual(post.call_count, 2)
+        from ok import WaitFailedException
+
+        with self.assertRaises(WaitFailedException):
+            task.wait_until(lambda: False, 0.1, raise_if_not_found=True)
+        task.executor.exit_event.set()
+        self.assertIsNone(task.wait_until(lambda: self.fail("stopped")))
+        task.executor.exit_event.clear()
+        with self.assertRaisesRegex(RuntimeError, "stopped"):
+            task.wait_until(lambda: (_ for _ in ()).throw(RuntimeError("stopped")))
 
 
 class TestStateDrivenWaits(unittest.TestCase):

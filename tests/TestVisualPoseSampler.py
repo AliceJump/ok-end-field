@@ -1,6 +1,5 @@
 import threading
 import unittest
-import weakref
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
@@ -250,13 +249,16 @@ class TestVisualPoseSampler(unittest.TestCase):
         frame = np.zeros((20, 20, 4), np.uint8)
         observed = threading.Event()
         timing = FrameTiming(100.0, 1, 100.0, 0.0001)
-        capture = SimpleNamespace(
-            lock=threading.RLock(),
-            get_frame=Mock(),
-            get_frame_for_probe=Mock(return_value=frame),
-            _localization_timed_image=weakref.ref(frame),
-            _localization_frame_timing=timing,
-        )
+        from src.localization.wgc_frame_timing import _remember_timing
+
+        class Capture:
+            def __init__(self):
+                self.lock = threading.RLock()
+                self.get_frame = Mock()
+                self.get_frame_for_probe = Mock(return_value=frame)
+
+        capture = Capture()
+        _remember_timing(capture, frame, timing)
 
         def observe(sliced, stopped):
             self.assertEqual(sliced.shape, (20, 20, 3))

@@ -390,6 +390,7 @@ dependencies = [
 [package.dev-dependencies]
 dev = [
     { name = "mcp" },
+    { name = "packaging" },
     { name = "playwright" },
     { name = "polib" },
     { name = "pypinyin" },
@@ -402,7 +403,7 @@ requires-dist = [
     { name = "cryptography", specifier = ">=44.0.0" },
     { name = "json5", specifier = "==0.15.0" },
     { name = "numpy", specifier = ">=2.0.0" },
-    { name = "ok-script", specifier = "==3.0.18" },
+    { name = "ok-script", specifier = "==3.0.34" },
     { name = "onnxocr-ppocrv5", specifier = "==0.0.14" },
     { name = "opencv-python", specifier = "==4.12.0.88" },
     { name = "openvino", specifier = "==2026.0.0" },
@@ -418,6 +419,7 @@ requires-dist = [
 [package.metadata.requires-dev]
 dev = [
     { name = "mcp", specifier = "==2.3.0" },
+    { name = "packaging", specifier = ">=25,<27" },
     { name = "playwright", specifier = ">=1.55,<2" },
     { name = "polib", specifier = ">=1.2,<2" },
     { name = "pypinyin", specifier = ">=0.55,<1" },
@@ -427,22 +429,24 @@ dev = [
 
 [[package]]
 name = "ok-script"
-version = "3.0.18"
+version = "3.0.34"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "mouse" },
+    { name = "mouse", marker = "sys_platform == 'win32'" },
     { name = "psutil" },
     { name = "pyappify", extra = ["standalone"] },
-    { name = "pycaw" },
-    { name = "pydirectinput" },
+    { name = "pycaw", marker = "sys_platform == 'win32'" },
+    { name = "pydirectinput", marker = "sys_platform == 'win32'" },
     { name = "pynput" },
     { name = "pywin32", marker = "sys_platform == 'win32'" },
     { name = "requests" },
     { name = "typing-extensions" },
+    { name = "websockets" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/57/ce/18d9f6da28f9ac3a330be09378e259f8d30222c36fc71408435d8729c4db/ok_script-3.0.18.tar.gz", hash = "sha256:0bdeba809ac90e98dab0130268153360b6e96f342022be558fc2ec75824dd10a", size = 1303331, upload-time = "2026-12-04T05:40:17.785Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/7a/2e/f370a73fd168276f8f40a556ed596b74d10ab01a245b6f1ada0373567377/ok_script-3.0.34.tar.gz", hash = "sha256:2d6608e0ee0cd502e55f6c2b965e350ab423d3ed1c82ee4f0dddecebfe2c607b", size = 1440885, upload-time = "2026-12-23T03:34:17.323Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/89/dc/e0e24e7ce86d75547731235939e1771b4a8a447b46f5c133e8996c185a57/ok_script-3.0.18-py3-none-any.whl", hash = "sha256:b0fd2255fbd00e55cb90cbee8f76359eb7718efaee3ce63626438fa3a1258020", size = 1242017, upload-time = "2026-12-04T05:40:16.097Z" },
+    { url = "https://files.pythonhosted.org/packages/ce/4a/f7840cb5a4a607f3e48f305a300d9116326f9c33aed33b631f2658890823/ok_script-3.0.34-cp312-cp312-win_amd64.whl", hash = "sha256:5b394850b0bf29759e2b69c8282997088024b2469f6f564d32827a94e67f9c85", size = 1156090, upload-time = "2026-12-23T03:34:12.942Z" },
+    { url = "https://files.pythonhosted.org/packages/41/a8/9ef21236c2b2b72e32fc0c5109871bf28723e79008ecfbe88a1867fbb014/ok_script-3.0.34-py3-none-any.whl", hash = "sha256:b544a8ac5d5d691f64ced2b0977c5822dc47a5f9b2e31aa1b3d720b31284655f", size = 993663, upload-time = "2026-12-23T03:34:16.3Z" },
 ]
 
 [[package]]
@@ -513,6 +517,15 @@ wheels = [
 ]
 
 [[package]]
+name = "packaging"
+version = "26.4"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/c3/75/ffb1dc0ed12352139fb4ca0e3fde4325a23e3d0f3f40efe89717bc4f557b/packaging-26.4.tar.gz", hash = "sha256:c4b671c41ddb9bf26e543c37723610d28fb6bf7affc4da17cf048d419d2c062a", size = 355877, upload-time = "2026-11-23T21:44:11.152Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/ba/7b/5504f91c9c2733f693d7759e50ede5d27119d4da7e5836c46d3b5ff81d56/packaging-26.4-py3-none-any.whl", hash = "sha256:81383611a09c1bc0b08b76e0fd5829d7c6824c65b27a6aee339da133f4233ea2", size = 140049, upload-time = "2026-11-23T21:44:09.531Z" },
+]
+
+[[package]]
 name = "pillow"
 version = "12.3.0"
 source = { registry = "https://pypi.org/simple" }
@@ -575,11 +588,11 @@ wheels = [
 
 [[package]]
 name = "pyappify"
-version = "1.0.23"
+version = "1.0.30"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/4e/cc/8ee05b3e108a728ad9c24b7b302b9599d3a68011419051da56fd5f064aa8/pyappify-1.0.23.tar.gz", hash = "sha256:1a8905c40cb3dc3f0d8d52ce40ab4378a422b7bf5ff56791550e4d2b465c33ec", size = 71694, upload-time = "2026-11-28T03:06:32.989Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/4e/32/1130714e154a2f016c2ef822bea47de64202cba72a1a0ebec32b7b5d44cc/pyappify-1.0.30.tar.gz", hash = "sha256:15c68e270ac667e12ea75e6e274cfe5b48c2da4d59592da3e535d9afd1e6e303", size = 93395, upload-time = "2026-12-19T12:40:22.192Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/04/f6/97295c595016785cff59576598db34e2267ccd7569fcf75860302448a683/pyappify-1.0.23-py3-none-any.whl", hash = "sha256:e97d0d2e000e38b53e283e85da915053354fb01f6e2a28aac778672b53375843", size = 78582, upload-time = "2026-11-28T03:06:31.916Z" },
+    { url = "https://files.pythonhosted.org/packages/2b/29/364f2a7d38e8499e1e91e48baf50b6efd1a239414e15505d1061e36823ea/pyappify-1.0.30-py3-none-any.whl", hash = "sha256:8098817a620b7ff585b581fadbbf4a10667695ae913590215222bbb4e9730711", size = 102920, upload-time = "2026-12-19T12:40:21.007Z" },
 ]
 
 [package.optional-dependencies]

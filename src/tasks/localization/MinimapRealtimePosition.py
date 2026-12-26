@@ -36,6 +36,18 @@ class MinimapRealtimePosition(RuntimeStateMixin, BaseEfTask):
             "日志间隔(拍)": "每几拍输出一行日志（1=每拍都输出）",
         }
 
+    def _cfg_float(self, key, default):
+        try:
+            return float(self.config.get(key, default))
+        except (TypeError, ValueError):
+            return float(default)
+
+    def _cfg_int(self, key, default):
+        try:
+            return int(self.config.get(key, default))
+        except (TypeError, ValueError):
+            return int(default)
+
     # ------------------------------------------------------------------ #
     # 主流程
     # ------------------------------------------------------------------ #
