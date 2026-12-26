@@ -256,6 +256,7 @@ TEST_GROUPS: dict[str, tuple[str, tuple[str, ...]]] = {
             "TestNoFrameTaskPatch.py",
             "TestOkWin32GdiPointPatch.py",
             "TestProcessExecutePatch.py",
+            "TestScreenRatios.py",
             "TestScreenshotSidecar.py",
         ),
     ),
