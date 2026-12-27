@@ -4456,7 +4456,7 @@
         {
             "id": 235,
             "image_id": 254,
-            "category_id": 306,
+            "category_id": 308,
             "bbox": [
                 1778,
                 761,
@@ -5426,6 +5426,32 @@
                 9
             ],
             "area": 117,
+            "iscrowd": 0
+        },
+        {
+            "id": 329,
+            "image_id": 171,
+            "category_id": 306,
+            "bbox": [
+                600,
+                630,
+                62,
+                55
+            ],
+            "area": 3410,
+            "iscrowd": 0
+        },
+        {
+            "id": 330,
+            "image_id": 171,
+            "category_id": 307,
+            "bbox": [
+                1315,
+                646,
+                24,
+                24
+            ],
+            "area": 576,
             "iscrowd": 0
         }
     ],
@@ -6957,6 +6983,16 @@
         },
         {
             "id": 306,
+            "name": "battle_cost_x2",
+            "supercategory": ""
+        },
+        {
+            "id": 307,
+            "name": "battle_claim_checked",
+            "supercategory": ""
+        },
+        {
+            "id": 308,
             "name": "cloud_start_game",
             "supercategory": ""
         }

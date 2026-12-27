@@ -3620,6 +3620,9 @@ msgstr "選擇一鍵日常執行的戰鬥任務。"
 msgid "⭐战争回响"
 msgstr "⭐戰爭回響"
 
+msgid "优先双倍领取"
+msgstr "優先雙倍領取"
+
 msgid "云游戏分辨率"
 msgstr "雲遊戲解析度"
 

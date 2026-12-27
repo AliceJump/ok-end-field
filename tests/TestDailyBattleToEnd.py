@@ -33,6 +33,8 @@ class _ToEndTaskHarness:
         return None
 
     def wait_feature(self, **kwargs):
+        if kwargs["feature"] == fL.space_get_claim:
+            self.events.append("icon_miss")
         return None
 
     def click(self, *args, **kwargs):
@@ -107,6 +109,47 @@ def _make_impl(task):
 
 
 class TestDailyBattleToEnd(unittest.TestCase):
+    def test_double_claim_uses_selected_multiplier_and_keeps_last_single_run(self):
+        for stamina, permit, expected, clicks in [
+            (120, True, 40, [1, 2]),
+            (120, False, 80, [1, 2, 1]),
+            (40, True, 0, [1]),
+        ]:
+            with self.subTest(stamina=stamina, permit=permit):
+                task = Mock(_battle_stage_cost=40, battle_ctx=BattleContext(left_ticket=stamina))
+                task.config = {BattleTask.CFG_DOUBLE_CLAIM: True}
+                task.CFG_DOUBLE_CLAIM = BattleTask.CFG_DOUBLE_CLAIM
+                task._select_claim_multiplier = lambda task=task: BattleTask._select_claim_multiplier(task)
+                task.box_of_screen.side_effect = lambda *coords: coords
+                task.wait_feature.side_effect = [True, True, permit, True]
+                self.assertEqual(BattleTask.get_claim(task), expected)
+                options = [fL.battle_cost_x1 if n == 1 else fL.battle_cost_x2 for n in clicks]
+                self.assertEqual(
+                    [entry.kwargs["feature"] for entry in task.wait_click_feature.call_args_list],
+                    [*options, fL.skip_dialog_confirm],
+                )
+                if 2 in clicks:
+                    box = task.wait_feature.call_args_list[2].kwargs["box"]
+                    self.assertTrue(box[0] < 1544 / 1920 < box[2] and box[1] < 658 / 1080 < box[3])
+
+    def test_missing_single_check_retries_without_claiming(self):
+        task = Mock(_battle_stage_cost=40, battle_ctx=BattleContext(left_ticket=120))
+        task._select_claim_multiplier = lambda: BattleTask._select_claim_multiplier(task)
+
+        def wait(feature, **kwargs):
+            if feature == fL.get_claim_page:
+                return True
+            self.assertEqual(feature, fL.battle_claim_checked)
+            kwargs["post_action"]()
+            return False
+
+        task.wait_feature.side_effect = wait
+        self.assertEqual(BattleTask.get_claim(task), 0)
+        task.find_one.assert_called_once_with(fL.battle_cost_x1, box=task.wait_click_feature.call_args.kwargs["box"])
+        task.click.assert_called_once_with(task.find_one.return_value, after_sleep=0.2)
+        task.wait_click_feature.assert_called_once()
+        task.mark_task_failure.assert_called_once()
+
     def test_gather_reward_rechecks_real_ocr_before_clicking(self):
         class Task(BattleTask):
             def __init__(self):
@@ -119,7 +162,7 @@ class TestDailyBattleToEnd(unittest.TestCase):
                 )
                 self.battle_ctx = BattleContext()
                 self.lang = SimpleNamespace(daily_battle_mixin=SimpleNamespace(k_39d12e73_1="claim"))
-                self.box = SimpleNamespace(bottom_right=object())
+                self.box_of_screen = Mock(return_value=object())
                 self._open_index = Mock()
                 self.to_stage = Mock(return_value=True)
                 self._transfer_to_gather_stage = Mock(return_value=False)
@@ -281,7 +324,7 @@ class TestDailyBattleToEnd(unittest.TestCase):
         self.assertFalse(result)
         middle_click_indexes = [index for index, event in enumerate(task.events) if event == ("click", "middle")]
         self.assertEqual(0, len(middle_click_indexes))
-        self.assertEqual(4, task.events.count("ocr_miss"))
+        self.assertEqual(4, task.events.count("icon_miss"))
         self.assertEqual(0, task.events.count("rotate"))
         self.assertEqual(1, task.events.count("strafe"))
         self.assertIn(("seed", True), task.events)
@@ -335,16 +378,17 @@ class TestDailyBattleToEnd(unittest.TestCase):
         self.assertIn(("seed", True), feature.events)
         self.assertEqual(1, feature.events.count(("click", "middle")))
 
-    def test_misleading_claim_text_does_not_confirm_reward_arrival(self):
+    def test_misleading_claim_icon_does_not_confirm_reward_arrival(self):
         feature = _make_impl(_ToEndTaskHarness())
         feature.battle_ctx = BattleContext(category_name="normal")
-        feature.wait_ocr = Mock(return_value=[object()])
         feature.click_with_alt = Mock()
-        feature.wait_feature = Mock(side_effect=lambda **kwargs: kwargs["pre_action"]())
+        feature.wait_feature = Mock(
+            side_effect=lambda **kwargs: object() if kwargs["feature"] == fL.space_get_claim else kwargs["pre_action"]()
+        )
         with patch("src.tasks.onetime.BattleTask.is_world_map_text", return_value=False):
             self.assertFalse(feature.to_end())
         self.assertEqual(feature.click_with_alt.call_count, 3)
-        feature.wait_feature.assert_called_with(
+        feature.wait_feature.assert_any_call(
             feature=fL.get_claim_page, pre_action=ANY, time_out=5, raise_if_not_found=False
         )
         self.assertIn("align", feature.events)
@@ -354,10 +398,13 @@ class TestDailyBattleToEnd(unittest.TestCase):
         feature.battle_ctx = BattleContext(category_name="normal")
         feature.log_info = Mock()
         first, moved = object(), object()
-        feature.wait_ocr = Mock(side_effect=[[object()], [object()], [first], [], [moved]])
+        prompts = iter([object(), object(), first, None, moved])
         feature.click_with_alt = Mock()
 
-        def wait_page(*, pre_action, **kwargs):
+        def wait_page(*, feature, pre_action=None, **kwargs):
+            if feature == fL.space_get_claim:
+                return next(prompts)
+            self.assertEqual(feature, fL.get_claim_page)
             for _ in range(3):
                 pre_action()
             return object()
@@ -366,7 +413,7 @@ class TestDailyBattleToEnd(unittest.TestCase):
         with patch("src.tasks.onetime.BattleTask.is_world_map_text", return_value=False):
             self.assertTrue(feature.to_end())
         self.assertEqual(feature.click_with_alt.call_args_list, [call(first), call(moved)])
-        feature.wait_feature.assert_called_once()
+        self.assertEqual(feature.wait_feature.call_count, 6)
         logs = [entry.args[0] for entry in feature.log_info.call_args_list]
         self.assertIn("未识别到领取提示，跳过点击", logs)
         self.assertIn("已进入奖励页", logs)
