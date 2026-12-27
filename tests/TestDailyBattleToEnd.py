@@ -128,12 +128,11 @@ class TestDailyBattleToEnd(unittest.TestCase):
                 single, double = Box(850, 452, 19, 48), Box(818, 630, 62, 55)
                 task.find_one.side_effect = [double, single]
                 task.box_of_screen.side_effect = lambda *coords: coords
-                task.calculate_color_percentage.side_effect = [0.5, 0.5 if permit else 0, 0.5]
-                task.wait_until.side_effect = lambda check, **kw: check()
+                task.wait_feature.side_effect = [True, True, permit, True]
                 self.assertEqual(BattleTask.get_claim(task), expected)
                 self.assertEqual(task.click.call_args_list, [call(single if n == 1 else double) for n in clicks])
                 if clicks:
-                    _, box = task.calculate_color_percentage.call_args_list[1].args
+                    box = task.wait_feature.call_args_list[2].kwargs["box"]
                     self.assertTrue(box[0] < 1544 / 1920 < box[2] and box[1] < 658 / 1080 < box[3])
 
     def test_gather_reward_rechecks_real_ocr_before_clicking(self):

@@ -1239,21 +1239,14 @@ class BattleTask(Common, MapMixin, ZipLineMixin, BattleMixin):
             self.mark_task_failure("未找到单倍领取选项")
             return 0
 
-        # 刻写券面板会把两行一起向右推，以双倍图标为锚点定位右侧黄勾。
-        x, y = double.center()
-        x = x / self.width + 696 / 1920
-        yellow = {"r": (200, 255), "g": (190, 255), "b": (0, 70)}
-
-        def checked(row):
-            box = self.box_of_screen(x - 12 / 1920, row - 12 / 1080, x + 12 / 1920, row + 12 / 1080)
-            return self.calculate_color_percentage(yellow, box) > 0.25
+        # 两行分别搜索，横向覆盖带刻写券和不带刻写券的布局。
+        single_row = self.box_of_screen(0.66, 0.39, 0.84, 0.49)
+        double_row = self.box_of_screen(0.66, 0.56, 0.84, 0.66)
 
         def choose(option, row):
             self.click(option)
-            return self.wait_until(lambda: checked(row), time_out=2, settle_time=0.2, raise_if_not_found=False)
+            return self.wait_feature(feature=fL.battle_claim_checked, box=row, time_out=2, settle_time=0.2)
 
-        single_row = single.center()[1] / self.height
-        double_row = y / self.height
         if choose(single, single_row):
             if choose(double, double_row):
                 return 2

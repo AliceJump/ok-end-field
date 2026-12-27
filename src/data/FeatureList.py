@@ -12,6 +12,7 @@ class FeatureList(StrEnum):
     baker_click = "baker_click"
     baker_icon = "baker_icon"
     baker_page_icon = "baker_page_icon"
+    battle_claim_checked = "battle_claim_checked"
     battle_cost_x1 = "battle_cost_x1"
     battle_cost_x2 = "battle_cost_x2"
     battle_gather_ok = "battle_gather_ok"
