@@ -3,6 +3,7 @@ import re
 import pyautogui
 from ok import Box
 
+from src.cloud.device import browser_selected
 from src.core.BaseEfTask import BaseEfTask
 from src.data.FeatureList import FeatureList as fL
 from src.interaction.Mouse import run_at_window_pos
@@ -10,6 +11,12 @@ from src.tasks.account.account_identity import visible_account_label, visible_ac
 
 
 class LoginMixin(BaseEfTask):
+    def _click_login_position(self, x, y):
+        if browser_selected(getattr(self, "_executor", None)):
+            self.executor.interaction.click(x, y)
+        else:
+            run_at_window_pos(self.get_game_hwnd(), pyautogui.click, x, y)
+
     def login_flow(self, username: str):
         """
         执行登录流程：登出当前账号并尝试用指定账号登录。
@@ -126,7 +133,10 @@ class LoginMixin(BaseEfTask):
         # 点一下屏幕中央才会进入游戏。
         if not self.wait_feature(feature=fL.logout, time_out=time_out, raise_if_not_found=False):
             raise RuntimeError("未回到登录界面")
-        run_at_window_pos(self.get_game_hwnd(), super().click, *self.screen_center(), 1, 0.5, 0.5)
+        if browser_selected(getattr(self, "_executor", None)):
+            self.executor.interaction.click(*self.screen_center())
+        else:
+            run_at_window_pos(self.get_game_hwnd(), super().click, *self.screen_center(), 1, 0.5, 0.5)
         self.ensure_main()
         return True
 
@@ -286,12 +296,7 @@ class LoginMixin(BaseEfTask):
                 self.sleep(1)
                 continue
 
-            run_at_window_pos(
-                self.get_game_hwnd(),
-                pyautogui.click,
-                target.x + target.width // 2,
-                target.y + target.height // 2,
-            )
+            self._click_login_position(target.x + target.width // 2, target.y + target.height // 2)
             self.log_info(f"已选择登录账号: {label}")
             return target
 
@@ -357,12 +362,7 @@ class LoginMixin(BaseEfTask):
                 continue
 
             target = ocr_result[0]
-            run_at_window_pos(
-                self.get_game_hwnd(),
-                pyautogui.click,
-                target.x + target.width // 2,
-                target.y + target.height // 2,
-            )
+            self._click_login_position(target.x + target.width // 2, target.y + target.height // 2)
             clicked_result = ocr_result
 
             if not need_wait_disappear and not success_match:

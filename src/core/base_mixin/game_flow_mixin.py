@@ -1,6 +1,7 @@
 import numpy as np
 from pynput.keyboard import Key
 
+from src.cloud.device import browser_selected
 from src.data.FeatureList import FeatureList as fL
 from src.data.world_map import areas_list
 from src.data.world_map_utils import get_world_map_matcher, get_world_map_text
@@ -13,6 +14,9 @@ class GameFlowMixin:
 
     def press_esc(self):
         """仅过剧情（对话时）使用的 ESC 触发函数。"""
+        if browser_selected(getattr(self, "executor", None)):
+            self.send_key("esc")
+            return
         self.keyboard.press(Key.esc)
         self.keyboard.release(Key.esc)
 
@@ -26,6 +30,8 @@ class GameFlowMixin:
         Returns:
             np.ndarray: 截取到的窗口图像。
         """
+        if browser_selected(getattr(self, "executor", None)):
+            return self.next_frame()
         if need_active:
             self.active_and_send_mouse_delta(0, 0, activate=True, only_activate=True)
         self.sleep(0.1)
@@ -232,7 +238,10 @@ class GameFlowMixin:
                 or self.find_one(fL.login_reward_icon)
                 or self.find_one(fL.login_in)
             ):
-                run_at_window_pos(self.get_game_hwnd(), super().click, *self.screen_center(), 1, 0.5, 0.5)
+                if browser_selected(getattr(self, "executor", None)):
+                    super().click(0.5, 0.5)
+                else:
+                    run_at_window_pos(self.get_game_hwnd(), super().click, *self.screen_center(), 1, 0.5, 0.5)
                 return False
             elif close := (
                 self.find_one(fL.one_click_claim, horizontal_variance=0.1, vertical_variance=0.1)
