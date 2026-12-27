@@ -230,7 +230,9 @@ class BatchAddFriendsProfileMixin:
         if not self._enter_profile_list():
             self.log_error(self.tr("未能进入「好友 → 添加好友」页面，已停止"))
             return
-        self._clear_profile_menu()
+        if not self._clear_profile_menu():
+            self.log_warning("未能从残留菜单返回添加好友列表，已停止")
+            return
         self.add_strangers_by_profile()
 
     def _profile_menu_item(self):
@@ -238,10 +240,13 @@ class BatchAddFriendsProfileMixin:
 
     def _clear_profile_menu(self):
         # ResetMenuProbe → ResetMenuOpen → ResetMenuClose，不消耗次数。
-        if self._profile_menu_item() and (menu := self._observe(self._profile_menu_item)):
-            self.click_box(menu, after_sleep=0)
-            if self._stable(0.15, self._roi((93, 262, 486, 430))):
-                self.close_profile()
+        if not self._profile_menu_item():
+            return True
+        menu = self._observe(self._profile_menu_item)
+        if not menu:
+            return False
+        self.click_box(menu, after_sleep=0)
+        return self._stable(0.15, self._roi((93, 262, 486, 430))) and self.close_profile()
 
     def _profile_button(self):
         return self._profile_text(PROFILE_ADD_FRIEND_ROI, self.lang.friend_mixin.profile_request)
@@ -252,12 +257,15 @@ class BatchAddFriendsProfileMixin:
     def _profile_opened(self):
         return self._profile_button() and self._profile_ready()
 
+    def _profile_visible(self):
+        return self._profile_ready() or self._profile_template(PROFILE_MORE_ROI, TPL_MORE)
+
     def _profile_close_target(self, fallback=False):
         # ProfilePage = 权限图标或更多按钮。FallbackClose 另要求申请按钮和更多按钮同时出现。
         if fallback:
             if not (self._profile_button() and self._profile_template(PROFILE_MORE_ROI, TPL_MORE)):
                 return None
-        elif not (self._profile_ready() or self._profile_template(PROFILE_MORE_ROI, TPL_MORE)):
+        elif not self._profile_visible():
             return None
         return self._profile_template(PROFILE_CLOSE_ROI, TPL_CLOSE, box=True)
 
@@ -267,7 +275,7 @@ class BatchAddFriendsProfileMixin:
         if not point or (not fallback and not self._stable(0.1, Box(*point))):
             return False
         self.click_box(Box(*point), after_sleep=0)
-        return fallback or bool(self._observe(lambda: True))
+        return bool(self._observe(lambda: not self._profile_visible() and self._add_selected()))
 
     def _read_number(self, box, *, authority=False):
         # 仅对本项目 OCR 的小字输入放大，仍按上游的原始 ROI 取图。
@@ -329,10 +337,10 @@ class BatchAddFriendsProfileMixin:
             return "reject"
         self.click_box(menu, after_sleep=0)
         if not self._observe(self._profile_opened):
-            # MenuViewProfile.on_error 先尝试 ProfileReject，未进入名片时直接回 Scan。
+            # 打开超时后只尝试 ProfileReject，直接回 Scan 会反复选中同一行。
             point = self._profile_close_target()
             if not point:
-                return "scan"
+                return "stop"
             return "reject" if self.close_profile(point=point) else "stop"
         stable = self._stable(0.15, self._roi((39, 52, 601, 633)))
         decision = self._observe(self._profile_decision) if stable else None
@@ -344,13 +352,8 @@ class BatchAddFriendsProfileMixin:
         if not button or not self._stable(0.1, button):
             return "stop"
         self.click_box(button, after_sleep=0)
-        status = self._observe(self._request_status)
-        if status == "full":
-            return "full"
-        if not self.close_profile():
-            return "stop"
-        # ProfileCloseUncounted → RecordReject，未知结果只记本批拒绝，不消耗成功名额。
-        return "sent" if status == "sent" else "reject"
+        # 发出申请后的关闭交给调用方，先记录已收到的发送提示。
+        return self._observe(self._request_status) or "unconfirmed"
 
     def _pick_profile_row(self, rejected):
         # rejectedrows.go::pickNextRowLocked，每次扫描重新排序，只以当前序号判定黑名单。
@@ -399,13 +402,14 @@ class BatchAddFriendsProfileMixin:
             if result == "stop":
                 self.log_warning("名片流程未能完成，已停止")
                 break
-            if result == "scan":
-                continue
             attempts += 1
             if result == "sent":
                 added += 1
                 self.log_info(f"已确认好友申请 {added}/{limit}（判定 {attempts} 人）")
-            else:
+            if result in ("sent", "unconfirmed") and not self.close_profile():
+                self.log_warning("申请后未能确认已返回添加好友列表，已停止")
+                break
+            if result != "sent":
                 rejected.add(index)
         self.log_info(f"名片筛选结束，共确认 {added} 个好友申请，判定 {attempts} 人")
         return added

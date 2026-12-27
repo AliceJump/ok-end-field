@@ -155,6 +155,7 @@ class TestBatchAddFriends(unittest.TestCase):
             return action, (0, 200) if action == "row" else button
 
         t._profile_scan = scan
+        t.close_profile = Mock(return_value=True)
         t._judge_profile = Mock(side_effect=["reject", "sent"])
         self.assertEqual(t.add_strangers_by_profile(), 1)
         self.assertEqual(seen[4], {0})
@@ -164,6 +165,7 @@ class TestBatchAddFriends(unittest.TestCase):
         t = self.t
         t.config[t.CFG_MAX_ATTEMPTS] = 1
         t.ocr.return_value = [Box(0, 100, 1, 1)]
+        t.close_profile = Mock(return_value=True)
         t._judge_profile = Mock(side_effect=["reject", "sent"])
         self.assertEqual(t.add_strangers_by_profile(), 0)
         self.assertEqual(t.add_strangers_by_profile(), 1)
@@ -172,6 +174,7 @@ class TestBatchAddFriends(unittest.TestCase):
         t = self.t
         t.config[t.CFG_MAX_COUNT] = 2
         t.ocr.side_effect = [[Box(0, 100, 1, 1)], [Box(0, 300, 1, 1)]]
+        t.close_profile = Mock(return_value=True)
         t._judge_profile = Mock(return_value="sent")
         self.assertEqual(t.add_strangers_by_profile(), 2)
         self.assertEqual(t._judge_profile.call_args_list, [call(100), call(300)])
@@ -239,8 +242,51 @@ class TestBatchAddFriends(unittest.TestCase):
             (1230, 10, 30, 30) if name in (TPL_CLOSE, TPL_MORE) else None
         )
         self.assertFalse(t.close_profile(fallback=True))
+        t.click_box.assert_not_called()
+        t.click_box.side_effect = lambda *args, **kwargs: setattr(t._profile_template, "side_effect", None)
+        t._add_selected = Mock(return_value=True)
         self.assertTrue(t.close_profile())
         t.click_box.assert_called_once()
+
+    def test_close_waits_for_list_without_profile_markers(self):
+        for fallback in (False, True):
+            for selected, authority, more, expected in (
+                (True, True, False, False),
+                (True, False, True, False),
+                (False, False, False, False),
+                (True, False, False, True),
+            ):
+                with self.subTest(fallback=fallback, selected=selected, authority=authority, more=more):
+                    t = _OfflineTask()
+                    t._profile_close_target = Mock(return_value=(1230, 10, 30, 30))
+                    t._profile_ready = Mock(return_value=authority)
+                    t._profile_template.return_value = more
+                    t._add_selected = Mock(return_value=selected)
+                    self.assertEqual(t.close_profile(fallback=fallback), expected)
+                    t.click_box.assert_called_once()
+
+    def test_delayed_return_to_list(self):
+        t = self.t
+        t._profile_ready = Mock(side_effect=[True, False])
+        t._add_selected = Mock(return_value=True)
+        self.assertTrue(t.close_profile(point=(1230, 10, 30, 30)))
+        self.assertEqual(t._profile_ready.call_count, 2)
+        t.click_box.assert_called_once()
+
+    def test_residual_menu_failure_stops_before_scan(self):
+        for visible, stable in ((False, True), (True, False), (True, True)):
+            with self.subTest(visible=visible, stable=stable):
+                t = _OfflineTask()
+                t._enter_profile_list = Mock(return_value=True)
+                menu = Box(10, 20, 40, 30)
+                t._profile_menu_item = Mock(side_effect=[menu] + [menu if visible else None] * 3)
+                t._stable.return_value = stable
+                t.close_profile = Mock(return_value=False)
+                t.add_strangers_by_profile = Mock()
+                t.run_profile()
+                t.add_strangers_by_profile.assert_not_called()
+                self.assertEqual(t.close_profile.call_count, int(visible and stable))
+                t.log_warning.assert_called_once()
 
     def test_residual_menu_never_applies(self):
         t = self.t
@@ -251,7 +297,7 @@ class TestBatchAddFriends(unittest.TestCase):
         t.close_profile.assert_called_once()
 
     def _open(self):
-        t = self.t
+        t = _OfflineTask()
         t._profile_menu_item = Mock(return_value=Box(1, 1, 40, 20))
         t._profile_opened = Mock(return_value=True)
         t._profile_button = Mock(return_value=Box(900, 620, 40, 20))
@@ -267,11 +313,29 @@ class TestBatchAddFriends(unittest.TestCase):
         self.assertEqual(t.click.call_args_list, [call(89, 110, after_sleep=0), call(89, 210, after_sleep=0)])
         self.assertEqual(t.close_profile.call_count, 2)
 
-    def test_no_credit_if_close_target_missing(self):
+    def test_close_failure_stops_without_changing_request_result(self):
+        for status, expected in (("sent", 1), (None, 0)):
+            with self.subTest(status=status):
+                t = self._open()
+                t._request_status = Mock(return_value=status)
+                t.close_profile.return_value = False
+                t._profile_scan = Mock(side_effect=[("row", (0, 200))])
+                self.assertEqual(t.add_strangers_by_profile(), expected)
+                t._profile_scan.assert_called_once()
+                t.close_profile.assert_called_once()
+                t.log_warning.assert_called_once()
+                t.log_info.assert_called_with(f"名片筛选结束，共确认 {expected} 个好友申请，判定 1 人")
+
+    def test_open_timeout_without_close_target_never_rescans(self):
         t = self._open()
-        t._request_status = Mock(return_value="sent")
-        t.close_profile.return_value = False
-        self.assertEqual(t._judge_profile(200), "stop")
+        t._profile_opened.return_value = False
+        t._profile_scan = Mock(side_effect=[("row", (0, 200))])
+        t.config[t.CFG_MAX_ATTEMPTS] = 1
+        self.assertEqual(t.add_strangers_by_profile(), 0)
+        t.click.assert_called_once_with(89, 200, after_sleep=0)
+        t.click_box.assert_called_once()
+        t.close_profile.assert_not_called()
+        t.log_warning.assert_called_once()
 
     def test_full_ends_without_close(self):
         t = self._open()
@@ -288,16 +352,18 @@ class TestBatchAddFriends(unittest.TestCase):
         t._profile_button.return_value = None
         self.assertFalse(t._profile_opened())
 
-    def test_open_timeout_prefers_reject_then_scan(self):
+    def test_open_timeout_rejects_only_after_confirmed_close(self):
         t = self._open()
         t._profile_opened.return_value = False
         t._profile_close_target = Mock(return_value=(1230, 10, 30, 30))
         self.assertEqual(t._judge_profile(200), "reject")
         t.click_box.assert_called_once()
         t.close_profile.assert_called_once()
+        t.close_profile.return_value = False
+        self.assertEqual(t._judge_profile(200), "stop")
         t._profile_close_target.return_value = None
-        self.assertEqual(t._judge_profile(200), "scan")
-        t.close_profile.assert_called_once()
+        self.assertEqual(t._judge_profile(200), "stop")
+        self.assertEqual(t.close_profile.call_count, 2)
 
     def test_card_opened_timeout_uses_fallback_close(self):
         t = self._open()
