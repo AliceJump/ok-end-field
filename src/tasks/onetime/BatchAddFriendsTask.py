@@ -1,16 +1,12 @@
 """批量添加好友。名片筛选按 MaaEnd v3.7.0 的陌生人模式执行，基准分辨率 1280×720。"""
 
 import os
-import time
 
 import cv2
 from qfluentwidgets import FluentIcon
 
 from src.tasks.mixin.common import Common
 from src.tasks.onetime.BatchAddFriendsProfile import BatchAddFriendsProfileMixin
-
-#: 识别失败时保存现场截图的目录（不进 screenshots/，那个目录每次启动会被清空）
-DIAGNOSTIC_DIR = "diagnostics/batch_add_friends"
 
 #: ROI 与模板的标定基准分辨率
 BASE_WIDTH = 1280
@@ -158,8 +154,7 @@ class BatchAddFriendsTask(BatchAddFriendsProfileMixin, Common):
         if self.on_friend_page() and self.enter_friend_add_page(allow_ensure_main=False):
             self._dispatch_add()
             return
-        # 都认不出来：先存现场截图并打印关键区域 OCR（便于定位），再退回大世界。
-        self.dump_detection_state("add_page_not_recognized")
+        self.log_info(self.tr("未识别到好友入口，先返回大世界再重试"))
         self.ensure_main(time_out=60)
         if not self.enter_friend_add_page(allow_ensure_main=True):
             self.log_error(self.tr("未能进入「好友 → 添加好友」页面，已停止"))
@@ -271,36 +266,6 @@ class BatchAddFriendsTask(BatchAddFriendsProfileMixin, Common):
             return True
         # 右侧列表里出现「添加好友」按钮 = 一定在陌生人推荐列表（添加页）上
         return self.find_add_button() is not None
-
-    def dump_detection_state(self, tag):
-        """识别失败时保存现场截图并打印关键区域的 OCR 结果，便于定位。"""
-        try:
-            os.makedirs(DIAGNOSTIC_DIR, exist_ok=True)
-            path = os.path.join(DIAGNOSTIC_DIR, f"{time.strftime('%m%d_%H%M%S')}_{tag}.png")
-            cv2.imwrite(path, self.frame)
-            self.log_warning(f"已保存现场截图：{path}")
-        except Exception as exc:
-            self.log_warning(f"保存现场截图失败：{exc}")
-        for name, roi in (
-            ("标题区", ADD_PAGE_TITLE_ROI),
-            ("换一批区", CHANGE_BATCH_ROI),
-            ("好友按钮列", LIST_ROI),
-        ):
-            try:
-                boxes = self.ocr(box=self._roi(roi), log=True)
-            except Exception:
-                continue
-            self.log_warning(f"{name} 识别到：{[box.name for box in boxes]}")
-        for name, roi, template in (
-            ("「+」标签", ADD_TAB_SELECTED_ROI, ADD_TAB_SELECTED_TEMPLATE),
-            ("「换一批」按钮", CHANGE_BATCH_BUTTON_ROI, CHANGE_BATCH_TEMPLATE),
-        ):
-            try:
-                hit = self.find_template(roi, (template,))
-            except Exception as exc:
-                self.log_warning(f"{name} 模板匹配异常：{exc}")
-                continue
-            self.log_warning(f"{name} 模板命中：{hit}")
 
     def find_friend_menu_item(self):
         results = self.ocr(box=self._roi(MENU_LIST_ROI), match=self.lang.friend_mixin.menu_friend, threshold=0.7)

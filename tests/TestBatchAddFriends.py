@@ -1,7 +1,7 @@
-"""名片模式离线回归，对照 MaaEnd v3.7.0 的 rejectedrows_test.go 和三个流程文件。"""
+"""批量添加好友离线回归。名片模式对照 MaaEnd v3.7.0 的 rejectedrows_test.go 和三个流程文件。"""
 
 import unittest
-from unittest.mock import Mock, call
+from unittest.mock import Mock, call, patch
 
 import numpy as np
 from ok import Box
@@ -60,6 +60,28 @@ class _OfflineTask(BatchAddFriendsTask):
 class TestBatchAddFriends(unittest.TestCase):
     def setUp(self):
         self.t = _OfflineTask()
+
+    def test_entry_failure_does_not_dump_frame_or_read_screen_text(self):
+        t = self.t
+        t.config[t.CFG_FAST_MODE] = True
+        t.on_add_page = Mock(return_value=False)
+        t.on_friend_page = Mock(return_value=False)
+        t.wait_ui_stable = Mock()
+        t.ensure_main = Mock()
+        t.enter_friend_add_page = Mock(return_value=True)
+        t._dispatch_add = Mock()
+        with (
+            patch.object(_OfflineTask, "frame", np.zeros((2, 2, 3), dtype=np.uint8)),
+            patch("cv2.imwrite") as write_image,
+            patch("os.makedirs") as make_directory,
+        ):
+            BatchAddFriendsTask.run.__wrapped__(t)
+        make_directory.assert_not_called()
+        write_image.assert_not_called()
+        t.ocr.assert_not_called()
+        t.log_warning.assert_not_called()
+        t.ensure_main.assert_called_once_with(time_out=60)
+        t._dispatch_add.assert_called_once()
 
     def test_profile_entry_does_not_use_legacy_navigation(self):
         t = self.t
