@@ -699,7 +699,45 @@ class CloudGameTest(unittest.TestCase):
         with patch("src.core.BaseEfTask.find_game_hwnd", return_value=123):
             self.assertEqual(task.get_game_hwnd(), 123)
 
+    def test_daily_exit_only_closes_browser_after_all_rounds(self):
+        from ok.device.capture_methods.browser import BrowserCaptureMethod
+
+        from src.tasks.daily.daily_task_runner import DailyTaskRunner
+
+        for device, enabled in (("windows", True), ("browser", False), ("browser", True)):
+            with (
+                self.subTest(device=device, enabled=enabled),
+                patch("ok.core.events.communicate.adb_devices.emit") as refresh,
+                patch("ok.core.events.communicate.quit.emit") as quit_app,
+            ):
+                task = Mock(executor=make_executor(device), config={"仅退出游戏": enabled}, debug=False)
+                task.tr.side_effect = lambda text: text
+                task.iter_multi_account_context.return_value = [(0, 2), (1, 2)]
+                manager = task.executor.device_manager
+                capture = manager.capture_method = Mock(spec=BrowserCaptureMethod)
+                manager.interaction = Mock()
+                manager.update_browser_device = Mock()
+                runner = DailyTaskRunner(task, [])
+                if enabled:
+                    with self.assertRaisesRegex(Exception, "任务完成，仅退出游戏"):
+                        runner.run()
+                else:
+                    runner.run()
+                self.assertEqual(task.ensure_main.call_count, 2)
+                self.assertEqual(task.kill_game.call_count, int(device == "windows" and enabled))
+                self.assertEqual(capture.close.call_count, int(device == "browser" and enabled))
+                quit_app.assert_not_called()
+                if device == "browser" and enabled:
+                    self.assertIsNone(manager.capture_method)
+                    self.assertIsNone(manager.interaction)
+                    manager.update_browser_device.assert_called_once()
+                    refresh.assert_called_once_with(True)
+                else:
+                    self.assertIs(manager.capture_method, capture)
+                    refresh.assert_not_called()
+
     def test_browser_stop_does_not_kill_native_process(self):
+        from ok.device.capture_methods.browser import BrowserCaptureMethod
         from ok.device.DeviceManager import DeviceManager
         from ok.task.TaskExecutor import TaskExecutor
 
@@ -708,8 +746,10 @@ class CloudGameTest(unittest.TestCase):
 
         prepare = TaskExecutor._prepare_task_for_run
         manager = make_executor("browser").device_manager
-        manager.capture_method = Mock()
+        capture = manager.capture_method = Mock(spec=BrowserCaptureMethod)
+        manager.update_browser_device = Mock()
         with (
+            patch("ok.core.events.communicate.adb_devices.emit"),
             patch.object(DeviceManager, "stop_hwnd", DeviceManager.stop_hwnd),
             patch.object(cloud_patch, "_installed", False),
         ):
@@ -717,7 +757,7 @@ class CloudGameTest(unittest.TestCase):
             self.assertIs(TaskExecutor._prepare_task_for_run, prepare)
             with patch("ok.device.DeviceManager.kill_exe", side_effect=AssertionError("native process")):
                 DeviceManager.stop_hwnd(manager)
-        manager.capture_method.close.assert_called_once()
+        capture.close.assert_called_once()
 
 
 if __name__ == "__main__":

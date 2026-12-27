@@ -2,7 +2,7 @@
 
 from functools import wraps
 
-from src.cloud.device import browser_selected
+from src.cloud.device import browser_selected, close_cloud_browser
 
 _installed = False
 
@@ -46,9 +46,7 @@ def install_cloud_device_patch():
     @wraps(stop)
     def guarded_stop(self):
         if browser_selected(self):
-            capture = getattr(self, "capture_method", None)
-            if capture is not None:
-                capture.close()
+            close_cloud_browser(self)
             return
         return stop(self)
 
