@@ -1234,14 +1234,14 @@ class BattleTask(Common, MapMixin, ZipLineMixin, BattleMixin):
         return None
 
     def _select_claim_multiplier(self):
+        option_box = self.box_of_screen(260 / 1280, 190 / 720, 750 / 1280, 550 / 720)
+
         def ensure_choose(feature, top):
-            if not self.wait_click_feature(
-                feature=feature, time_out=2, horizontal_variance=0.3, raise_if_not_found=False
-            ):
+            if not self.wait_click_feature(feature=feature, time_out=2, box=option_box, raise_if_not_found=False):
                 return False
 
             def retry():
-                if option := self.find_one(feature, horizontal_variance=0.3):
+                if option := self.find_one(feature, box=option_box):
                     self.click(option, after_sleep=0.2)
 
             # 两行分别搜索，横向覆盖带刻写券和不带刻写券的布局。

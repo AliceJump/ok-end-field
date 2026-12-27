@@ -145,7 +145,7 @@ class TestDailyBattleToEnd(unittest.TestCase):
 
         task.wait_feature.side_effect = wait
         self.assertEqual(BattleTask.get_claim(task), 0)
-        task.find_one.assert_called_once_with(fL.battle_cost_x1, horizontal_variance=0.3)
+        task.find_one.assert_called_once_with(fL.battle_cost_x1, box=task.wait_click_feature.call_args.kwargs["box"])
         task.click.assert_called_once_with(task.find_one.return_value, after_sleep=0.2)
         task.wait_click_feature.assert_called_once()
         task.mark_task_failure.assert_called_once()
