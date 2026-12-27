@@ -3628,3 +3628,6 @@ msgstr "云游戏分辨率"
 
 msgid "切换后自动重启浏览器"
 msgstr "切换后自动重启浏览器"
+
+msgid "排队中"
+msgstr "排队中"

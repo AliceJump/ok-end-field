@@ -15,6 +15,55 @@ from src.data.FeatureList import FeatureList as fL
 
 logger = Logger.get_logger(__name__)
 
+
+class CloudLaunchState:
+    """Track the launch request and the same two-frame button stability check used for clicks."""
+
+    def __init__(self):
+        self.phase = "launching"
+        self.requested = False
+        self.attempts = 0
+        self.last_click = float("-inf")
+        self.previous = None
+        self.samples = 0
+        self.suspended = False
+
+    def resume(self):
+        if self.suspended:
+            self.suspended = False
+            self.attempts = 0
+            self.last_click = float("-inf")
+            self.previous = None
+            self.samples = 0
+
+    def observe(self, center, *, queue_visible=False):
+        if queue_visible:
+            self.requested = True
+        stable = (
+            center is not None
+            and self.previous is not None
+            and max(abs(a - b) for a, b in zip(center, self.previous)) <= 4
+        )
+        self.previous = center
+        self.samples += 1
+        if self.requested and self.samples >= 2:
+            self.phase = "launching" if stable else "queue"
+        return stable
+
+    def clicked(self, now):
+        self.requested = True
+        self.attempts += 1
+        self.last_click = now
+        self.phase = "launching"
+        # Evaluate two new observations after the click.
+        self.previous = None
+        self.samples = 0
+
+    def waiting_for_login(self):
+        self.phase = "launching"
+        self.previous = None
+        self.samples = 0
+
 _LIVE_STREAM = """() => {
   const live = t => t && t.kind === 'video' && t.readyState === 'live' && !t.muted;
   if ([...document.querySelectorAll('video')].some(v =>
@@ -68,20 +117,25 @@ async def _watch_start_button(capture):
     page = capture.page
     target = capture.config.get("url")
     features = None
-    previous = None
-    attempts = 0
-    last_click = float("-inf")
+    launch = capture._ef_cloud_launch_state
     reported_error = False
     while page is capture.page and page is not None and not page.is_closed() and not capture.exit_event.is_set():
         try:
+            if launch.suspended:
+                await asyncio.sleep(2)
+                continue
             if _same_page(page.url, target):
                 # A reused page may already have a stream. Never click inside it.
                 state = await cloud_page_state(page)
                 if state == "stream":
                     logger.info("Cloud game stream is already active")
                     return
-                if state in ("queue", "starting", "login"):
-                    previous = None
+                if state == "login":
+                    launch.waiting_for_login()
+                    await asyncio.sleep(2)
+                    continue
+                if state in ("queue", "starting"):
+                    launch.observe(None, queue_visible=state == "queue")
                     await asyncio.sleep(2)
                     continue
                 data = await page.screenshot(type="png", timeout=10000)
@@ -92,37 +146,31 @@ async def _watch_start_button(capture):
                     matches = features.find_one_feature(frame, fL.cloud_start_game, threshold=0.88, limit=1)
                     match = matches[0] if matches else None
                     now = time.monotonic()
-                    if match is not None:
-                        center = (match.x + match.width / 2, match.y + match.height / 2)
-                        stable = previous is not None and max(abs(a - b) for a, b in zip(center, previous)) <= 4
-                        if stable and attempts < 2 and now - last_click >= 15:
-                            # The page can navigate or start streaming while the screenshot is in flight.
-                            state = await cloud_page_state(page)
-                            if state == "stream" or page is not capture.page or page.is_closed():
-                                return
-                            if capture.exit_event.is_set():
-                                return
-                            if state != "unknown" or not _same_page(page.url, target):
-                                previous = None
-                                await asyncio.sleep(2)
-                                continue
-                            # Screenshot coordinates are CSS viewport pixels at device scale 1.
-                            await page.mouse.click(*center, delay=50)
-                            attempts += 1
-                            last_click = now
-                            logger.info(f"Clicked cloud start game button at {center}")
-                            if attempts == 2:
-                                return
-                        previous = center
-                    else:
-                        previous = None
+                    center = (match.x + match.width / 2, match.y + match.height / 2) if match is not None else None
+                    stable = launch.observe(center)
+                    if stable and launch.attempts < 2 and now - launch.last_click >= 15:
+                        # The page can navigate or start streaming while the screenshot is in flight.
+                        state = await cloud_page_state(page)
+                        if state == "stream" or page is not capture.page or page.is_closed():
+                            return
+                        if capture.exit_event.is_set():
+                            return
+                        if state != "unknown" or not _same_page(page.url, target):
+                            await asyncio.sleep(2)
+                            continue
+                        # Screenshot coordinates are CSS viewport pixels at device scale 1.
+                        await page.mouse.click(*center, delay=50)
+                        launch.clicked(now)
+                        logger.info(f"Clicked cloud start game button at {center}")
                 reported_error = False
             else:
-                previous = None
+                launch.waiting_for_login()
         except asyncio.CancelledError:
             raise
         except Exception as exc:
-            previous = None
+            # A failed capture is not evidence that the button disappeared.
+            launch.previous = None
+            launch.samples = 0
             if not reported_error:
                 logger.warning(f"Cloud start button check failed: {exc}")
                 reported_error = True
@@ -147,6 +195,7 @@ def install_cloud_start_game():
             old = getattr(self, "_ef_cloud_start_task", None)
             if old is not None:
                 old.cancel()
+            self._ef_cloud_launch_state = CloudLaunchState()
             self._ef_cloud_start_task = asyncio.create_task(_watch_start_button(self))
         return result
 
@@ -156,6 +205,7 @@ def install_cloud_start_game():
         if task is not None and not task.done() and self.loop.is_running():
             self.loop.call_soon_threadsafe(task.cancel)
         self._ef_cloud_start_task = None
+        self._ef_cloud_launch_state = None
         return close(self, *args, **kwargs)
 
     launch_with_start._ef_cloud_start = True

@@ -4155,3 +4155,6 @@ msgstr "Resolución del juego en la nube"
 
 msgid "切换后自动重启浏览器"
 msgstr "El navegador se reinicia al cambiar la resolución"
+
+msgid "排队中"
+msgstr "En cola"

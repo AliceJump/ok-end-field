@@ -35,11 +35,17 @@ async def cloud_page_state(page):
 
 
 def wait_for_cloud_stream(controller, capture):
-    """Queue time does not consume the normal startup timeout. Cancellation remains available."""
+    """Wait for video; an acknowledged launch can queue indefinitely until cancelled."""
+    launch = getattr(capture, "_ef_cloud_launch_state", None)
+    if launch is not None:
+        launch.resume()
     deadline = time.monotonic() + controller.start_timeout
     previous = None
+    previous_phase = "launching"
     while not controller.exit_event.is_set() and not controller._cancelled():
         if not capture.connected() or not capture.loop.is_running():
+            if launch is not None:
+                launch.suspended = True
             return False
         state = capture.run_in_loop(asyncio.wait_for(cloud_page_state(capture.page), timeout=8))
         now = time.monotonic()
@@ -48,12 +54,29 @@ def wait_for_cloud_stream(controller, capture):
         if state != previous:
             logger.info(f"Cloud game page state: {state}")
             previous = state
-        if state == "queue":
+        phase = launch.phase if launch is not None else ("queue" if state == "queue" else "launching")
+        if state == "login":
+            phase = "launching"
+        if phase != previous_phase:
+            logger.info(f"Cloud launch phase: {phase}")
+            if phase == "launching":
+                deadline = now + controller.start_timeout
+            if getattr(controller, "starting", False):
+                from ok.core.events import communicate
+
+                seconds = 0 if phase == "queue" else int(controller.start_timeout)
+                communicate.starting_emulator.emit(False, None, seconds)
+            previous_phase = phase
+        if phase == "queue":
             deadline = now + controller.start_timeout
         elif now >= deadline:
             logger.warning("Timed out waiting for cloud game stream")
+            if launch is not None:
+                launch.suspended = True
             return False
         time.sleep(2)
+    if launch is not None:
+        launch.suspended = True
     return False
 
 

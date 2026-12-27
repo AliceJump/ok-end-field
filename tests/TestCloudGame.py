@@ -51,6 +51,127 @@ class CloudStartupTest(unittest.TestCase):
 
 
 class CloudSessionTest(unittest.TestCase):
+    def test_queue_label_hides_countdown_only_while_starting_cloud(self):
+        from ok import og
+        from ok.ui.qt.shell.run_bar import RunBar
+
+        from src.cloud.start_game import CloudLaunchState
+        from src.patches.cloud_launch_ui_patch import install_cloud_launch_ui
+
+        launch = CloudLaunchState()
+        launch.phase = "queue"
+        manager = SimpleNamespace(get_preferred_device=lambda: {"device": "browser"},
+                                  capture_method=SimpleNamespace(_ef_cloud_launch_state=launch))
+        bar = SimpleNamespace(_starting=True, elapsed_label=Mock(), message_label=Mock())
+        app = SimpleNamespace(tr=lambda text: "translated:" + text)
+        with (
+            patch.object(og, "device_manager", manager, create=True),
+            patch.object(og, "app", app, create=True),
+            patch.object(RunBar, "refresh", lambda self: None),
+        ):
+            install_cloud_launch_ui()
+            RunBar.refresh(bar)
+            bar.elapsed_label.hide.assert_called_once()
+            bar.message_label.setText.assert_called_once_with("translated:排队中")
+            launch.phase = "launching"
+            RunBar.refresh(bar)
+            self.assertEqual(bar.elapsed_label.hide.call_count, 1)
+
+    def test_launch_queue_uses_failed_stable_pair_after_click(self):
+        from src.cloud.start_game import CloudLaunchState
+
+        launch = CloudLaunchState()
+        self.assertFalse(launch.observe((100, 100)))
+        self.assertTrue(launch.observe((102, 100)))
+        launch.clicked(10)
+        self.assertFalse(launch.observe((100, 100)))
+        self.assertEqual(launch.phase, "launching")
+        self.assertFalse(launch.observe(None))
+        self.assertEqual(launch.phase, "queue")
+        self.assertFalse(launch.observe((100, 100)))
+        self.assertTrue(launch.observe((102, 100)))
+        self.assertEqual(launch.phase, "launching")
+        self.assertFalse(launch.observe((120, 100)))
+        self.assertEqual(launch.phase, "queue")
+
+    def test_unknown_without_launch_request_is_not_queue(self):
+        from src.cloud.start_game import CloudLaunchState
+
+        launch = CloudLaunchState()
+        launch.observe(None)
+        launch.observe(None)
+        self.assertEqual(launch.phase, "launching")
+
+    def test_cancel_suspends_launch_until_next_wait(self):
+        import asyncio
+
+        from src.cloud.session import wait_for_cloud_stream
+        from src.cloud.start_game import CloudLaunchState
+
+        launch = CloudLaunchState()
+        launch.clicked(0)
+        controller = SimpleNamespace(start_timeout=3, exit_event=Mock(is_set=lambda: False), _cancelled=lambda: True)
+        capture = SimpleNamespace(connected=lambda: True, loop=SimpleNamespace(is_running=lambda: True),
+                                  page=object(), run_in_loop=asyncio.run, _ef_cloud_launch_state=launch)
+        self.assertFalse(wait_for_cloud_stream(controller, capture))
+        self.assertTrue(launch.suspended)
+        launch.resume()
+        self.assertFalse(launch.suspended)
+        self.assertTrue(launch.requested)
+        self.assertEqual(launch.attempts, 0)
+
+    def test_acknowledged_unknown_queue_does_not_consume_timeout(self):
+        import asyncio
+
+        from src.cloud.session import wait_for_cloud_stream
+        from src.cloud.start_game import CloudLaunchState
+
+        clock = [0.0]
+        launch = CloudLaunchState()
+        launch.clicked(0)
+        launch.observe(None)
+        launch.observe(None)
+        states = AsyncMock(side_effect=["unknown"] * 5 + ["stream"])
+        controller = SimpleNamespace(start_timeout=3, exit_event=Mock(is_set=lambda: False), _cancelled=lambda: False)
+        capture = SimpleNamespace(connected=lambda: True, loop=SimpleNamespace(is_running=lambda: True),
+                                  page=object(), run_in_loop=asyncio.run, _ef_cloud_launch_state=launch)
+        with (
+            patch("src.cloud.session.cloud_page_state", states),
+            patch("src.cloud.session.time.monotonic", side_effect=lambda: clock[0]),
+            patch("src.cloud.session.time.sleep", side_effect=lambda n: clock.__setitem__(0, clock[0] + n)),
+        ):
+            self.assertTrue(wait_for_cloud_stream(controller, capture))
+        self.assertGreater(clock[0], controller.start_timeout)
+
+    def test_start_timeout_resumes_when_button_returns(self):
+        import asyncio
+
+        from src.cloud.session import wait_for_cloud_stream
+        from src.cloud.start_game import CloudLaunchState
+
+        clock = [0.0]
+        launch = CloudLaunchState()
+        launch.clicked(0)
+        launch.observe(None)
+        launch.observe(None)
+
+        async def page_state(_page):
+            if clock[0] == 8:
+                launch.observe((100, 100))
+                launch.observe((100, 100))
+            return "unknown"
+
+        controller = SimpleNamespace(start_timeout=3, exit_event=Mock(is_set=lambda: False), _cancelled=lambda: False)
+        capture = SimpleNamespace(connected=lambda: True, loop=SimpleNamespace(is_running=lambda: True),
+                                  page=object(), run_in_loop=asyncio.run, _ef_cloud_launch_state=launch)
+        with (
+            patch("src.cloud.session.cloud_page_state", page_state),
+            patch("src.cloud.session.time.monotonic", side_effect=lambda: clock[0]),
+            patch("src.cloud.session.time.sleep", side_effect=lambda n: clock.__setitem__(0, clock[0] + n)),
+        ):
+            self.assertFalse(wait_for_cloud_stream(controller, capture))
+        self.assertGreaterEqual(clock[0], 11)
+
     def test_queue_does_not_consume_start_timeout(self):
         import asyncio
 
@@ -239,7 +360,8 @@ class BrowserInputTest(unittest.IsolatedAsyncioTestCase):
         for state in ("stream", "queue", "starting", "login", "unknown"):
             page = SimpleNamespace(url=url, is_closed=lambda: False, screenshot=AsyncMock(return_value=b"png"),
                                    mouse=SimpleNamespace(click=AsyncMock()))
-            capture = SimpleNamespace(page=page, config={"url": url}, exit_event=asyncio.Event())
+            capture = SimpleNamespace(page=page, config={"url": url}, exit_event=asyncio.Event(),
+                                      _ef_cloud_launch_state=start_game.CloudLaunchState())
 
             async def sleep(_, page=page, capture=capture):
                 if page.screenshot.await_count >= 2:

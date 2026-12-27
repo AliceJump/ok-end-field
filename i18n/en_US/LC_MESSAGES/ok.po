@@ -4017,3 +4017,6 @@ msgstr "Cloud game resolution"
 
 msgid "切换后自动重启浏览器"
 msgstr "The browser restarts when you change the resolution"
+
+msgid "排队中"
+msgstr "In queue"
