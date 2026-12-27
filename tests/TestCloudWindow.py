@@ -6,6 +6,16 @@ from src.cloud.window import MAX_MEASUREMENT_FAILURES, CloudWindowFitter, Invali
 
 
 class TestCloudWindow(unittest.TestCase):
+    def test_resolution_round_trip_keeps_only_browser_chrome(self):
+        width, height = 1296, 815
+        for viewport in ((1920, 1080), (1600, 900), (1280, 720)):
+            result = window_adjustment(
+                (0, 0, width, height), (8, 0), (width - 16, height - 8), (8, 87),
+                viewport, (0, 0, 2560, 1440), (width - 16, height - 95),
+            )
+            width, height = viewport[0] + 16, viewport[1] + 95
+            self.assertEqual(result, (0, 0, width, height))
+
     def test_renderer_smaller_than_client_area(self):
         result = window_adjustment(
             (0, 0, 1940, 1168),
