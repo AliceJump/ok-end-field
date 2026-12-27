@@ -115,15 +115,17 @@ class TestDailyBattleToEnd(unittest.TestCase):
         for stamina, permit, expected, clicks in [
             (120, True, 40, [1, 2]),
             (120, False, 80, [1, 2]),
-            (40, True, 0, [1]),
+            (40, True, 0, []),
         ]:
             with self.subTest(stamina=stamina, permit=permit):
                 task = Mock(_battle_stage_cost=40, battle_ctx=BattleContext(left_ticket=stamina))
                 task.config = {BattleTask.CFG_DOUBLE_CLAIM: True}
                 task.CFG_DOUBLE_CLAIM = BattleTask.CFG_DOUBLE_CLAIM
-                task._select_claim_multiplier = lambda task=task: BattleTask._select_claim_multiplier(task)
+                task._select_claim_multiplier = lambda double, task=task: BattleTask._select_claim_multiplier(
+                    task, double
+                )
                 task.wait_feature.return_value = 1
-                task.find_one.side_effect = lambda feature, **kw: 2 if feature == fL.battle_cost_x2 else True
+                task.find_one.side_effect = lambda feature, **kw: 2 if feature == fL.battle_cost_x2 else 1
                 task.frame = np.zeros((1080, 1920, 3), dtype=np.uint8)
 
                 def box(x, y, right, bottom):

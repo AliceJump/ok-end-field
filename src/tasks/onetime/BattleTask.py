@@ -1233,22 +1233,11 @@ class BattleTask(Common, MapMixin, ZipLineMixin, BattleMixin):
                 return found
         return None
 
-    def _select_claim_multiplier(self):
-        single = self.wait_feature(feature=fL.battle_cost_x1, time_out=2, horizontal_variance=0.3)
+    def _select_claim_multiplier(self, double):
+        single = self.find_one(feature=fL.battle_cost_x1, horizontal_variance=0.3)
         if not single:
             self.mark_task_failure("未找到单倍领取选项")
             return 0
-        if (
-            not self.config.get(self.CFG_DOUBLE_CLAIM, False)
-            or self.battle_ctx.left_ticket < 2 * self._battle_stage_cost
-        ):
-            self.click(single)
-            return 1
-
-        double = self.find_one(feature=fL.battle_cost_x2, horizontal_variance=0.3)
-        if not double:
-            self.click(single)
-            return 1
 
         # 两个单选框底色不同，分别以本次未选择时的中心颜色为基准。
         indicators = [self.box_of_screen(1323 / 1920, (y - 4) / 1080, 1331 / 1920, (y + 4) / 1080) for y in (475, 657)]
@@ -1279,19 +1268,18 @@ class BattleTask(Common, MapMixin, ZipLineMixin, BattleMixin):
 
     def get_claim(self):
         """
-        领取本轮战斗奖励，并判断剩余理智是否足够继续挑战。
+        执行一次领奖操作，并返回剩余理智。
 
         逻辑：
-        1. 等待界面稳定，未检测到领奖页时按 F 重试，超时则结束。
-        2. 默认选择单倍。开启优先双倍且理智足够时，先选单倍再尝试双倍。
-           双倍未选中时回退单倍，无法确认倍率时停止领取。
-        3. 按本轮倍率计算预计消耗，理智足够时点击领取。
-        4. 按单倍消耗判断能否继续，剩余理智只够单倍时仍可再挑战一次。
+        1. 等待界面稳定，并找到“可领取”提示。
+        2. 默认单倍领取。优先双倍时按选中状态确认倍率，双倍不可用则回退单倍。
+        3. 扣除本轮理智，判断剩余理智是否足够。
+        4. 点击“领取”，记录领取状态。
 
         返回：
-            int: 能继续挑战时返回扣除本轮消耗后的预计剩余理智。
-            领奖失败或不足下一轮单倍消耗时返回 0，表示停止常规刷取。
+            int: 扣掉本轮消耗理智后的剩余理智，如果理智不足则返回 0。
         """
+        self.log_info(f"领取奖励,当前理智: {self.battle_ctx.left_ticket}, 单倍消耗理智: {self._battle_stage_cost}")
         self.wait_ui_stable(refresh_interval=1)
         start_time = self.active_time()
 
@@ -1302,13 +1290,31 @@ class BattleTask(Common, MapMixin, ZipLineMixin, BattleMixin):
             self.press_key("f", down_time=0.2)
             self.wait_ui_stable(refresh_interval=1)
 
-        multiplier = self._select_claim_multiplier()
-        if not multiplier:
+        # 本轮默认消耗理智
+        need_ticket_number = self._battle_stage_cost
+
+        double = None
+        if self.config.get(self.CFG_DOUBLE_CLAIM, False) and self.battle_ctx.left_ticket >= 2 * need_ticket_number:
+            double = self.find_one(feature=fL.battle_cost_x2, horizontal_variance=0.3)
+        if double:
+            multiplier = self._select_claim_multiplier(double)
+            if not multiplier:
+                return 0
+            need_ticket_number *= multiplier
+        elif not self.wait_click_feature(
+            feature=fL.battle_cost_x1,
+            time_out=2,
+            horizontal_variance=0.3,
+            raise_if_not_found=False,
+        ):
+            self.mark_task_failure("未找到 '获得奖励' 按钮, 任务失败")
             return 0
-        cost = self._battle_stage_cost * multiplier
-        sum_ticket_number = self.battle_ctx.left_ticket - cost
+
+        # 扣除本轮消耗理智
+        sum_ticket_number = self.battle_ctx.left_ticket - need_ticket_number
+        self.log_info(f"扣除本轮消耗理智: {need_ticket_number}, 剩余理智: {sum_ticket_number}")
         if sum_ticket_number < 0:
-            return 0
+            return 0  # 理智不足，不能继续
 
         # 点击“领取”，失败则返回0
         self.next_frame()
@@ -1320,8 +1326,16 @@ class BattleTask(Common, MapMixin, ZipLineMixin, BattleMixin):
         ):
             self.mark_task_failure("领取失败")
             return 0
-        self.log_info(f"领取倍率: {multiplier}, 扣除理智: {cost}, 剩余理智: {sum_ticket_number}")
-        return sum_ticket_number if sum_ticket_number >= self._battle_stage_cost else 0
+        # 预测下一轮是否还能继续
+        next_sum = sum_ticket_number - self._battle_stage_cost
+        self.log_info(f"下一轮最低消耗理智: {self._battle_stage_cost}, 预测下一轮剩余理智: {next_sum}")
+
+        if next_sum < 0:
+            self.log_info("下一轮理智不足，无法继续")
+            return 0
+        else:
+            # 返回本轮剩余理智，不返回next_sum，因为减耗只用于判断下一轮可否继续
+            return sum_ticket_number
 
     def run(self):
         self.ensure_main(time_out=420)
