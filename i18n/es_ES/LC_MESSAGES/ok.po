@@ -4146,3 +4146,98 @@ msgstr "Selecciona las tareas de combate de la rutina diaria."
 
 msgid "⭐战争回响"
 msgstr "⭐Ecos de guerra"
+
+msgid "抽卡道具优先"
+msgstr "Priorizar objetos de reclutamiento"
+
+msgid "抽卡优先策略"
+msgstr "Prioridad de los objetos de reclutamiento"
+
+msgid "查看说明"
+msgstr "Ver detalles"
+
+msgid "为什么要等到最后一页才花信用买材料？"
+msgstr "¿Por qué esperar a la última página para comprar materiales?"
+
+msgid ""
+"体力用不完、材料也不缺时，普通商品再便宜，买了也没多少收益。武库配额和嵌晶玉更难攒，信用留给抽卡资源更划算。\n"
+"\n"
+"最后一次刷新要花 200 信用，还得留 420 买道具。手里刚好有 620 时，花 1 信用买材料就只剩 619，会少一次刷出抽卡资源的机会。所以刷满四次前，普通商品只领免费的。\n"
+"\n"
+"明天最多能带走 300 信用。刷满四次、买完抽卡道具后，多出来的信用才用来买材料。比如还剩 350，最多花 50。"
+msgstr ""
+"Si te sobran energía y materiales, guarda los créditos para los boletos de Arsenal y el oroberilio, que son más difíciles de conseguir.\n"
+"\n"
+"La última actualización cuesta 200 créditos y hay que reservar otros 420 para un objeto. Si tienes justo 620 y gastas 1, te quedan 619 y pierdes una oportunidad de encontrar objetos de reclutamiento. Hasta completar las cuatro actualizaciones, solo se recogen otros productos si son gratuitos.\n"
+"\n"
+"Puedes guardar hasta 300 créditos para mañana. Tras las cuatro actualizaciones y la compra de todos los objetos de reclutamiento, solo se gasta el excedente en materiales. Si quedan 350, se gastan como máximo 50."
+
+msgid "知道了"
+msgstr "Entendido"
+
+msgid "优先买武库配额和嵌晶玉，免费商品照领。四次刷新分别需要至少 500、540、580、620 信用。刷满四次并买完抽卡道具后，自动用超过 300 的部分买普通商品。"
+msgstr "Compra primero boletos de Arsenal y oroberilio, y recoge los productos gratuitos. Las actualizaciones requieren saldos mínimos de 500, 540, 580 y 620 créditos. Tras las cuatro actualizaciones y las compras de reclutamiento, solo se gasta en otros productos lo que supere los 300 créditos."
+
+msgid "原策略每次购买后，若余额小于或等于此值，就停止采购。"
+msgstr "La estrategia original comprueba el saldo tras el lote de productos prioritarios y rebajados, y luego tras cada compra restante. Se detiene si el saldo es igual o inferior a este valor."
+
+msgid ""
+"按「买信用商店」的设置采购。抽卡道具优先默认关闭。\n"
+"开启后优先买武库配额和嵌晶玉，刷满四次后才用超过 300 的信用买普通商品。"
+msgstr ""
+"Usa los ajustes de la tienda de crédito. La prioridad de los objetos de reclutamiento está desactivada por defecto.\n"
+"Al activarla, se compran primero boletos de Arsenal y oroberilio. Solo tras cuatro actualizaciones se gasta en otros productos lo que supere los 300 créditos."
+
+msgid "信用商店警告"
+msgstr "Aviso de la tienda de crédito"
+
+msgid "未能核实信用余额"
+msgstr "No se pudo verificar el saldo de créditos"
+
+msgid "未能返回信用交易所"
+msgstr "No se pudo volver a la tienda de crédito"
+
+msgid "未知"
+msgstr "Desconocido"
+
+msgid "信用商店已停止。{reason}。上次核实余额 {credit}，请手动接管。"
+msgstr "Se detuvieron las compras en la tienda de crédito. {reason}. Último saldo confirmado: {credit}. Continúa manualmente."
+
+msgid "未能核实{item}的价格"
+msgstr "No se pudo verificar el precio de {item}"
+
+msgid "未找到商品确认按钮"
+msgstr "No se encontró el botón para confirmar la compra"
+
+msgid "购买后信用变动与价格不符，未重复购买"
+msgstr "El cambio de saldo no coincide con el precio. No se repitió la compra"
+
+msgid "购买成功: {name}，消耗信用: {cost}，剩余信用: {credit}"
+msgstr "Compra de {name} por {cost} créditos. Saldo: {credit}"
+
+msgid "普通商品"
+msgstr "Producto normal"
+
+msgid "未能确认免费商品已领取"
+msgstr "No se pudo confirmar la recogida del producto gratuito"
+
+msgid "第{round}次刷新需留 {needed} 信用（刷新 {fee} 加道具 {reserve}），还差 {gap}"
+msgstr "La actualización {round} requiere {needed} créditos ({fee} para actualizar y {reserve} para un objeto). Faltan {gap}"
+
+msgid "{item}售价 {cost}，还差 {gap}"
+msgstr "{item} cuesta {cost} créditos. Faltan {gap}"
+
+msgid "信用商店四次刷新已用完，剩余 {credit} 信用。"
+msgstr "Se han usado las cuatro actualizaciones de la tienda. Quedan {credit} créditos."
+
+msgid "未找到刷新按钮"
+msgstr "No se encontró el botón de actualización"
+
+msgid "未能核实刷新费用"
+msgstr "No se pudo verificar el coste de la actualización"
+
+msgid "刷新后信用变动与费用不符，未重复刷新"
+msgstr "El cambio de saldo no coincide con el coste de la actualización. No se repitió la actualización"
+
+msgid "信用商店刷新成功，消耗信用: {cost}，剩余信用: {credit}"
+msgstr "Tienda de crédito actualizada por {cost} créditos. Saldo: {credit}"

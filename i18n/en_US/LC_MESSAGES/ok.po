@@ -4008,3 +4008,98 @@ msgstr "Select the combat tasks to run in Daily Routine."
 
 msgid "⭐战争回响"
 msgstr "⭐War Echoes"
+
+msgid "抽卡道具优先"
+msgstr "Prioritize draw items"
+
+msgid "抽卡优先策略"
+msgstr "Draw item priority"
+
+msgid "查看说明"
+msgstr "View details"
+
+msgid "为什么要等到最后一页才花信用买材料？"
+msgstr "Why wait until the last page to buy materials?"
+
+msgid ""
+"体力用不完、材料也不缺时，普通商品再便宜，买了也没多少收益。武库配额和嵌晶玉更难攒，信用留给抽卡资源更划算。\n"
+"\n"
+"最后一次刷新要花 200 信用，还得留 420 买道具。手里刚好有 620 时，花 1 信用买材料就只剩 619，会少一次刷出抽卡资源的机会。所以刷满四次前，普通商品只领免费的。\n"
+"\n"
+"明天最多能带走 300 信用。刷满四次、买完抽卡道具后，多出来的信用才用来买材料。比如还剩 350，最多花 50。"
+msgstr ""
+"If you have plenty of stamina and materials, save credits for Arsenal Tickets and Oroberyl. Both are harder to get.\n"
+"\n"
+"The last refresh costs 200 credits. You need another 420 for a draw item. If you have exactly 620, spending even 1 leaves 619 and costs you a chance to find draw items. Until all four refreshes are used, only free items are claimed alongside draw items.\n"
+"\n"
+"You can carry over up to 300 credits. After all four refreshes and all draw purchases, only the excess goes toward materials. With 350 left, you can spend up to 50."
+
+msgid "知道了"
+msgstr "Got it"
+
+msgid "优先买武库配额和嵌晶玉，免费商品照领。四次刷新分别需要至少 500、540、580、620 信用。刷满四次并买完抽卡道具后，自动用超过 300 的部分买普通商品。"
+msgstr "Buy Arsenal Tickets and Oroberyl first and claim free items. Refreshes require at least 500, 540, 580 and 620 credits, respectively. After all four refreshes and all draw purchases, only credits above 300 are spent on other items."
+
+msgid "原策略每次购买后，若余额小于或等于此值，就停止采购。"
+msgstr "The original strategy checks the balance after the batch of priority and discounted items, then after each remaining purchase. It stops at or below this amount."
+
+msgid ""
+"按「买信用商店」的设置采购。抽卡道具优先默认关闭。\n"
+"开启后优先买武库配额和嵌晶玉，刷满四次后才用超过 300 的信用买普通商品。"
+msgstr ""
+"Uses the Credit Store purchase settings. Draw item priority is off by default.\n"
+"When enabled, Arsenal Tickets and Oroberyl come first. Only credits above 300 are spent on other items after all four refreshes."
+
+msgid "信用商店警告"
+msgstr "Credit Store warning"
+
+msgid "未能核实信用余额"
+msgstr "Could not verify the credit balance"
+
+msgid "未能返回信用交易所"
+msgstr "Could not return to the Credit Store"
+
+msgid "未知"
+msgstr "Unknown"
+
+msgid "信用商店已停止。{reason}。上次核实余额 {credit}，请手动接管。"
+msgstr "Credit Store stopped. {reason}. Last confirmed balance: {credit}. Please take over manually."
+
+msgid "未能核实{item}的价格"
+msgstr "Could not verify the price of {item}"
+
+msgid "未找到商品确认按钮"
+msgstr "Purchase confirmation button not found"
+
+msgid "购买后信用变动与价格不符，未重复购买"
+msgstr "The balance change did not match the price. Purchase not retried"
+
+msgid "购买成功: {name}，消耗信用: {cost}，剩余信用: {credit}"
+msgstr "Bought {name} for {cost} credits. Balance: {credit}"
+
+msgid "普通商品"
+msgstr "Regular item"
+
+msgid "未能确认免费商品已领取"
+msgstr "Could not confirm that the free item was claimed"
+
+msgid "第{round}次刷新需留 {needed} 信用（刷新 {fee} 加道具 {reserve}），还差 {gap}"
+msgstr "Refresh {round} requires {needed} credits ({fee} for the refresh and {reserve} for an item). You need {gap} more"
+
+msgid "{item}售价 {cost}，还差 {gap}"
+msgstr "{item} costs {cost} credits. You need {gap} more"
+
+msgid "信用商店四次刷新已用完，剩余 {credit} 信用。"
+msgstr "All four Credit Store refreshes used. Remaining credits: {credit}."
+
+msgid "未找到刷新按钮"
+msgstr "Refresh button not found"
+
+msgid "未能核实刷新费用"
+msgstr "Could not verify the refresh cost"
+
+msgid "刷新后信用变动与费用不符，未重复刷新"
+msgstr "The balance change did not match the refresh cost. Refresh not retried"
+
+msgid "信用商店刷新成功，消耗信用: {cost}，剩余信用: {credit}"
+msgstr "Credit Store refreshed for {cost} credits. Balance: {credit}"

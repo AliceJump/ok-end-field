@@ -45,7 +45,7 @@ def extract_strategy_tags(task_name: str, task_obj: Any) -> list[str]:
         if stage:
             tags.append(f"副本: {stage}")
     elif task_name == "买信用商店":
-        tags.append("自动兑换")
+        tags.append("抽卡道具优先" if cfg.get("抽卡道具优先") is True else "自动兑换")
     elif task_name == "地区建设":
         tags.append("全基建巡检")
     elif task_name == "送礼":
