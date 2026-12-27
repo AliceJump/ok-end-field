@@ -134,6 +134,57 @@ class CloudResolutionTest(unittest.TestCase):
 
 
 class CloudEntryTest(unittest.TestCase):
+    def test_gap_discards_old_samples_and_slow_capture_can_recover(self):
+        from src.cloud.entry import EntryButtonWindow
+
+        button = SimpleNamespace(x=1824, y=988, width=17, height=13)
+        for step, frames in ((0.1, 10), (0.3, 5)):
+            with self.subTest(step=step):
+                window = EntryButtonWindow(8)
+                window.add(0, None)
+                for i in range(frames):
+                    self.assertIsNone(window.add(2 + step * i, button))
+                self.assertIs(window.add(2 + step * frames, button), button)
+
+    def test_only_initial_entry_can_finish_confirming_a_late_button(self):
+        from src.cloud.entry import wait_entry_button
+        from src.core.BaseEfTask import BaseEfTask
+
+        button = SimpleNamespace(x=1824, y=988, width=17, height=13)
+        def simulate(timeout, recovery):
+            task = Mock(width=1920)
+            task.executor.exit_event.is_set.return_value = False
+            task.wait_until = BaseEfTask.wait_until.__get__(task)
+            now = 0.0
+
+            def sleep(duration):
+                nonlocal now
+                now += duration
+
+            def next_frame():
+                nonlocal now
+                if now and recovery is not None:
+                    now = max(now, recovery)
+                return task.frame
+
+            task.sleep.side_effect = sleep
+            task.active_time.side_effect = lambda: now
+            task.next_frame.side_effect = next_frame
+            task.find_one.side_effect = lambda *a, **kw: button if recovery is not None and now >= recovery else None
+            result = wait_entry_button(task, "give_gift", "region", time_out=timeout)
+            return result, now
+
+        cases = ((10, 0, 1), (10, 6, 7), (10, 9.4, 10.4), (10, None, None), (1.5, 1.2, None))
+        for timeout, recovery, click_at in cases:
+            with self.subTest(timeout=timeout, recovery=recovery):
+                result, elapsed = simulate(timeout, recovery)
+                if click_at is None:
+                    self.assertIsNone(result)
+                    self.assertLessEqual(elapsed, timeout + 0.11)
+                else:
+                    self.assertIs(result, button)
+                    self.assertAlmostEqual(elapsed, click_at)
+
     def test_window_accepts_intermittent_hits_at_consistent_position(self):
         from src.cloud.entry import EntryButtonWindow
 
