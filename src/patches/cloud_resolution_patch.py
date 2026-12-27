@@ -7,21 +7,32 @@ from src.cloud.resolution import RESOLUTIONS, load_resolution, resolution_key, s
 _installed = False
 
 
-def restart_cloud_browser(manager, size):
-    """Recreate the capture and interaction with the new viewport on the device worker."""
+def cloud_browser_open(manager):
+    from ok.device.capture_methods.browser import BrowserCaptureMethod
+
+    capture = getattr(manager, "capture_method", None)
+    return isinstance(capture, BrowserCaptureMethod) and capture.connected()
+
+
+def resize_cloud_browser(manager, size):
+    """Resize an existing page without starting or closing a browser."""
     from src.cloud.device import browser_selected
 
-    if not browser_selected(manager):
+    if not browser_selected(manager) or not cloud_browser_open(manager):
         return
     capture = manager.capture_method
-    manager.capture_method = None
-    manager.interaction = None
-    if capture is not None:
-        capture.close()
-    manager.do_start()
-    capture = manager.capture_method
-    if capture is None or not capture.connected() or capture._size != size:
-        raise RuntimeError("Cloud browser did not start with the selected resolution")
+    page = capture.page
+
+    async def resize():
+        if capture.page is not page or page.is_closed():
+            return False
+        await page.set_viewport_size({"width": size[0], "height": size[1]})
+        capture._size = size
+        capture._next_tap_check = 0.0
+        return True
+
+    if not capture.loop.is_running() or not capture.run_in_loop(resize()):
+        raise RuntimeError("Could not resize the existing cloud browser")
 
 
 def install_cloud_resolution_settings():
@@ -46,7 +57,7 @@ def install_cloud_resolution_settings():
     original_init = ConnectionPopover.__init__
     original_refresh = ConnectionPopover._refresh_device_state
 
-    class RestartNotifier(QObject):
+    class ResizeNotifier(QObject):
         finished = Signal(object)
 
         def __init__(self, owner):
@@ -56,7 +67,7 @@ def install_cloud_resolution_settings():
 
         @Slot(object)
         def on_finished(self, error):
-            self.owner._cloud_restart_pending = False
+            self.owner._cloud_resize_pending = False
             self.owner._refresh_device_state()
             if error:
                 QMessageBox.warning(self.owner.window(), ui_tr("云游戏分辨率"), str(error))
@@ -70,10 +81,9 @@ def install_cloud_resolution_settings():
         layout.addWidget(Label(ui_tr("云游戏分辨率"), "secondary"))
         combo = ComboBox([f"{w}×{h}" for w, h in RESOLUTIONS], row)
         combo.setCurrentIndex(RESOLUTIONS.index(saved_resolution(saved)))
-        combo.setToolTip(ui_tr("切换后自动重启浏览器"))
         layout.addWidget(combo, 1)
-        self._cloud_restart_pending = False
-        self._cloud_restart_notifier = RestartNotifier(self)
+        self._cloud_resize_pending = False
+        self._cloud_resize_notifier = ResizeNotifier(self)
 
         def save(index):
             if not 0 <= index < len(RESOLUTIONS):
@@ -89,19 +99,19 @@ def install_cloud_resolution_settings():
             if manager is not None:
                 manager.browser_config["resolution"] = size
                 manager.update_browser_device()
-            if manager is not None and browser_selected(manager):
-                self._cloud_restart_pending = True
-                notifier = self._cloud_restart_notifier
+            if manager is not None and browser_selected(manager) and cloud_browser_open(manager):
+                self._cloud_resize_pending = True
+                notifier = self._cloud_resize_notifier
 
-                def restart():
+                def resize():
                     error = None
                     try:
-                        restart_cloud_browser(manager, size)
+                        resize_cloud_browser(manager, size)
                     except Exception as exc:
                         error = exc
                     notifier.finished.emit(error)
 
-                if not manager.handler.post(restart):
+                if not manager.handler.post(resize):
                     notifier.finished.emit(RuntimeError("Device manager is unavailable"))
             self._refresh_device_state()
             self.changed.emit()
@@ -120,7 +130,7 @@ def install_cloud_resolution_settings():
             from ok import og
 
             row.setVisible(browser_selected(og.device_manager))
-            row.setEnabled(og.executor.paused and not getattr(self, "_cloud_restart_pending", False))
+            row.setEnabled(og.executor.paused and not getattr(self, "_cloud_resize_pending", False))
             if self.isVisible():
                 self.reposition()
         return result

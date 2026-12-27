@@ -93,7 +93,7 @@ def measure_cloud_window(capture, hwnd):
         win32gui.ClientToScreen(hwnd, (0, 0)),
         (cw, ch),
         renderer[:2],
-        capture.config["resolution"],
+        capture._size,
         monitor["Monitor"],
         (renderer[2] - renderer[0], renderer[3] - renderer[1]),
     )
@@ -122,6 +122,7 @@ class CloudWindowFitter:
 
     def __init__(self):
         self.process = None
+        self.viewport = None
         self.completed = set()
         self.pending = set()
         self.failures = {}
@@ -131,6 +132,13 @@ class CloudWindowFitter:
         process = getattr(getattr(capture, "browser", None), "_process", None)
         if process is not self.process:
             self.process = process
+            self.completed.clear()
+            self.pending.clear()
+            self.failures.clear()
+            self.adjustments.clear()
+        viewport = getattr(capture, "_size", None)
+        if viewport != self.viewport:
+            self.viewport = viewport
             self.completed.clear()
             self.pending.clear()
             self.failures.clear()

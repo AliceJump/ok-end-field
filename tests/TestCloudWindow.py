@@ -74,6 +74,19 @@ class TestCloudWindow(unittest.TestCase):
             fitter.check(capture)
             self.assertEqual(adjust.call_count, 2)
 
+    def test_viewport_change_refits_existing_window(self):
+        capture = SimpleNamespace(hwnd=20, _size=(1920, 1080), browser=SimpleNamespace(_process=SimpleNamespace(pid=10)))
+        fitter = CloudWindowFitter()
+        with (
+            patch("src.cloud.window.ready_window", return_value=True),
+            patch("src.cloud.window.adjust_cloud_window", return_value=False) as adjust,
+        ):
+            fitter.check(capture)
+            fitter.check(capture)
+            capture._size = (1280, 720)
+            fitter.check(capture)
+            self.assertEqual(adjust.call_count, 2)
+
     def test_already_fitted_window_is_left_alone(self):
         capture = SimpleNamespace(hwnd=20, browser=SimpleNamespace(_process=SimpleNamespace(pid=10)))
         fitter = CloudWindowFitter()
@@ -177,6 +190,7 @@ class TestCloudWindow(unittest.TestCase):
             hwnd=1,
             connected=lambda: True,
             config={"resolution": (1920, 1080)},
+            _size=(1920, 1080),
             get_viewport_rect=Mock(),
         )
         gui = Mock()

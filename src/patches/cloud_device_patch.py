@@ -31,10 +31,12 @@ def install_cloud_device_patch():
 
     from ok.device.DeviceManager import DeviceManager
     from src.cloud.start_game import install_cloud_start_game
+    from src.cloud.startup import install_cloud_launch_gate
     from src.patches.cloud_resolution_patch import install_cloud_resolution_settings
 
     install_cloud_device_label_patch()
     install_cloud_resolution_settings()
+    install_cloud_launch_gate()
     install_cloud_start_game()
 
     stop = DeviceManager.stop_hwnd

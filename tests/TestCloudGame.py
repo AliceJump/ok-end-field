@@ -11,6 +11,74 @@ def make_executor(device):
     return SimpleNamespace(device_manager=manager, interaction=Mock(), reset_scene=Mock())
 
 
+class CloudStartupTest(unittest.TestCase):
+    def test_browser_launch_requires_explicit_start(self):
+        from ok.core.start_controller import StartController
+        from ok.device.capture_methods.browser import BrowserCaptureMethod
+        from src.cloud.startup import install_cloud_launch_gate
+
+        launches = []
+        browser = object.__new__(BrowserCaptureMethod)
+        browser.page = None
+        browser._size = (1920, 1080)
+        browser.config = {"resolution": (1280, 720)}
+
+        def start_run(controller):
+            browser.start_browser()
+            return True
+
+        with (
+            patch.object(StartController, "_do_start", start_run),
+            patch.object(BrowserCaptureMethod, "start_browser", lambda capture: launches.append(capture)),
+        ):
+            install_cloud_launch_gate()
+            browser.start_browser()
+            self.assertEqual(launches, [])
+            self.assertTrue(StartController._do_start(object()))
+            self.assertEqual(launches, [browser])
+            self.assertEqual(browser._size, (1280, 720))
+            browser.start_browser()
+            self.assertEqual(launches, [browser])
+
+    def test_launch_permission_is_restored_on_error(self):
+        from src.cloud.startup import _launch_allowed, allow_cloud_launch
+
+        with self.assertRaises(RuntimeError):
+            with allow_cloud_launch():
+                self.assertTrue(_launch_allowed.get())
+                raise RuntimeError()
+        self.assertFalse(_launch_allowed.get())
+
+
+class CloudResolutionTest(unittest.TestCase):
+    def test_resize_existing_page_never_starts_or_closes_browser(self):
+        import asyncio
+
+        from src.patches.cloud_resolution_patch import resize_cloud_browser
+
+        page = SimpleNamespace(is_closed=lambda: False, set_viewport_size=AsyncMock())
+        capture = SimpleNamespace(page=page, _size=(1920, 1080), _next_tap_check=10,
+                                  loop=SimpleNamespace(is_running=lambda: True), run_in_loop=asyncio.run,
+                                  close=Mock())
+        manager = SimpleNamespace(get_preferred_device=lambda: {"device": "browser"},
+                                  capture_method=capture, do_start=Mock())
+        with patch("src.patches.cloud_resolution_patch.cloud_browser_open", return_value=True):
+            resize_cloud_browser(manager, (1280, 720))
+        page.set_viewport_size.assert_awaited_once_with({"width": 1280, "height": 720})
+        self.assertEqual(capture._size, (1280, 720))
+        capture.close.assert_not_called()
+        manager.do_start.assert_not_called()
+
+    def test_closed_browser_is_never_started_by_resize(self):
+        from src.patches.cloud_resolution_patch import resize_cloud_browser
+
+        manager = SimpleNamespace(get_preferred_device=lambda: {"device": "browser"},
+                                  capture_method=None, do_start=Mock())
+        with patch("src.patches.cloud_resolution_patch.cloud_browser_open", return_value=False):
+            resize_cloud_browser(manager, (1280, 720))
+        manager.do_start.assert_not_called()
+
+
 class CloudEntryTest(unittest.TestCase):
     def test_window_accepts_intermittent_hits_at_consistent_position(self):
         from src.cloud.entry import EntryButtonWindow
