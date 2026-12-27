@@ -291,36 +291,83 @@ class TestOkScript3SkinAdaptation(unittest.TestCase):
         box.plus_button.click()
         config.__setitem__.assert_called_once_with("x", -0.75)
 
-    def test_cloud_resize_ignores_success_from_a_replaced_page(self):
+    def test_cloud_resize_validates_page_and_size_before_saving(self):
+        from src.cloud.resolution import RESOLUTIONS
+
+        for scenario in ("normal", "replaced", "wrong_size", "closed"):
+            with self.subTest(scenario=scenario):
+                host = QWidget()
+                self.addCleanup(host.deleteLater)
+                popover = ConnectionPopover(host)
+                combo = popover._cloud_resize_notifier.combo
+                original = combo.currentIndex()
+                target = (original + 1) % len(RESOLUTIONS)
+                manager = MagicMock()
+                manager.get_preferred_device.return_value = {"device": "browser"}
+                page = SimpleNamespace(closed=False)
+                page.is_closed = lambda: page.closed
+                manager.capture_method = SimpleNamespace(page=page, _size=RESOLUTIONS[original])
+                og.device_manager = manager
+                with (
+                    patch.object(popover, "_refresh_device_state"),
+                    patch("src.patches.cloud_resolution_patch.cloud_browser_open", return_value=True),
+                    patch("src.patches.cloud_resolution_patch.resize_cloud_browser", return_value=True),
+                    patch("PySide6.QtWidgets.QMessageBox.warning") as warning,
+                    patch("src.patches.cloud_resolution_patch.apply_cloud_resolution", return_value=None) as save,
+                ):
+                    combo.setCurrentIndex(target)
+                    combo.activated.emit(target)
+                    worker = threading.Thread(target=manager.handler.post.call_args.args[0])
+                    worker.start()
+                    worker.join()
+                    manager.capture_method = SimpleNamespace(
+                        page=SimpleNamespace(is_closed=lambda: False) if scenario == "replaced" else page,
+                        _size=RESOLUTIONS[original] if scenario == "wrong_size" else RESOLUTIONS[target],
+                    )
+                    page.closed = scenario == "closed"
+                    self.app.processEvents()
+                    if scenario == "normal":
+                        self.assertEqual(combo.currentIndex(), target)
+                        save.assert_called_once()
+                        warning.assert_not_called()
+                    else:
+                        self.assertEqual(combo.currentIndex(), original)
+                        save.assert_not_called()
+                        warning.assert_called_once()
+
+    def test_cloud_resolution_save_failure_keeps_size_and_retries_without_resize(self):
         from src.cloud.resolution import RESOLUTIONS
 
         host = QWidget()
         self.addCleanup(host.deleteLater)
         popover = ConnectionPopover(host)
         combo = popover._cloud_resize_notifier.combo
-        original = combo.currentIndex()
-        target = (original + 1) % len(RESOLUTIONS)
+        target = (combo.currentIndex() + 1) % len(RESOLUTIONS)
         manager = MagicMock()
         manager.get_preferred_device.return_value = {"device": "browser"}
         page = SimpleNamespace(is_closed=lambda: False)
-        manager.capture_method = SimpleNamespace(page=page, _size=RESOLUTIONS[original])
+        manager.capture_method = SimpleNamespace(page=page, _size=RESOLUTIONS[combo.currentIndex()])
         og.device_manager = manager
+        save_results = iter((OSError("disk"), None))
         with (
             patch.object(popover, "_refresh_device_state"),
             patch("src.patches.cloud_resolution_patch.cloud_browser_open", return_value=True),
-            patch("src.patches.cloud_resolution_patch.resize_cloud_browser", return_value=True),
+            patch("src.patches.cloud_resolution_patch.resize_cloud_browser", return_value=True) as resize,
+            patch("src.patches.cloud_resolution_patch.apply_cloud_resolution", side_effect=lambda *args: next(save_results)) as save,
             patch("PySide6.QtWidgets.QMessageBox.warning") as warning,
-            patch.object(Config, "__setitem__") as save,
         ):
             combo.setCurrentIndex(target)
             combo.activated.emit(target)
             worker = threading.Thread(target=manager.handler.post.call_args.args[0])
             worker.start()
             worker.join()
-            manager.capture_method = SimpleNamespace(page=object(), _size=RESOLUTIONS[original])
+            manager.capture_method._size = RESOLUTIONS[target]
             self.app.processEvents()
-            self.assertEqual(combo.currentIndex(), original)
-            save.assert_not_called()
+            self.assertEqual(combo.currentIndex(), target)
+            warning.assert_called_once()
+            combo.activated.emit(target)
+            self.assertEqual(save.call_count, 2)
+            resize.assert_called_once()
             warning.assert_called_once()
 
     def test_log_export_keeps_gui_responsive_and_rejects_overlapping_jobs(self):
