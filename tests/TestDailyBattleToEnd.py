@@ -121,7 +121,7 @@ class TestDailyBattleToEnd(unittest.TestCase):
                 task.CFG_DOUBLE_CLAIM = BattleTask.CFG_DOUBLE_CLAIM
                 task._select_claim_multiplier = lambda task=task: BattleTask._select_claim_multiplier(task)
                 task.box_of_screen.side_effect = lambda *coords: coords
-                task.wait_feature.side_effect = [True, permit, True]
+                task.wait_feature.side_effect = [True, True, permit, True]
                 self.assertEqual(BattleTask.get_claim(task), expected)
                 options = [fL.battle_cost_x1 if n == 1 else fL.battle_cost_x2 for n in clicks]
                 self.assertEqual(
@@ -129,8 +129,26 @@ class TestDailyBattleToEnd(unittest.TestCase):
                     [*options, fL.skip_dialog_confirm],
                 )
                 if 2 in clicks:
-                    box = task.wait_feature.call_args_list[1].kwargs["box"]
+                    box = task.wait_feature.call_args_list[2].kwargs["box"]
                     self.assertTrue(box[0] < 1544 / 1920 < box[2] and box[1] < 658 / 1080 < box[3])
+
+    def test_missing_single_check_retries_without_claiming(self):
+        task = Mock(_battle_stage_cost=40, battle_ctx=BattleContext(left_ticket=120))
+        task._select_claim_multiplier = lambda: BattleTask._select_claim_multiplier(task)
+
+        def wait(feature, **kwargs):
+            if feature == fL.get_claim_page:
+                return True
+            self.assertEqual(feature, fL.battle_claim_checked)
+            kwargs["post_action"]()
+            return False
+
+        task.wait_feature.side_effect = wait
+        self.assertEqual(BattleTask.get_claim(task), 0)
+        task.find_one.assert_called_once_with(fL.battle_cost_x1, horizontal_variance=0.3)
+        task.click.assert_called_once_with(task.find_one.return_value)
+        task.wait_click_feature.assert_called_once()
+        task.mark_task_failure.assert_called_once()
 
     def test_gather_reward_rechecks_real_ocr_before_clicking(self):
         class Task(BattleTask):

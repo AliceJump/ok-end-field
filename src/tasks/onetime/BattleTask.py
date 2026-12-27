@@ -1234,35 +1234,37 @@ class BattleTask(Common, MapMixin, ZipLineMixin, BattleMixin):
         return None
 
     def _select_claim_multiplier(self):
-        def choose(feature):
-            return self.wait_click_feature(
+        def ensure_choose(feature, top):
+            if not self.wait_click_feature(
                 feature=feature, time_out=2, horizontal_variance=0.3, raise_if_not_found=False
+            ):
+                return False
+
+            def retry():
+                if option := self.find_one(feature, horizontal_variance=0.3):
+                    self.click(option)
+
+            # 两行分别搜索，横向覆盖带刻写券和不带刻写券的布局。
+            return self.wait_feature(
+                feature=fL.battle_claim_checked,
+                box=self.box_of_screen(0.66, top, 0.84, top + 0.10),
+                time_out=2,
+                settle_time=0.2,
+                post_action=retry,
             )
 
-        if not choose(fL.battle_cost_x1):
-            self.mark_task_failure("未找到单倍领取选项")
+        if not ensure_choose(fL.battle_cost_x1, 0.39):
+            self.mark_task_failure("未确认单倍选中，停止领取")
             return 0
         if (
             not self.config.get(self.CFG_DOUBLE_CLAIM, False)
             or self.battle_ctx.left_ticket < 2 * self._battle_stage_cost
         ):
             return 1
-
-        # 两行分别搜索，横向覆盖带刻写券和不带刻写券的布局。
-        def checked(top):
-            return self.wait_feature(
-                feature=fL.battle_claim_checked,
-                box=self.box_of_screen(0.66, top, 0.84, top + 0.10),
-                time_out=2,
-                settle_time=0.2,
-            )
-
-        if not choose(fL.battle_cost_x2):
-            return 1
-        if checked(0.56):
+        if ensure_choose(fL.battle_cost_x2, 0.56):
             return 2
         self.log_info("未确认双倍选中，回退单倍")
-        if choose(fL.battle_cost_x1) and checked(0.39):
+        if ensure_choose(fL.battle_cost_x1, 0.39):
             return 1
         self.mark_task_failure("无法确认领取倍率，停止领取")
         return 0
