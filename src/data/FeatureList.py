@@ -13,6 +13,7 @@ class FeatureList(StrEnum):
     baker_icon = "baker_icon"
     baker_page_icon = "baker_page_icon"
     battle_cost_x1 = "battle_cost_x1"
+    battle_cost_x2 = "battle_cost_x2"
     battle_gather_ok = "battle_gather_ok"
     battle_icon_akekuri = "battle_icon_akekuri"
     battle_icon_alesh = "battle_icon_alesh"

@@ -4146,3 +4146,6 @@ msgstr "Selecciona las tareas de combate de la rutina diaria."
 
 msgid "⭐战争回响"
 msgstr "⭐Ecos de guerra"
+
+msgid "优先双倍领取"
+msgstr "Preferir recompensas dobles"

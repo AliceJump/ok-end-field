@@ -5,6 +5,8 @@ from contextlib import nullcontext
 from types import SimpleNamespace
 from unittest.mock import ANY, Mock, call, patch
 
+import numpy as np
+
 from src.data.FeatureList import FeatureList as fL
 from src.data.world_map import stages_cost
 from src.tasks.mixin.navigation_detection_scope import get_navigation_detection_scope
@@ -109,6 +111,42 @@ def _make_impl(task):
 
 
 class TestDailyBattleToEnd(unittest.TestCase):
+    def test_double_claim_uses_selected_multiplier_and_keeps_last_single_run(self):
+        for stamina, permit, expected, clicks in [
+            (120, True, 40, [1, 2]),
+            (120, False, 80, [1, 2]),
+            (40, True, 0, [1]),
+        ]:
+            with self.subTest(stamina=stamina, permit=permit):
+                task = Mock(_battle_stage_cost=40, battle_ctx=BattleContext(left_ticket=stamina))
+                task.config = {BattleTask.CFG_DOUBLE_CLAIM: True}
+                task.CFG_DOUBLE_CLAIM = BattleTask.CFG_DOUBLE_CLAIM
+                task._select_claim_multiplier = lambda task=task: BattleTask._select_claim_multiplier(task)
+                task.wait_feature.return_value = 1
+                task.find_one.side_effect = lambda feature, **kw: 2 if feature == fL.battle_cost_x2 else True
+                task.frame = np.zeros((1080, 1920, 3), dtype=np.uint8)
+
+                def box(x, y, right, bottom):
+                    return Mock(
+                        crop_frame=lambda frame: frame[
+                            round(y * 1080) : round(bottom * 1080), round(x * 1920) : round(right * 1920)
+                        ]
+                    )
+
+                task.box_of_screen.side_effect = box
+
+                def click(option, task=task, permit=permit):
+                    if option == 2 and not permit:
+                        return
+                    task.frame.fill(0)
+                    y = 475 if option == 1 else 657
+                    task.frame[y - 5 : y + 5, 1322:1332] = 255
+
+                task.click.side_effect = click
+                task.wait_until.side_effect = lambda check, **kw: check()
+                self.assertEqual(BattleTask.get_claim(task), expected)
+                self.assertEqual(task.click.call_args_list, [call(option) for option in clicks])
+
     def test_gather_reward_rechecks_real_ocr_before_clicking(self):
         class Task(BattleTask):
             def __init__(self):
