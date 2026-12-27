@@ -72,7 +72,11 @@ def install_capture_backend_autostart_patch():
     @wraps(original_do_start)
     def do_start(self, *args, **kwargs):
         try:
-            if ensure_capture_backend_before_game() and logger is not None:
+            from ok import og
+
+            from src.cloud.device import browser_selected
+
+            if not browser_selected(getattr(og, "device_manager", None)) and ensure_capture_backend_before_game() and logger is not None:
                 logger.info("capture backend is ready before starting the game")
         except Exception as exc:  # 拉起失败绝不能挡住游戏
             if logger is not None:

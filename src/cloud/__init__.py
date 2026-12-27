@@ -1,0 +1,1 @@
+"""Browser cloud-game integration."""

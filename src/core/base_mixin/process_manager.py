@@ -8,6 +8,11 @@ import win32process
 
 class ProcessManager:
     def kill_game(self):
+        from src.cloud.device import browser_selected
+
+        if browser_selected(self.executor):
+            self.log_info("云游戏模式不终止本地游戏进程")
+            return
         try:
             hwnd = self.get_game_hwnd()
             if hwnd:
@@ -24,6 +29,12 @@ class ProcessManager:
 
     def kill_all_related_processes(self):
         """尝试杀死游戏进程和本软件自身进程（除当前进程外）"""
+
+        from src.cloud.device import browser_selected
+
+        if browser_selected(self.executor):
+            self.log_info("云游戏模式跳过本地进程清理")
+            return
 
         # 1. 杀死游戏进程
         try:

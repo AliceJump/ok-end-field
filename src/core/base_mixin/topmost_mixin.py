@@ -19,6 +19,8 @@ import threading
 import win32gui
 from ok.util.logger import Logger
 
+from src.cloud.device import browser_selected
+
 logger = Logger.get_logger(__name__)
 
 # ── Win32 常量 ──────────────────────────────────────────────
@@ -228,6 +230,8 @@ class TopmostMixin:
 
     def start_topmost_monitor(self) -> None:
         """启动 TOPMOST 监测线程。重复调用安全（已运行则忽略）。"""
+        if browser_selected(getattr(self, "executor", None)):
+            return
         with self._topmost_state_lock:
             if self._topmost_paused or (self._topmost_thread is not None and self._topmost_thread.is_alive()):
                 return
@@ -275,6 +279,11 @@ class TopmostMixin:
 
     def resume_topmost_monitor(self) -> None:
         """恢复监测：配置开启时重新置顶暂停前窗口，然后重启监测线程。"""
+        if browser_selected(getattr(self, "executor", None)):
+            self.stop_topmost_monitor()
+            with self._topmost_state_lock:
+                self._topmost_paused = False
+            return
         with self._topmost_state_lock:
             self._topmost_paused = False
             self._topmost_config_enabled = self._is_topmost_enabled()
@@ -357,6 +366,9 @@ class TopmostMixin:
         self._topmost_executor_paused = False
         while not self._topmost_stop_event.is_set():
             try:
+                if browser_selected(getattr(self, "executor", None)):
+                    self._restore_all_modified()
+                    return
                 if not self._sync_topmost_config():
                     self._topmost_stop_event.wait(timeout=0.2)
                     continue

@@ -13,6 +13,7 @@ import win32gui
 from ok import BaseTask, TaskDisabledException, TriggerTask, WaitFailedException
 from pynput.keyboard import Controller
 
+from src.cloud.device import browser_selected
 from src.config import config as app_config
 from src.core.base_mixin.account_override_mixin import AccountOverrideMixin
 from src.core.base_mixin.game_flow_mixin import GameFlowMixin
@@ -180,6 +181,9 @@ class BaseEfTask(
         主界面状态下 PostMessage 的 ESC 在游戏后台时可能被延迟处理，导致残留的 back
         在后续任务置顶时才生效，干扰后续任务。因此主界面时强制前置后真实按键。
         """
+        if browser_selected(self.executor):
+            self.send_key("esc", after_sleep=after_sleep)
+            return
         interaction = getattr(getattr(self, "executor", None), "interaction", None)
         if interaction is not None and hasattr(interaction, "send_key_down"):
             try:
@@ -275,6 +279,8 @@ class BaseEfTask(
 
     def get_game_hwnd(self) -> int:
         """Return the game hwnd resolved from the configured window features."""
+        if browser_selected(self.executor):
+            return 0
         hwnd = find_game_hwnd(app_config.get("windows", {}))
         if hwnd:
             return hwnd
@@ -374,6 +380,8 @@ class BaseEfTask(
 
     def click_relative(self, x, y, *args, **kwargs):
         """Click at relative screen coordinates with rounded ratios."""
+        if not args:
+            kwargs.setdefault("move_back", None)
         return super().click_relative(_round_ratio(x), _round_ratio(y), *args, **kwargs)
 
     def middle_click_relative(self, x, y, *args, **kwargs):

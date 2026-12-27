@@ -11,6 +11,7 @@ def install_startup_patches():
     from src.localization.wgc_frame_timing import install_wgc_frame_timing
     from src.patches.capture_backend_autostart_patch import install_capture_backend_autostart_patch
     from src.patches.cascade_dropdown_patch import install_cascade_dropdown_patch
+    from src.patches.cloud_device_patch import install_cloud_device_patch
     from src.patches.combat_decision_trace_patch import install_combat_decision_trace_patch
     from src.patches.conditional_rotation_patch import install_conditional_rotation_patch
     from src.patches.config_transfer_patch import install_config_transfer_patch
@@ -39,6 +40,7 @@ def install_startup_patches():
     install_no_frame_task_patch()
     install_cascade_dropdown_patch()
     install_capture_backend_autostart_patch()
+    install_cloud_device_patch()
     install_enemy_direction_recovery_patch()
     install_timed_enemy_absence_stability_patch()
     install_combat_decision_trace_patch()

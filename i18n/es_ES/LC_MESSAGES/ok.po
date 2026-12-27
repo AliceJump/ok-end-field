@@ -4146,3 +4146,9 @@ msgstr "Selecciona las tareas de combate de la rutina diaria."
 
 msgid "⭐战争回响"
 msgstr "⭐Ecos de guerra"
+
+msgid "云游戏分辨率"
+msgstr "Resolución del juego en la nube"
+
+msgid "切换后自动重启浏览器"
+msgstr "El navegador se reinicia al cambiar la resolución"
