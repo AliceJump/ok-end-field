@@ -1254,7 +1254,7 @@ class BattleTask(Common, MapMixin, ZipLineMixin, BattleMixin):
             )
 
         if not ensure_choose(fL.battle_cost_x1, 0.39):
-            self.mark_task_failure("未确认单倍选中，停止领取")
+            self.mark_task_failure("未找到 '获得奖励' 按钮, 任务失败")
             return 0
         if (
             not self.config.get(self.CFG_DOUBLE_CLAIM, False)
