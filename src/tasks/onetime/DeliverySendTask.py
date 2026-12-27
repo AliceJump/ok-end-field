@@ -1,5 +1,6 @@
 from qfluentwidgets import FluentIcon
 
+from src.cloud.device import browser_selected
 from src.data.FeatureList import FeatureList as fL
 from src.data.world_map import areas_list
 from src.icons import Icons
@@ -140,6 +141,7 @@ class DeliverySendTask(Common):
                 # 「查看报价」已直接打开报价列表，无需再装箱或等待装货动画。
                 start_index = len(steps) - 1 if self.lang.daily_routine_mixin.k_view_quote in results[0].name else 0
                 blind_spot_steps = {3}
+                cloud = browser_selected(getattr(self, "_executor", None))
 
                 sent = False
                 for i in range(start_index, len(steps)):
@@ -155,6 +157,7 @@ class DeliverySendTask(Common):
                         feature=feature,
                         click_after_delay=0.5,
                         box=box,
+                        threshold=0.75 if cloud and feature == fL.give_gift else 0,
                         time_out=time_out,
                         raise_if_not_found=False,
                         after_sleep=after_sleep,
