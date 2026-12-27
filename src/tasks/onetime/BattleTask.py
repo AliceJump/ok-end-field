@@ -1233,26 +1233,37 @@ class BattleTask(Common, MapMixin, ZipLineMixin, BattleMixin):
                 return found
         return None
 
-    def _select_claim_multiplier(self, double):
-        single = self.find_one(feature=fL.battle_cost_x1, horizontal_variance=0.3)
-        if not single:
+    def _select_claim_multiplier(self):
+        def choose(feature):
+            return self.wait_click_feature(
+                feature=feature, time_out=2, horizontal_variance=0.3, raise_if_not_found=False
+            )
+
+        if not choose(fL.battle_cost_x1):
             self.mark_task_failure("未找到单倍领取选项")
             return 0
+        if (
+            not self.config.get(self.CFG_DOUBLE_CLAIM, False)
+            or self.battle_ctx.left_ticket < 2 * self._battle_stage_cost
+        ):
+            return 1
 
         # 两行分别搜索，横向覆盖带刻写券和不带刻写券的布局。
-        single_row = self.box_of_screen(0.66, 0.39, 0.84, 0.49)
-        double_row = self.box_of_screen(0.66, 0.56, 0.84, 0.66)
+        def checked(top):
+            return self.wait_feature(
+                feature=fL.battle_claim_checked,
+                box=self.box_of_screen(0.66, top, 0.84, top + 0.10),
+                time_out=2,
+                settle_time=0.2,
+            )
 
-        def choose(option, row):
-            self.click(option)
-            return self.wait_feature(feature=fL.battle_claim_checked, box=row, time_out=2, settle_time=0.2)
-
-        if choose(single, single_row):
-            if choose(double, double_row):
-                return 2
-            self.log_info("未确认双倍选中，回退单倍")
-            if choose(single, single_row):
-                return 1
+        if not choose(fL.battle_cost_x2):
+            return 1
+        if checked(0.56):
+            return 2
+        self.log_info("未确认双倍选中，回退单倍")
+        if choose(fL.battle_cost_x1) and checked(0.39):
+            return 1
         self.mark_task_failure("无法确认领取倍率，停止领取")
         return 0
 
@@ -1280,25 +1291,10 @@ class BattleTask(Common, MapMixin, ZipLineMixin, BattleMixin):
             self.press_key("f", down_time=0.2)
             self.wait_ui_stable(refresh_interval=1)
 
-        # 本轮默认消耗理智
-        need_ticket_number = self._battle_stage_cost
-
-        double = None
-        if self.config.get(self.CFG_DOUBLE_CLAIM, False) and self.battle_ctx.left_ticket >= 2 * need_ticket_number:
-            double = self.find_one(feature=fL.battle_cost_x2, horizontal_variance=0.3)
-        if double:
-            multiplier = self._select_claim_multiplier(double)
-            if not multiplier:
-                return 0
-            need_ticket_number *= multiplier
-        elif not self.wait_click_feature(
-            feature=fL.battle_cost_x1,
-            time_out=2,
-            horizontal_variance=0.3,
-            raise_if_not_found=False,
-        ):
-            self.mark_task_failure("未找到 '获得奖励' 按钮, 任务失败")
+        multiplier = self._select_claim_multiplier()
+        if not multiplier:
             return 0
+        need_ticket_number = self._battle_stage_cost * multiplier
 
         # 扣除本轮消耗理智
         sum_ticket_number = self.battle_ctx.left_ticket - need_ticket_number

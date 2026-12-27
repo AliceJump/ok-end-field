@@ -5,8 +5,6 @@ from contextlib import nullcontext
 from types import SimpleNamespace
 from unittest.mock import ANY, Mock, call, patch
 
-from ok import Box
-
 from src.data.FeatureList import FeatureList as fL
 from src.data.world_map import stages_cost
 from src.tasks.mixin.navigation_detection_scope import get_navigation_detection_scope
@@ -115,24 +113,23 @@ class TestDailyBattleToEnd(unittest.TestCase):
         for stamina, permit, expected, clicks in [
             (120, True, 40, [1, 2]),
             (120, False, 80, [1, 2, 1]),
-            (40, True, 0, []),
+            (40, True, 0, [1]),
         ]:
             with self.subTest(stamina=stamina, permit=permit):
                 task = Mock(_battle_stage_cost=40, battle_ctx=BattleContext(left_ticket=stamina))
                 task.config = {BattleTask.CFG_DOUBLE_CLAIM: True}
                 task.CFG_DOUBLE_CLAIM = BattleTask.CFG_DOUBLE_CLAIM
-                task._select_claim_multiplier = lambda double, task=task: BattleTask._select_claim_multiplier(
-                    task, double
-                )
-                task.width, task.height = 1920, 1080
-                single, double = Box(850, 452, 19, 48), Box(818, 630, 62, 55)
-                task.find_one.side_effect = [double, single]
+                task._select_claim_multiplier = lambda task=task: BattleTask._select_claim_multiplier(task)
                 task.box_of_screen.side_effect = lambda *coords: coords
-                task.wait_feature.side_effect = [True, True, permit, True]
+                task.wait_feature.side_effect = [True, permit, True]
                 self.assertEqual(BattleTask.get_claim(task), expected)
-                self.assertEqual(task.click.call_args_list, [call(single if n == 1 else double) for n in clicks])
-                if clicks:
-                    box = task.wait_feature.call_args_list[2].kwargs["box"]
+                options = [fL.battle_cost_x1 if n == 1 else fL.battle_cost_x2 for n in clicks]
+                self.assertEqual(
+                    [entry.kwargs["feature"] for entry in task.wait_click_feature.call_args_list],
+                    [*options, fL.skip_dialog_confirm],
+                )
+                if 2 in clicks:
+                    box = task.wait_feature.call_args_list[1].kwargs["box"]
                     self.assertTrue(box[0] < 1544 / 1920 < box[2] and box[1] < 658 / 1080 < box[3])
 
     def test_gather_reward_rechecks_real_ocr_before_clicking(self):
