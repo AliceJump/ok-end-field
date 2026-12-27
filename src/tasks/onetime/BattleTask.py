@@ -1242,7 +1242,7 @@ class BattleTask(Common, MapMixin, ZipLineMixin, BattleMixin):
 
             def retry():
                 if option := self.find_one(feature, horizontal_variance=0.3):
-                    self.click(option)
+                    self.click(option, after_sleep=0.2)
 
             # 两行分别搜索，横向覆盖带刻写券和不带刻写券的布局。
             return self.wait_feature(
