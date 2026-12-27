@@ -1006,10 +1006,9 @@ class BattleTask(Common, MapMixin, ZipLineMixin, BattleMixin):
         marker_kind = "feature" if is_gather else "yolo"
         observations.track(marker_kind, end_feature_name)
         # 淤积点领取与放弃共用交互图标，必须按文字区分。
-        use_ocr = is_gather or self.battle_ctx.is_extra_mode
-        target = re.compile(click_key) if use_ocr else fL.space_get_claim
-        observations.track("ocr" if use_ocr else "feature", target)
-        if use_ocr:
+        target = re.compile(click_key) if is_gather else fL.space_get_claim
+        observations.track("ocr" if is_gather else "feature", target)
+        if is_gather:
             observations.track("ocr", click_key)
 
         def detect_marker():
@@ -1034,7 +1033,7 @@ class BattleTask(Common, MapMixin, ZipLineMixin, BattleMixin):
                 return True
 
             def check(time_out=1, settle_time=-1):
-                if not use_ocr:
+                if not is_gather:
                     return self.wait_feature(
                         feature=target, vertical_variance=0.08, time_out=time_out, settle_time=settle_time
                     )
@@ -1165,10 +1164,10 @@ class BattleTask(Common, MapMixin, ZipLineMixin, BattleMixin):
                 target=target,
                 nav=end_feature_name,
                 nav_is_yolo=use_yolo,
-                target_is_ocr=use_ocr,
+                target_is_ocr=is_gather,
                 target_vertical_variance=0.08,
                 time_out=60,
-                box=self.box_of_screen(0.679, 0.620, 0.714, 0.769) if use_ocr else None,
+                box=self.box_of_screen(0.679, 0.620, 0.714, 0.769) if is_gather else None,
                 max_run_time=1,
             ):
                 raise RuntimeError("导航奖励点失败")
