@@ -128,6 +128,7 @@ class TestNavigationDetectionScope(unittest.TestCase):
 
     def test_reward_existing_tracking_without_button_continues_using_fresh_marker(self):
         task = self.reward_task()
+        task.box_of_screen = lambda *coords: coords
         with (
             patch("src.tasks.onetime.BattleTask.is_world_map_text", return_value=True),
             patch("src.tasks.mixin.navigation_learning.get_learning_store", side_effect=AssertionError("learning")),
@@ -136,6 +137,9 @@ class TestNavigationDetectionScope(unittest.TestCase):
         task.ensure_main.assert_called_once()
         self.assertEqual(task.wait_until.call_args.kwargs, {"time_out": 5, "raise_if_not_found": False})
         task.navigate_until_target.assert_called_once()
+        box = task.navigate_until_target.call_args.kwargs["box"]
+        self.assertEqual(box, (0.679, 0.620, 0.800, 0.769))
+        self.assertEqual(task.wait_ocr.call_args.kwargs["box"], box)
         task.click_with_alt.assert_called_once()
         task._gather_retry_navigate.assert_not_called()
         self.assertNotIn(("click", "middle"), task.events[1:])
