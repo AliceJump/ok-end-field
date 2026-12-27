@@ -208,6 +208,48 @@ class CloudSessionTest(unittest.TestCase):
 
 
 class CloudResolutionTest(unittest.TestCase):
+    def test_save_failure_keeps_applied_size_and_can_retry(self):
+        import json
+        import tempfile
+        from pathlib import Path
+
+        from ok import Config
+        from src.cloud.resolution import apply_cloud_resolution
+
+        with tempfile.TemporaryDirectory() as folder:
+            saved = Config("Cloud Browser", {"resolution": "1920x1080"}, folder=folder)
+            browser_config = {"resolution": (1920, 1080)}
+            manager = SimpleNamespace(browser_config={}, update_browser_device=Mock())
+            size = (1280, 720)
+            with patch("src.cloud.resolution.write_json_file", side_effect=OSError("disk full")):
+                self.assertIsInstance(apply_cloud_resolution(saved, size, browser_config, manager), OSError)
+            self.assertEqual(browser_config["resolution"], size)
+            self.assertEqual(manager.browser_config["resolution"], size)
+            self.assertEqual(saved["resolution"], "1920x1080")
+            self.assertEqual(json.loads(Path(saved.config_file).read_text(encoding="utf-8"))["resolution"], "1920x1080")
+            self.assertIsNone(apply_cloud_resolution(saved, size, browser_config, manager))
+            self.assertEqual(saved["resolution"], "1280x720")
+            self.assertEqual(json.loads(Path(saved.config_file).read_text(encoding="utf-8"))["resolution"], "1280x720")
+
+    def test_device_refresh_failure_does_not_block_persistence(self):
+        import json
+        import tempfile
+        from pathlib import Path
+
+        from ok import Config
+        from src.cloud.resolution import apply_cloud_resolution
+
+        with tempfile.TemporaryDirectory() as folder:
+            saved = Config("Cloud Browser", {"resolution": "1920x1080"}, folder=folder)
+            browser_config = {"resolution": (1920, 1080)}
+            manager = SimpleNamespace(browser_config={}, update_browser_device=Mock(side_effect=RuntimeError("refresh")))
+            self.assertIsNone(apply_cloud_resolution(saved, (1600, 900), browser_config, manager))
+            self.assertEqual(browser_config["resolution"], (1600, 900))
+            self.assertEqual(manager.browser_config["resolution"], (1600, 900))
+            self.assertEqual(saved["resolution"], "1600x900")
+            self.assertEqual(json.loads(Path(saved.config_file).read_text(encoding="utf-8"))["resolution"], "1600x900")
+            manager.update_browser_device.assert_called_once()
+
     def test_failed_viewport_change_can_retry_the_same_size(self):
         import asyncio
 

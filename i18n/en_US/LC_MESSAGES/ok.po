@@ -4020,3 +4020,6 @@ msgstr "The browser restarts when you change the resolution"
 
 msgid "排队中"
 msgstr "In queue"
+
+msgid "当前分辨率已生效，但设置保存失败"
+msgstr "The current resolution was applied, but the settings could not be saved."

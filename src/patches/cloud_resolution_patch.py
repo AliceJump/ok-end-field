@@ -2,7 +2,7 @@
 
 from functools import wraps
 
-from src.cloud.resolution import RESOLUTIONS, load_resolution, resolution_key, saved_resolution
+from src.cloud.resolution import RESOLUTIONS, apply_cloud_resolution, load_resolution, saved_resolution
 
 _installed = False
 
@@ -62,16 +62,12 @@ def install_cloud_resolution_settings():
     original_init = ConnectionPopover.__init__
     original_refresh = ConnectionPopover._refresh_device_state
 
-    def save_resolution(size):
+    def apply_resolution(owner, size):
         from ok import og
 
-        # A new browser must see the applied size even while preferences are written.
-        config["browser"]["resolution"] = size
-        manager = og.device_manager
-        if manager is not None:
-            manager.browser_config["resolution"] = size
-            manager.update_browser_device()
-        saved["resolution"] = resolution_key(size)
+        error = apply_cloud_resolution(saved, size, config["browser"], og.device_manager)
+        if error is not None:
+            QMessageBox.warning(owner.window(), ui_tr("云游戏分辨率"), ui_tr("当前分辨率已生效，但设置保存失败"))
 
     class ResizeNotifier(QObject):
         finished = Signal(object)
@@ -97,7 +93,7 @@ def install_cloud_resolution_settings():
             if error:
                 self.combo.setCurrentIndex(RESOLUTIONS.index(saved_resolution(saved)))
             else:
-                save_resolution(size)
+                apply_resolution(self.owner, size)
             self.owner._refresh_device_state()
             self.owner.changed.emit()
             if error:
@@ -140,8 +136,9 @@ def install_cloud_resolution_settings():
 
                 if not manager.handler.post(resize):
                     notifier.finished.emit(RuntimeError("Device manager is unavailable"))
-            elif size != saved_resolution(saved):
-                save_resolution(size)
+            else:
+                # Selecting the same size again also retries a failed save.
+                apply_resolution(self, size)
                 self.changed.emit()
             self._refresh_device_state()
 

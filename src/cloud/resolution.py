@@ -1,7 +1,9 @@
 """Saved browser viewport sizes for cloud games."""
 
-from ok import Config
+from ok import Config, Logger
+from ok.util.file import write_json_file
 
+logger = Logger.get_logger(__name__)
 RESOLUTIONS = ((1920, 1080), (1600, 900), (1280, 720))
 DEFAULT_RESOLUTION = RESOLUTIONS[0]
 
@@ -17,3 +19,32 @@ def saved_resolution(config):
 
 def load_resolution():
     return Config("Cloud Browser", {"resolution": resolution_key(DEFAULT_RESOLUTION)})
+
+
+def save_resolution(config, size):
+    """Persist first, then update Config's in-memory value without its silent save handler."""
+    values = dict(config)
+    values["resolution"] = resolution_key(size)
+    write_json_file(config.config_file, values)
+    dict.__setitem__(config, "resolution", values["resolution"])
+
+
+def apply_cloud_resolution(saved, size, browser_config, manager):
+    """Keep the applied size in memory even if saving or refreshing the device fails."""
+    browser_config["resolution"] = size
+    if manager is not None:
+        manager.browser_config["resolution"] = size
+
+    save_error = None
+    try:
+        save_resolution(saved, size)
+    except Exception as exc:
+        save_error = exc
+        logger.error(f"Cloud resolution settings could not be saved: {exc}")
+
+    if manager is not None:
+        try:
+            manager.update_browser_device()
+        except Exception as exc:
+            logger.warning(f"Cloud browser device refresh failed: {exc}")
+    return save_error
