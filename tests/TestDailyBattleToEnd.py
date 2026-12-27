@@ -121,7 +121,7 @@ class TestDailyBattleToEnd(unittest.TestCase):
                 )
                 self.battle_ctx = BattleContext()
                 self.lang = SimpleNamespace(daily_battle_mixin=SimpleNamespace(k_39d12e73_1="claim"))
-                self.box = SimpleNamespace(bottom_right=object())
+                self.box_of_screen = Mock(return_value=object())
                 self._open_index = Mock()
                 self.to_stage = Mock(return_value=True)
                 self._transfer_to_gather_stage = Mock(return_value=False)
