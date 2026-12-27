@@ -25,6 +25,12 @@ def skill_bar_progress(task):
     if any(bar.state != SkillBarState.EMPTY for bar in bars[full + 1:]):
         return -1.0
     if current.state == SkillBarState.EMPTY:
+        if full == 0:
+            # All three slots also look empty when the HUD is absent.
+            from src.tasks.mixin.battle_mixin import SKILL_BAR_AREA_4K, has_rectangles
+
+            area = task.box_of_screen_scaled(3840, 2160, *SKILL_BAR_AREA_4K).crop_frame(frame)
+            return 0.0 if area is not None and area.size and has_rectangles(area) else -1.0
         return float(full)
     if current.state == SkillBarState.PARTIAL:
         return full + min(max(current.ratio, 0.0), 0.999)

@@ -366,6 +366,22 @@ class CloudGameTest(unittest.TestCase):
             gold.return_value = True
             self.assertTrue(ZipLineMixin._zip_line_target_is_gold_and_centered(task, 95, frame=task.frame))
 
+    def test_cloud_empty_slots_require_a_visible_skill_bar(self):
+        import numpy as np
+
+        from src.cloud.vision import skill_bar_progress
+
+        frame = np.zeros((2160, 3840, 3), dtype=np.uint8)
+
+        def box(width, height, x1, y1, x2, y2):
+            return SimpleNamespace(crop_frame=lambda image: image[y1:y2, x1:x2])
+
+        task = SimpleNamespace(frame=frame, box_of_screen_scaled=box)
+        self.assertEqual(skill_bar_progress(task), -1.0)
+        # A visible grey slot has neither white nor yellow fill.
+        frame[1958:1970, 1604:1796] = 100
+        self.assertEqual(skill_bar_progress(task), 0.0)
+
     def test_cloud_skill_progress_requires_consistent_bars(self):
         import numpy as np
 
