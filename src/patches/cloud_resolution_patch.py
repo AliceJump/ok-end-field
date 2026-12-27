@@ -65,12 +65,13 @@ def install_cloud_resolution_settings():
     def save_resolution(size):
         from ok import og
 
-        saved["resolution"] = resolution_key(size)
+        # A new browser must see the applied size even while preferences are written.
         config["browser"]["resolution"] = size
         manager = og.device_manager
         if manager is not None:
             manager.browser_config["resolution"] = size
             manager.update_browser_device()
+        saved["resolution"] = resolution_key(size)
 
     class ResizeNotifier(QObject):
         finished = Signal(object)
@@ -83,8 +84,16 @@ def install_cloud_resolution_settings():
 
         @Slot(object)
         def on_finished(self, error):
-            size = self.owner._cloud_resize_pending
+            from ok import og
+
+            size, page = self.owner._cloud_resize_pending
             self.owner._cloud_resize_pending = None
+            # The browser may have changed while the worker's signal was queued.
+            capture = getattr(og.device_manager, "capture_method", None)
+            if error is None and (
+                getattr(capture, "page", None) is not page or page.is_closed() or capture._size != size
+            ):
+                error = RuntimeError("Cloud browser changed during resize")
             if error:
                 self.combo.setCurrentIndex(RESOLUTIONS.index(saved_resolution(saved)))
             else:
@@ -116,9 +125,9 @@ def install_cloud_resolution_settings():
             manager = og.device_manager
             connected = browser_selected(manager) and cloud_browser_open(manager)
             if connected and manager.capture_method._size != size:
-                self._cloud_resize_pending = size
-                notifier = self._cloud_resize_notifier
                 page = manager.capture_method.page
+                self._cloud_resize_pending = (size, page)
+                notifier = self._cloud_resize_notifier
 
                 def resize():
                     error = None
