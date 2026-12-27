@@ -96,6 +96,16 @@ async def _watch_start_button(capture):
                         center = (match.x + match.width / 2, match.y + match.height / 2)
                         stable = previous is not None and max(abs(a - b) for a, b in zip(center, previous)) <= 4
                         if stable and attempts < 2 and now - last_click >= 15:
+                            # The page can navigate or start streaming while the screenshot is in flight.
+                            state = await cloud_page_state(page)
+                            if state == "stream" or page is not capture.page or page.is_closed():
+                                return
+                            if capture.exit_event.is_set():
+                                return
+                            if state != "unknown" or not _same_page(page.url, target):
+                                previous = None
+                                await asyncio.sleep(2)
+                                continue
                             # Screenshot coordinates are CSS viewport pixels at device scale 1.
                             await page.mouse.click(*center, delay=50)
                             attempts += 1

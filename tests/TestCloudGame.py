@@ -176,6 +176,34 @@ class CloudEntryTest(unittest.TestCase):
 
 
 class BrowserInputTest(unittest.IsolatedAsyncioTestCase):
+    async def test_start_button_rechecks_page_after_screenshot(self):
+        import asyncio
+
+        from src.cloud import start_game
+
+        url = "https://example.com/cloud"
+        button = SimpleNamespace(x=10, y=30, width=20, height=20)
+        features = Mock()
+        features.find_one_feature.return_value = [button]
+        for state in ("stream", "queue", "starting", "login", "unknown"):
+            page = SimpleNamespace(url=url, is_closed=lambda: False, screenshot=AsyncMock(return_value=b"png"),
+                                   mouse=SimpleNamespace(click=AsyncMock()))
+            capture = SimpleNamespace(page=page, config={"url": url}, exit_event=asyncio.Event())
+
+            async def sleep(_, page=page, capture=capture):
+                if page.screenshot.await_count >= 2:
+                    capture.exit_event.set()
+
+            with (
+                self.subTest(state=state),
+                patch("src.cloud.session.cloud_page_state", side_effect=["unknown", "unknown", state]),
+                patch.object(start_game, "_make_features", return_value=features),
+                patch.object(start_game.cv2, "imdecode", return_value=object()),
+                patch.object(start_game, "asyncio", SimpleNamespace(sleep=sleep, CancelledError=asyncio.CancelledError)),
+            ):
+                await start_game._watch_start_button(capture)
+                self.assertEqual(page.mouse.click.await_count, int(state == "unknown"))
+
     async def test_relative_motion_wraps_without_a_reverse_event(self):
         from src.cloud.input import _INSTALL_WARP, _REMOVE_WARP, _browser_mouse_delta
 
