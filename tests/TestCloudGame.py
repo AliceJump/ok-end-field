@@ -348,6 +348,41 @@ class CloudEntryTest(unittest.TestCase):
 
 
 class BrowserInputTest(unittest.IsolatedAsyncioTestCase):
+    async def test_start_button_does_not_click_if_suspended_during_recheck(self):
+        import asyncio
+
+        from src.cloud import start_game
+
+        url = "https://example.com/cloud"
+        page = SimpleNamespace(url=url, is_closed=lambda: False, screenshot=AsyncMock(return_value=b"png"),
+                               mouse=SimpleNamespace(click=AsyncMock()))
+        launch = start_game.CloudLaunchState()
+        capture = SimpleNamespace(page=page, config={"url": url}, exit_event=asyncio.Event(),
+                                  _ef_cloud_launch_state=launch)
+        features = Mock()
+        features.find_one_feature.return_value = [SimpleNamespace(x=10, y=30, width=20, height=20)]
+        calls = 0
+
+        async def page_state(_page):
+            nonlocal calls
+            calls += 1
+            if calls == 3:
+                launch.suspended = True
+            return "unknown"
+
+        async def sleep(_seconds):
+            if launch.suspended:
+                capture.exit_event.set()
+
+        with (
+            patch("src.cloud.session.cloud_page_state", page_state),
+            patch.object(start_game, "_make_features", return_value=features),
+            patch.object(start_game.cv2, "imdecode", return_value=object()),
+            patch.object(start_game, "asyncio", SimpleNamespace(sleep=sleep, CancelledError=asyncio.CancelledError)),
+        ):
+            await start_game._watch_start_button(capture)
+        page.mouse.click.assert_not_awaited()
+
     async def test_start_button_rechecks_page_after_screenshot(self):
         import asyncio
 

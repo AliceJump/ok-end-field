@@ -155,7 +155,7 @@ async def _watch_start_button(capture):
                             return
                         if capture.exit_event.is_set():
                             return
-                        if state != "unknown" or not _same_page(page.url, target):
+                        if launch.suspended or state != "unknown" or not _same_page(page.url, target):
                             await asyncio.sleep(2)
                             continue
                         # Screenshot coordinates are CSS viewport pixels at device scale 1.
