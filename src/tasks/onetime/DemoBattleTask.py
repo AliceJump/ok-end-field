@@ -1,5 +1,6 @@
 from qfluentwidgets import FluentIcon
 
+from src.cloud.device import browser_selected
 from src.core.learning.policy import learning_epoch
 from src.data.FeatureList import FeatureList as fL
 from src.icons import Icons
@@ -54,13 +55,19 @@ class DemoBattleTask(DemoLevelMixin, Common, MapMixin, ZipLineMixin, BattleMixin
             if not this_time_double_reward:
                 once_double_reward = True
             self.wait_click_feature(feature=fL.start_demo, time_out=10, raise_if_not_found=False, click_after_delay=0.5)
-            if not self.wait_click_feature(
-                feature=fL.give_gift,
-                time_out=10,
-                raise_if_not_found=False,
-                settle_time=1,
-                box=self.box_of_screen(0.944, 0.900, 0.969, 0.941),
-            ):
+            entry_box = self.box_of_screen(0.944, 0.900, 0.969, 0.941)
+            if browser_selected(getattr(self, "_executor", None)):
+                from src.cloud.entry import wait_entry_button
+
+                button = wait_entry_button(self, fL.give_gift, entry_box)
+                clicked = button is not None
+                if clicked:
+                    self.click(button)
+            else:
+                clicked = self.wait_click_feature(
+                    feature=fL.give_gift, time_out=10, raise_if_not_found=False, settle_time=1, box=entry_box
+                )
+            if not clicked:
                 self.mark_task_failure("未找到进入战斗按钮")
                 return False
             self.ensure_main()

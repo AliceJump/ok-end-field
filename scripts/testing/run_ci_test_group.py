@@ -233,6 +233,7 @@ TEST_GROUPS: dict[str, tuple[str, tuple[str, ...]]] = {
         "GUI and overlays",
         (
             "TestGameWindow.py",
+            "TestCloudGame.py",
             "TestCloudWindow.py",
             "TestGifIcon.py",
             "TestGuiI18n.py",

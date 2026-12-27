@@ -1,0 +1,507 @@
+import unittest
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock, call, patch
+
+from src.cloud.device import browser_selected
+from src.cloud.input import browser_move_path, held_key
+
+
+def make_executor(device):
+    manager = SimpleNamespace(get_preferred_device=lambda: {"device": device})
+    return SimpleNamespace(device_manager=manager, interaction=Mock(), reset_scene=Mock())
+
+
+class CloudEntryTest(unittest.TestCase):
+    def test_window_accepts_intermittent_hits_at_consistent_position(self):
+        from src.cloud.entry import EntryButtonWindow
+
+        button = SimpleNamespace(x=1824, y=988, width=17, height=13)
+        window = EntryButtonWindow(8)
+        for i in range(10):
+            self.assertIsNone(window.add(i / 10, None if i in (2, 5, 8) else button))
+        self.assertIs(window.add(1.0, button), button)
+
+    def test_window_rejects_sparse_or_moving_matches(self):
+        from src.cloud.entry import EntryButtonWindow
+
+        for moving in (False, True):
+            window = EntryButtonWindow(8)
+            for i in range(12):
+                button = SimpleNamespace(x=i * 20 if moving else 1824, y=988, width=17, height=13)
+                match = button if moving or i % 2 == 0 else None
+                self.assertIsNone(window.add(i / 10, match))
+
+    def test_wait_uses_cloud_threshold_and_fresh_samples(self):
+        from src.cloud.entry import wait_entry_button
+
+        clock = [0.0]
+        button = SimpleNamespace(x=1824, y=988, width=17, height=13)
+        task = SimpleNamespace(width=1920, frame=object(), active_time=lambda: clock[0],
+                               sleep=lambda duration: clock.__setitem__(0, clock[0] + duration),
+                               find_one=Mock(return_value=button))
+
+        def wait(predicate, **kwargs):
+            for _ in range(30):
+                result = predicate()
+                if result is not None:
+                    return result
+            return None
+
+        task.wait_until = wait
+        self.assertIs(wait_entry_button(task, "give_gift", "region"), button)
+        self.assertGreaterEqual(clock[0], 1 - 1e-9)
+        task.find_one.assert_called_with("give_gift", box="region", threshold=0.72, frame=task.frame)
+
+
+class BrowserInputTest(unittest.IsolatedAsyncioTestCase):
+    async def test_relative_motion_wraps_without_a_reverse_event(self):
+        from src.cloud.input import _INSTALL_WARP, _REMOVE_WARP, _browser_mouse_delta
+
+        mouse = SimpleNamespace(_x=98, _y=50)
+        moves = []
+
+        async def move(x, y):
+            moves.append((x, y))
+            mouse._x, mouse._y = x, y
+
+        mouse.move = move
+        page = SimpleNamespace(is_closed=lambda: False, mouse=mouse, evaluate=AsyncMock(return_value=True))
+        self.assertTrue(await _browser_mouse_delta(page, 100, 100, 12, 0, 0, 2))
+        self.assertEqual(moves, [(50, 50), (56, 50), (62, 50)])
+        self.assertEqual(page.evaluate.await_args_list, [call(_INSTALL_WARP, [50, 50]), call(_REMOVE_WARP)])
+
+    async def test_relative_motion_does_not_warp_without_guard(self):
+        from src.cloud.input import _browser_mouse_delta
+
+        mouse = SimpleNamespace(_x=98, _y=50, move=AsyncMock())
+        page = SimpleNamespace(is_closed=lambda: False, mouse=mouse, evaluate=AsyncMock(return_value=False))
+        self.assertFalse(await _browser_mouse_delta(page, 100, 100, 12, 0, 0, 1))
+        mouse.move.assert_not_awaited()
+
+    async def test_relative_motion_releases_guard_when_move_fails(self):
+        from src.cloud.input import _INSTALL_WARP, _REMOVE_WARP, _browser_mouse_delta
+
+        mouse = SimpleNamespace(_x=98, _y=50, move=AsyncMock(side_effect=RuntimeError("closed")))
+        page = SimpleNamespace(is_closed=lambda: False, mouse=mouse, evaluate=AsyncMock(return_value=True))
+        with self.assertRaisesRegex(RuntimeError, "closed"):
+            await _browser_mouse_delta(page, 100, 100, 12, 0, 0, 1)
+        self.assertEqual(page.evaluate.await_args_list, [call(_INSTALL_WARP, [50, 50]), call(_REMOVE_WARP)])
+
+    async def test_framework_cdp_keys(self):
+        from ok.device.browser_cdp import Keyboard
+
+        session = AsyncMock()
+        keyboard = Keyboard(SimpleNamespace(_session=session))
+        for key in ("k", "F8", "Escape", "Shift", "Alt"):
+            await keyboard.press(key)
+        events = [entry.args[1] for entry in session.send.await_args_list]
+        self.assertEqual([event["type"] for event in events], ["keyDown", "keyUp"] + ["rawKeyDown", "keyUp"] * 4)
+        self.assertEqual([event["key"] for event in events[::2]], ["k", "F8", "Escape", "Shift", "Alt"])
+        self.assertEqual(events[2]["windowsVirtualKeyCode"], 119)
+
+
+class CloudGameTest(unittest.TestCase):
+    def test_alt_click_restores_mouse_before_releasing_alt(self):
+        from contextlib import contextmanager
+
+        from src.core.BaseEfTask import BaseEfTask
+
+        events = []
+
+        @contextmanager
+        def restore(_interaction):
+            try:
+                yield
+            finally:
+                events.append("restore")
+
+        task = object.__new__(BaseEfTask)
+        task._executor = make_executor("browser")
+        task._executor.nullable_frame = Mock(return_value=None)
+        task.sleep = Mock()
+        task.find_danger = Mock(return_value=False)
+        task._executor.interaction.send_key_down.side_effect = lambda _: events.append("alt_down")
+        task._executor.interaction.click.side_effect = lambda *a, **k: events.append("click")
+        task._executor.interaction.send_key_up.side_effect = lambda _: events.append("alt_up")
+        with patch("src.cloud.input.browser_mouse_return", restore), patch("ok.task.task.communicate.emit_draw_box"):
+            task.click_with_alt(100, 200)
+        self.assertEqual(events, ["alt_down", "click", "restore", "alt_up"])
+
+    def test_cloud_device_label_omits_browser_prefix(self):
+        from ok.ui.qt.shell import connection
+
+        from src.patches.cloud_device_patch import install_cloud_device_label_patch
+
+        with patch.object(connection, "device_label", return_value="other"):
+            install_cloud_device_label_patch()
+            self.assertEqual(
+                connection.device_label({"device": "browser", "nick": "云·终末地（持续优化中）", "address": "https://example.com"}),
+                "云·终末地（持续优化中） https://example.com",
+            )
+            self.assertEqual(connection.device_label({"device": "windows"}), "other")
+
+    def test_cloud_battle_and_zipline_gate_use_vision_strategy(self):
+        import numpy as np
+        from ok import Box
+
+        from src.tasks.mixin.battle_mixin import BattleMixin
+        from src.tasks.navigation.mixin.zip_line_mixin import ZipLineMixin
+
+        task = SimpleNamespace(
+            _executor=make_executor("browser"), frame=np.zeros((1080, 1920, 3), dtype=np.uint8),
+            height=1080, width=1920, screen_center=lambda: (960, 540), scale_distance=lambda n: n,
+            _zip_line_distance_pattern=ZipLineMixin._zip_line_distance_pattern,
+            make_hsv_isolator=Mock(), ocr=Mock(return_value=[]),
+        )
+        target = Box(940, 569, 40, 20, name="95m")
+        with patch("src.cloud.vision.skill_bar_progress", return_value=2.7) as progress:
+            self.assertEqual(BattleMixin.get_skill_bar_progress(task), 2.7)
+            progress.assert_called_once_with(task)
+        with (
+            patch("src.cloud.vision.zip_line_distance_boxes", return_value=[target]),
+            patch("src.cloud.vision.zip_line_gold_text", return_value=False) as gold,
+        ):
+            self.assertFalse(ZipLineMixin._zip_line_target_is_gold_and_centered(task, 95, frame=task.frame))
+            gold.return_value = True
+            self.assertTrue(ZipLineMixin._zip_line_target_is_gold_and_centered(task, 95, frame=task.frame))
+
+    def test_cloud_skill_progress_requires_consistent_bars(self):
+        import numpy as np
+
+        from src.cloud.vision import skill_bar_progress
+        from src.image.skill_bar_expected_probe import SkillBarProbe, SkillBarState
+
+        task = SimpleNamespace(frame=np.zeros((10, 10, 3), dtype=np.uint8))
+        full = SkillBarProbe(SkillBarState.FULL, 1.0)
+        empty = SkillBarProbe(SkillBarState.EMPTY)
+        partial = SkillBarProbe(SkillBarState.PARTIAL, 0.6)
+        unknown = SkillBarProbe(SkillBarState.UNKNOWN)
+        for bars, expected in (([full, full, full], 3.0), ([full, full, partial], 2.6),
+                               ([full, empty, empty], 1.0), ([full, unknown, empty], -1.0),
+                               ([full, empty, full], -1.0)):
+            with self.subTest(bars=bars), patch("src.cloud.vision.probe_skill_bar_slot", side_effect=bars):
+                self.assertAlmostEqual(skill_bar_progress(task), expected)
+
+    def test_cloud_zipline_ocr_coordinates_and_gold(self):
+        import numpy as np
+        from ok import Box
+
+        from src.cloud.vision import zip_line_distance_boxes, zip_line_gold_text
+
+        frame = np.zeros((1080, 1920, 3), dtype=np.uint8)
+        frame[530:550, 940:980] = (160, 220, 250)
+        target = Box(940, 530, 40, 20, name="95m")
+        task = SimpleNamespace(fix_match_regex=lambda pattern: pattern, onnx_ocr=Mock(return_value=([target], [])))
+        self.assertEqual(zip_line_distance_boxes(task, frame, "95"), [target])
+        self.assertEqual(task.onnx_ocr.call_args.args[1].shape[:2], (1000, 1600))
+        self.assertTrue(zip_line_gold_text(frame, target))
+        frame[530:550, 940:980] = (240, 240, 240)
+        self.assertFalse(zip_line_gold_text(frame, target))
+        target.name = "95"
+        self.assertEqual(zip_line_distance_boxes(task, frame, "95", centered=True), [])
+
+    def test_click_return_defaults_for_browser_and_windows(self):
+        from contextlib import nullcontext
+
+        from ok import Box
+
+        from src.core.BaseEfTask import BaseEfTask
+
+        for device in ("browser", "windows"):
+            for entry in ("click", "box", "relative", "feature", "opt_out"):
+                with self.subTest(device=device, entry=entry):
+                    task = object.__new__(BaseEfTask)
+                    task._executor = make_executor(device)
+                    task._executor.method = SimpleNamespace(width=1920, height=1080)
+                    task._executor.nullable_frame = Mock(return_value=None)
+                    task.logger = Mock()
+                    task.sleep = Mock()
+                    task.find_danger = Mock(return_value=False)
+                    task.out_of_ratio = Mock(return_value=False)
+                    task.wait_until = Mock(return_value=Box(100, 200, 20, 20, name="filter"))
+                    with (
+                        patch("src.cloud.input.browser_mouse_return", return_value=nullcontext()) as restore,
+                        patch("ok.task.task.communicate.emit_draw_box"),
+                    ):
+                        if entry == "click":
+                            task.click(100, 200)
+                        elif entry == "box":
+                            task.click_box(Box(100, 200, 20, 20, name="filter"), after_sleep=0)
+                        elif entry == "relative":
+                            task.click_relative(0.5, 0.5)
+                        elif entry == "feature":
+                            task.wait_click_feature("filter")
+                        else:
+                            task.click(100, 200, move_back=False)
+                    expected = device == "browser" and entry != "opt_out"
+                    self.assertEqual(restore.call_count, int(expected))
+                    self.assertFalse(task.executor.interaction.click.call_args.kwargs["move_back"])
+
+    def test_browser_click_returns_mouse_to_original_position(self):
+        import asyncio
+
+        from ok.device.interaction_methods.browser import BrowserInteraction
+
+        from src.cloud.input import browser_mouse_return
+
+        mouse = SimpleNamespace(_x=120, _y=240, move=AsyncMock())
+        page = SimpleNamespace(is_closed=lambda: False, mouse=mouse, evaluate=AsyncMock(return_value=False))
+        capture = SimpleNamespace(page=page, loop=SimpleNamespace(is_running=lambda: True), run_in_loop=asyncio.run)
+        interaction = object.__new__(BrowserInteraction)
+        interaction.capture = capture
+        with patch("src.cloud.input.sleep", side_effect=lambda _: mouse.move.assert_not_awaited()) as wait:
+            with browser_mouse_return(interaction):
+                mouse._x, mouse._y = 400, 500
+        wait.assert_called_once_with(0.1)
+        mouse.move.assert_awaited_once_with(120, 240)
+
+    def test_browser_mouse_return_on_cancel_uses_pointer_lock_guard(self):
+        import asyncio
+
+        from ok.device.interaction_methods.browser import BrowserInteraction
+
+        from src.cloud.input import _INSTALL_WARP, _REMOVE_WARP, browser_mouse_return
+
+        mouse = SimpleNamespace(_x=120, _y=240, move=AsyncMock())
+        page = SimpleNamespace(is_closed=lambda: False, mouse=mouse, evaluate=AsyncMock(return_value=True))
+        capture = SimpleNamespace(page=page, loop=SimpleNamespace(is_running=lambda: True), run_in_loop=asyncio.run)
+        interaction = object.__new__(BrowserInteraction)
+        interaction.capture = capture
+        with self.assertRaisesRegex(ValueError, "cancelled"), browser_mouse_return(interaction):
+            mouse._x, mouse._y = 400, 500
+            raise ValueError("cancelled")
+        mouse.move.assert_awaited_once_with(120, 240)
+        self.assertEqual(page.evaluate.await_args_list[1:], [call(_INSTALL_WARP, [120, 240]), call(_REMOVE_WARP)])
+
+    def test_device_selection_is_dynamic(self):
+        executor = make_executor("browser")
+        self.assertTrue(browser_selected(executor))
+        executor.device_manager.get_preferred_device = lambda: {"device": "windows"}
+        self.assertFalse(browser_selected(executor))
+        self.assertFalse(browser_selected(None))
+
+    def test_smooth_drag_preserves_button_state(self):
+        interaction = Mock()
+        with patch("src.cloud.input.sleep"):
+            browser_move_path(interaction, (0, 0), (10, 5), 0.03)
+        self.assertEqual(interaction.move.call_args.args, (10, 5))
+        interaction.mouse_up.assert_not_called()
+        interaction.mouse_down.assert_not_called()
+        interaction.swipe.assert_not_called()
+
+    def test_held_key_releases_original_interaction_after_switch(self):
+        for device, target in (("browser", "windows"), ("windows", "browser")):
+            with self.subTest(device=device):
+                executor = make_executor(device)
+                original = executor.interaction
+                task = SimpleNamespace(executor=executor, validate_key=lambda key: key)
+                with held_key(task, "alt"):
+                    executor.interaction = Mock()
+                    executor.device_manager.get_preferred_device = lambda target=target: {"device": target}
+                self.assertEqual(original.method_calls, [call.send_key_down("alt"), call.send_key_up("alt")])
+                self.assertEqual(executor.interaction.method_calls, [])
+
+    def test_key_released_on_click_error_without_masking_error(self):
+        executor = make_executor("browser")
+        executor.interaction.send_key_up.side_effect = RuntimeError("release failed")
+        task = SimpleNamespace(executor=executor, validate_key=lambda key: key)
+        with (
+            self.assertLogs("src.cloud.input", level="ERROR"),
+            self.assertRaisesRegex(ValueError, "click failed"),
+            held_key(task, "alt"),
+        ):
+            raise ValueError("click failed")
+        executor.interaction.send_key_up.assert_called_once_with("alt")
+
+    def test_key_released_after_framework_cancellation(self):
+        from ok import TaskDisabledException
+        from ok.task.TaskExecutor import TaskExecutor
+
+        executor = object.__new__(TaskExecutor)
+        executor.device_manager = make_executor("browser").device_manager
+        executor.device_manager.interaction = Mock()
+        executor.paused = False
+        executor.debug_mode = False
+        executor.thread = None
+        executor.current_job = None
+        executor.current_task = SimpleNamespace(_enabled=True)
+        executor._frame = None
+        executor.scene = None
+        task = SimpleNamespace(executor=executor, validate_key=lambda key: key)
+        with self.assertRaises(TaskDisabledException), held_key(task, "alt"):
+            executor.current_task._enabled = False
+            executor.reset_scene()
+        self.assertEqual(executor.interaction.method_calls, [call.send_key_down("alt"), call.send_key_up("alt")])
+
+    def test_mapping_and_timing_use_framework_for_both_devices(self):
+        from src.core.BaseEfTask import BaseEfTask
+
+        for device in ("windows", "browser"):
+            with self.subTest(device=device):
+                task = object.__new__(BaseEfTask)
+                task._executor = make_executor(device)
+                task._resolve_config_key = Mock(return_value="f9")
+                with patch("ok.task.task.communicate.emit_draw_box"), patch.object(task, "sleep") as sleep:
+                    self.assertTrue(task.press_key("f8", down_time=0.2, interval=-1, after_sleep=0.3))
+                task._resolve_config_key.assert_called_once_with("f8", "common")
+                task.executor.interaction.send_key.assert_called_once_with("f9", 0.2)
+                sleep.assert_called_once_with(0.3)
+
+    def test_click_with_alt_preserves_order_and_danger_check(self):
+        from src.core.BaseEfTask import BaseEfTask
+
+        task = object.__new__(BaseEfTask)
+        task._executor = make_executor("browser")
+        task._executor.nullable_frame = Mock(return_value=None)
+        task.sleep = Mock()
+        task.find_danger = Mock(return_value=False)
+        with patch("ok.task.task.communicate.emit_draw_box"):
+            self.assertIsNone(task.click_with_alt(100, 200, down_time=0.1))
+        self.assertEqual(
+            task.executor.interaction.method_calls,
+            [
+                call.send_key_down("alt"),
+                call.click(100, 200, move_back=False, name=None, move=True, down_time=0.1, key="left"),
+                call.send_key_up("alt"),
+            ],
+        )
+        task.find_danger.assert_called_once()
+
+    def test_mail_no_attachment_keeps_original_result(self):
+        from src.tasks.onetime.MailTask import MailTask
+
+        task = Mock()
+        task.wait_click_ocr.return_value = False
+        self.assertTrue(MailTask.claim_mail(task))
+        self.assertEqual(task.press_key.call_args_list, [call("k"), call("esc")])
+        task.wait_pop_up.assert_not_called()
+
+    def test_mail_with_attachment(self):
+        from src.tasks.onetime.MailTask import MailTask
+
+        task = Mock()
+        task.wait_click_ocr.return_value = True
+        task.wait_ocr.return_value = [SimpleNamespace(x=20, y=30)]
+        task.height = 1080
+        self.assertTrue(MailTask.claim_mail(task))
+        self.assertEqual(task.press_key.call_args_list, [call("k"), call("esc")])
+        self.assertEqual(task.wait_pop_up.call_count, 2)
+        task.click.assert_called_once_with(x=20, y=300)
+
+    def test_daily_rewards_original_sequence(self):
+        from src.tasks.onetime.DailyRewardTask import DailyRewardTask
+
+        task = Mock()
+        task.wait_click_ocr.return_value = True
+        task.wait_ocr.return_value = []
+        task.find_one.return_value = None
+        task.wait_until.return_value = False
+        self.assertTrue(DailyRewardTask.claim_daily_rewards(task))
+        task.press_key.assert_called_once_with("f8")
+        task.send_key.assert_called_once_with("esc")
+
+    def test_daily_runner_skips_disabled_and_sends_shift_for_enabled(self):
+        from src.tasks.daily.daily_task_runner import DailyTaskRunner
+
+        task = Mock(executor=make_executor("browser"))
+        task.config = {"off": False, "on": True}
+        task.tr.side_effect = lambda value: value
+        action = Mock(return_value=True)
+        runner = DailyTaskRunner(task, [("off", action), ("on", action)])
+        self.assertTrue(runner.execute_task("off", action))
+        task.send_key.assert_not_called()
+        self.assertTrue(runner.execute_task("on", action))
+        task.send_key.assert_called_once_with("shift")
+        action.assert_called_once()
+        self.assertEqual(runner.task_status["skipped"], ["off"])
+
+    def test_all_skipped_is_success(self):
+        from src.tasks.daily.daily_task_runner import DailyTaskRunner
+
+        task = Mock(executor=make_executor("browser"))
+        task.config = {}
+        action = Mock()
+        runner = DailyTaskRunner(task, [("off", action)])
+        self.assertTrue(runner.execute_task("off", action))
+        task.ensure_main.assert_not_called()
+        action.assert_not_called()
+        self.assertEqual(runner.task_status["skipped"], ["off"])
+
+    def test_browser_main_uses_original_recovery(self):
+        from src.core.base_mixin.game_flow_mixin import GameFlowMixin
+
+        task = Mock(spec=GameFlowMixin)
+        task.executor = make_executor("browser")
+        task.send_key = Mock()
+        task._logged_in = False
+        task.in_world.return_value = True
+        GameFlowMixin.press_esc(task)
+        task.send_key.assert_called_once_with("esc")
+        task.send_key.reset_mock()
+        GameFlowMixin.wait_login(task)
+        task.in_world.assert_called_once()
+        task.send_key.assert_not_called()
+
+    def test_ensure_main_recovery_is_identical_for_both_devices(self):
+        from src.core.base_mixin.game_flow_mixin import GameFlowMixin
+
+        traces = []
+        for device in ("windows", "browser"):
+            task = Mock()
+            task.executor = make_executor(device)
+            task.check_resolution = Mock()
+            task.info_set = Mock()
+            task.tr.side_effect = lambda value: value
+            task.active_time.side_effect = range(20)
+            task.is_main.side_effect = [False, True, True, True]
+            task.wait_until.side_effect = lambda condition, **kwargs: condition()
+            GameFlowMixin.ensure_main(task, time_out=90)
+            traces.append(task.is_main.call_args_list)
+            task.check_resolution.assert_called_once()
+        self.assertEqual(traces[0], [call(esc=False), call(esc=True), call(esc=True), call(esc=False)])
+        self.assertEqual(traces[0], traces[1])
+
+    def test_browser_isolation_and_native_return(self):
+        from src.core.base_mixin.runtime_mixin import RuntimeMixin
+        from src.core.BaseEfTask import BaseEfTask
+
+        task = object.__new__(BaseEfTask)
+        task._executor = make_executor("browser")
+        task.log_info = Mock()
+        with (
+            patch("src.core.BaseEfTask.find_game_hwnd", side_effect=AssertionError("native window")),
+            patch("src.core.base_mixin.runtime_mixin.send_mouse_delta", side_effect=AssertionError("desktop input")),
+        ):
+            self.assertEqual(task.get_game_hwnd(), 0)
+            self.assertTrue(RuntimeMixin.active_and_send_mouse_delta(task, only_activate=True))
+            with patch("src.cloud.input.send_browser_mouse_delta", return_value=True) as send:
+                self.assertTrue(RuntimeMixin.active_and_send_mouse_delta(task, 5, 2))
+                send.assert_called_once_with(task.executor.interaction, 5, 2, 0.02, 3)
+            task.kill_game()
+        task._executor.device_manager.get_preferred_device = lambda: {"device": "windows"}
+        with patch("src.core.BaseEfTask.find_game_hwnd", return_value=123):
+            self.assertEqual(task.get_game_hwnd(), 123)
+
+    def test_browser_stop_does_not_kill_native_process(self):
+        from ok.device.DeviceManager import DeviceManager
+        from ok.task.TaskExecutor import TaskExecutor
+
+        import src.patches.cloud_device_patch as cloud_patch
+        from src.patches.cloud_device_patch import install_cloud_device_patch
+
+        prepare = TaskExecutor._prepare_task_for_run
+        manager = make_executor("browser").device_manager
+        manager.capture_method = Mock()
+        with (
+            patch.object(DeviceManager, "stop_hwnd", DeviceManager.stop_hwnd),
+            patch.object(cloud_patch, "_installed", False),
+        ):
+            install_cloud_device_patch()
+            self.assertIs(TaskExecutor._prepare_task_for_run, prepare)
+            with patch("ok.device.DeviceManager.kill_exe", side_effect=AssertionError("native process")):
+                DeviceManager.stop_hwnd(manager)
+        manager.capture_method.close.assert_called_once()
+
+
+if __name__ == "__main__":
+    unittest.main()
