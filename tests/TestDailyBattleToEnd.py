@@ -5,7 +5,7 @@ from contextlib import nullcontext
 from types import SimpleNamespace
 from unittest.mock import ANY, Mock, call, patch
 
-import numpy as np
+from ok import Box
 
 from src.data.FeatureList import FeatureList as fL
 from src.data.world_map import stages_cost
@@ -114,7 +114,7 @@ class TestDailyBattleToEnd(unittest.TestCase):
     def test_double_claim_uses_selected_multiplier_and_keeps_last_single_run(self):
         for stamina, permit, expected, clicks in [
             (120, True, 40, [1, 2]),
-            (120, False, 80, [1, 2]),
+            (120, False, 80, [1, 2, 1]),
             (40, True, 0, []),
         ]:
             with self.subTest(stamina=stamina, permit=permit):
@@ -124,30 +124,17 @@ class TestDailyBattleToEnd(unittest.TestCase):
                 task._select_claim_multiplier = lambda double, task=task: BattleTask._select_claim_multiplier(
                     task, double
                 )
-                task.wait_feature.return_value = 1
-                task.find_one.side_effect = lambda feature, **kw: 2 if feature == fL.battle_cost_x2 else 1
-                task.frame = np.zeros((1080, 1920, 3), dtype=np.uint8)
-
-                def box(x, y, right, bottom):
-                    return Mock(
-                        crop_frame=lambda frame: frame[
-                            round(y * 1080) : round(bottom * 1080), round(x * 1920) : round(right * 1920)
-                        ]
-                    )
-
-                task.box_of_screen.side_effect = box
-
-                def click(option, task=task, permit=permit):
-                    if option == 2 and not permit:
-                        return
-                    task.frame.fill(0)
-                    y = 475 if option == 1 else 657
-                    task.frame[y - 5 : y + 5, 1322:1332] = 255
-
-                task.click.side_effect = click
+                task.width, task.height = 1920, 1080
+                single, double = Box(850, 452, 19, 48), Box(818, 630, 62, 55)
+                task.find_one.side_effect = [double, single]
+                task.box_of_screen.side_effect = lambda *coords: coords
+                task.calculate_color_percentage.side_effect = [0.5, 0.5 if permit else 0, 0.5]
                 task.wait_until.side_effect = lambda check, **kw: check()
                 self.assertEqual(BattleTask.get_claim(task), expected)
-                self.assertEqual(task.click.call_args_list, [call(option) for option in clicks])
+                self.assertEqual(task.click.call_args_list, [call(single if n == 1 else double) for n in clicks])
+                if clicks:
+                    _, box = task.calculate_color_percentage.call_args_list[1].args
+                    self.assertTrue(box[0] < 1544 / 1920 < box[2] and box[1] < 658 / 1080 < box[3])
 
     def test_gather_reward_rechecks_real_ocr_before_clicking(self):
         class Task(BattleTask):

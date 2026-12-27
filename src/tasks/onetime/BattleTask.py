@@ -1239,29 +1239,26 @@ class BattleTask(Common, MapMixin, ZipLineMixin, BattleMixin):
             self.mark_task_failure("未找到单倍领取选项")
             return 0
 
-        # 两个单选框底色不同，分别以本次未选择时的中心颜色为基准。
-        indicators = [self.box_of_screen(1323 / 1920, (y - 4) / 1080, 1331 / 1920, (y + 4) / 1080) for y in (475, 657)]
+        # 刻写券面板会把两行一起向右推，以双倍图标为锚点定位右侧黄勾。
+        x, y = double.center()
+        x = x / self.width + 696 / 1920
+        yellow = {"r": (200, 255), "g": (190, 255), "b": (0, 70)}
 
-        def centers():
-            frame = self.frame
-            return [box.crop_frame(frame)[:, :, :3].mean(axis=(0, 1)) for box in indicators]
+        def checked(row):
+            box = self.box_of_screen(x - 12 / 1920, row - 12 / 1080, x + 12 / 1920, row + 12 / 1080)
+            return self.calculate_color_percentage(yellow, box) > 0.25
 
-        baseline = centers()
-
-        def selected(index):
-            colors = centers()
-            changes = [max(abs(now - before)) for now, before in zip(colors, baseline, strict=True)]
-            return changes[index] > 40 and changes[1 - index] < 20 and self.find_one(feature=fL.get_claim_page)
-
-        def choose(option, index):
+        def choose(option, row):
             self.click(option)
-            return self.wait_until(lambda: selected(index), time_out=2, settle_time=0.2, raise_if_not_found=False)
+            return self.wait_until(lambda: checked(row), time_out=2, settle_time=0.2, raise_if_not_found=False)
 
-        if choose(single, 0):
-            if choose(double, 1):
+        single_row = single.center()[1] / self.height
+        double_row = y / self.height
+        if choose(single, single_row):
+            if choose(double, double_row):
                 return 2
             self.log_info("未确认双倍选中，回退单倍")
-            if selected(0) or choose(single, 0):
+            if choose(single, single_row):
                 return 1
         self.mark_task_failure("无法确认领取倍率，停止领取")
         return 0
