@@ -87,6 +87,24 @@ class CloudSessionTest(unittest.TestCase):
 
 
 class CloudResolutionTest(unittest.TestCase):
+    def test_failed_viewport_change_can_retry_the_same_size(self):
+        import asyncio
+
+        from src.patches.cloud_resolution_patch import resize_cloud_browser
+
+        page = SimpleNamespace(is_closed=lambda: False, set_viewport_size=AsyncMock(side_effect=[RuntimeError(), None]))
+        capture = SimpleNamespace(page=page, _size=(1920, 1080), loop=SimpleNamespace(is_running=lambda: True),
+                                  run_in_loop=asyncio.run)
+        manager = SimpleNamespace(get_preferred_device=lambda: {"device": "browser"}, capture_method=capture)
+        with patch("src.patches.cloud_resolution_patch.cloud_browser_open", return_value=True):
+            with self.assertRaises(RuntimeError):
+                resize_cloud_browser(manager, (1600, 900), expected_page=page)
+            self.assertEqual(capture._size, (1920, 1080))
+            self.assertTrue(resize_cloud_browser(manager, (1600, 900), expected_page=page))
+            self.assertEqual(capture._size, (1600, 900))
+            self.assertFalse(resize_cloud_browser(manager, (1280, 720), expected_page=object()))
+        self.assertEqual(page.set_viewport_size.await_count, 2)
+
     def test_resize_existing_page_never_starts_or_closes_browser(self):
         import asyncio
 

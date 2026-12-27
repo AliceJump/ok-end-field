@@ -14,25 +14,30 @@ def cloud_browser_open(manager):
     return isinstance(capture, BrowserCaptureMethod) and capture.connected()
 
 
-def resize_cloud_browser(manager, size):
+def resize_cloud_browser(manager, size, *, expected_page=None):
     """Resize an existing page without starting or closing a browser."""
     from src.cloud.device import browser_selected
 
     if not browser_selected(manager) or not cloud_browser_open(manager):
-        return
+        return False
     capture = manager.capture_method
     page = capture.page
+    if expected_page is not None and page is not expected_page:
+        return False
 
     async def resize():
         if capture.page is not page or page.is_closed():
             return False
         await page.set_viewport_size({"width": size[0], "height": size[1]})
+        if capture.page is not page or page.is_closed():
+            return False
         capture._size = size
         capture._next_tap_check = 0.0
         return True
 
     if not capture.loop.is_running() or not capture.run_in_loop(resize()):
         raise RuntimeError("Could not resize the existing cloud browser")
+    return True
 
 
 def install_cloud_resolution_settings():
@@ -57,18 +62,35 @@ def install_cloud_resolution_settings():
     original_init = ConnectionPopover.__init__
     original_refresh = ConnectionPopover._refresh_device_state
 
+    def save_resolution(size):
+        from ok import og
+
+        saved["resolution"] = resolution_key(size)
+        config["browser"]["resolution"] = size
+        manager = og.device_manager
+        if manager is not None:
+            manager.browser_config["resolution"] = size
+            manager.update_browser_device()
+
     class ResizeNotifier(QObject):
         finished = Signal(object)
 
-        def __init__(self, owner):
+        def __init__(self, owner, combo):
             super().__init__(owner)
             self.owner = owner
+            self.combo = combo
             self.finished.connect(self.on_finished)
 
         @Slot(object)
         def on_finished(self, error):
-            self.owner._cloud_resize_pending = False
+            size = self.owner._cloud_resize_pending
+            self.owner._cloud_resize_pending = None
+            if error:
+                self.combo.setCurrentIndex(RESOLUTIONS.index(saved_resolution(saved)))
+            else:
+                save_resolution(size)
             self.owner._refresh_device_state()
+            self.owner.changed.emit()
             if error:
                 QMessageBox.warning(self.owner.window(), ui_tr("云游戏分辨率"), str(error))
 
@@ -82,39 +104,37 @@ def install_cloud_resolution_settings():
         combo = ComboBox([f"{w}×{h}" for w, h in RESOLUTIONS], row)
         combo.setCurrentIndex(RESOLUTIONS.index(saved_resolution(saved)))
         layout.addWidget(combo, 1)
-        self._cloud_resize_pending = False
-        self._cloud_resize_notifier = ResizeNotifier(self)
+        self._cloud_resize_pending = None
+        self._cloud_resize_notifier = ResizeNotifier(self, combo)
 
         def save(index):
-            if not 0 <= index < len(RESOLUTIONS):
-                return
-            size = RESOLUTIONS[index]
-            if size == saved_resolution(saved):
-                return
-            saved["resolution"] = resolution_key(size)
-            config["browser"]["resolution"] = size
             from ok import og
 
+            if self._cloud_resize_pending or not 0 <= index < len(RESOLUTIONS):
+                return
+            size = RESOLUTIONS[index]
             manager = og.device_manager
-            if manager is not None:
-                manager.browser_config["resolution"] = size
-                manager.update_browser_device()
-            if manager is not None and browser_selected(manager) and cloud_browser_open(manager):
-                self._cloud_resize_pending = True
+            connected = browser_selected(manager) and cloud_browser_open(manager)
+            if connected and manager.capture_method._size != size:
+                self._cloud_resize_pending = size
                 notifier = self._cloud_resize_notifier
+                page = manager.capture_method.page
 
                 def resize():
                     error = None
                     try:
-                        resize_cloud_browser(manager, size)
+                        if not resize_cloud_browser(manager, size, expected_page=page):
+                            error = RuntimeError("Cloud browser changed during resize")
                     except Exception as exc:
                         error = exc
                     notifier.finished.emit(error)
 
                 if not manager.handler.post(resize):
                     notifier.finished.emit(RuntimeError("Device manager is unavailable"))
+            elif size != saved_resolution(saved):
+                save_resolution(size)
+                self.changed.emit()
             self._refresh_device_state()
-            self.changed.emit()
 
         combo.activated.connect(save)
         self._cloud_resolution_row = row
