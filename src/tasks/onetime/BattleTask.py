@@ -1038,7 +1038,7 @@ class BattleTask(Common, MapMixin, ZipLineMixin, BattleMixin):
                         feature=target, vertical_variance=0.08, time_out=time_out, settle_time=settle_time
                     )
                 hits = self.wait_ocr(
-                    match=target, box=self.box.bottom_right, time_out=time_out, settle_time=settle_time
+                    match=target, box=self.box.bottom_right, time_out=time_out, settle_time=settle_time, log=True
                 )
                 return hits[0] if hits else None
 
