@@ -405,7 +405,10 @@ class WorldPoseService(MinimapHeadingMixin, RuntimeStateMixin, CapturePoseMixin,
     def visual_sampling(self, owner):
         """Keep actual observations flowing while navigation plans or sends input."""
         capture = getattr(self.executor, "method", None)
-        if self.experimental_capture_enabled() or not callable(getattr(capture, "get_frame_for_probe", None)):
+        if self.experimental_capture_enabled() or (
+            not callable(getattr(capture, "get_frame_for_probe", None))
+            and not callable(getattr(capture, "get_frame", None))
+        ):
             yield
             return
         previous = self._visual_sampler
@@ -469,8 +472,6 @@ class WorldPoseService(MinimapHeadingMixin, RuntimeStateMixin, CapturePoseMixin,
             if current is not capture:
                 return
             timing = timing_for_frame(capture, frame)
-            if timing is None:
-                return
             try:
                 self._sample_visual_pose(frame, capture=capture, timing=timing)
             except Exception:

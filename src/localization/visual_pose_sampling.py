@@ -1,5 +1,6 @@
 """Navigation-scoped visual sampling, independent of blocking control actions."""
 
+import hashlib
 import logging
 import math
 import threading
@@ -10,6 +11,13 @@ from src.localization.visual_capture_coordination import VisualCaptureCoordinato
 from src.localization.wgc_frame_timing import timing_for_frame
 
 logger = logging.getLogger(__name__)
+
+
+def _frame_digest(frame):
+    view = memoryview(frame)
+    if not view.c_contiguous:
+        return hashlib.blake2b(frame.tobytes(), digest_size=16).digest()
+    return hashlib.blake2b(view.cast("B"), digest_size=16).digest()
 
 
 class VisualPoseSampler:
@@ -32,6 +40,7 @@ class VisualPoseSampler:
         self.stopped = threading.Event()
         self._wake = threading.Event()
         self.finished = threading.Event()
+        self._last_untimed_digest = None
         self.thread = threading.Thread(target=self._run, name="VisualPoseSampler", daemon=True)
 
     def start(self):
@@ -80,13 +89,21 @@ class VisualPoseSampler:
                 frame = self._requests.get_frame_for_probe(self.capture_timeout)
                 if self.stopped.is_set():
                     return
-                timing = timing_for_frame(self.capture, frame)
+                if frame is not None:
+                    timing = timing_for_frame(self.capture, frame)
+                    if timing is None:
+                        digest = _frame_digest(frame)
+                        if digest == self._last_untimed_digest:
+                            continue
+                        self._last_untimed_digest = digest
+                    else:
+                        self._last_untimed_digest = None
             except (CaptureBusyException, CaptureException, OSError, ValueError):
                 continue
             except Exception:
                 logger.exception("visual pose capture failed")
                 continue
-            if frame is not None and timing is not None and not self.stopped.is_set() and self.enabled():
+            if frame is not None and not self.stopped.is_set() and self.enabled():
                 try:
                     self.observe(frame[:, :, :3], self.stopped)
                 except Exception:

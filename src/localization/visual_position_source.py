@@ -78,7 +78,7 @@ class VisualPositionSource:
             keyframes = KeyframeConfig()
         self.task, self.locator, self.map_id = task, locator, map_id
         self._configured_map_id = map_id
-        self.tracker = MinimapTracker(locator, pending_max_gap_s=1.0)
+        self.tracker = MinimapTracker(locator, pending_max_gap_s=1.5)
         self.chain_enabled = chain_enabled
         self.chain_options = {
             "window_size": window_size,
@@ -589,6 +589,7 @@ class VisualPositionSource:
             "visual_map_resources_pending",
             "visual_coarse_resources_pending",
             "layer_scan_pending",
+            "prediction_competition_pending",
         } or match.reason.startswith("visual_map_resources_pending:"):
             return self.unavailable(match.reason, locate=match.locate)
         if match.locate is None:
