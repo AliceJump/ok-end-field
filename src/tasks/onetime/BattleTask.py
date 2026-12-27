@@ -75,6 +75,7 @@ class BattleTask(Common, MapMixin, ZipLineMixin, BattleMixin):
     PRE_ENTER_TEAM_SWITCH_NONE = "不换队伍"
     PRE_ENTER_TEAM_SWITCH_TEAM_OPTIONS: ClassVar[list[str]] = ["1", "2", "3", "4", "5"]
     CFG_USE_LIMITED_STAMINA_POTION = "消耗限时体力药"
+    CFG_DOUBLE_CLAIM = "优先双倍领取"
     CFG_STAMINA_START_DATE = "刷体力开始日期"
     CFG_STAMINA_CONTINUE_COUNT = "体力刷完后继续刷取次数"
 
@@ -106,12 +107,18 @@ class BattleTask(Common, MapMixin, ZipLineMixin, BattleMixin):
                 "刷本序列": [],  # 为空表示不启用自动轮换
                 "仅站桩": False,
                 self.CFG_STAMINA_CONTINUE_COUNT: 0,
+                self.CFG_DOUBLE_CLAIM: False,
                 self.CFG_PRE_ENTER_TEAM_SWITCH: self.PRE_ENTER_TEAM_SWITCH_NONE,
             }
         )
         self.default_config_group.update(
             {
-                "体力本配置": [self.CFG_STAGE_REWARD_TIER, self.CFG_STAMINA_START_DATE, "刷本序列"],
+                "体力本配置": [
+                    self.CFG_DOUBLE_CLAIM,
+                    self.CFG_STAGE_REWARD_TIER,
+                    self.CFG_STAMINA_START_DATE,
+                    "刷本序列",
+                ],
                 "淤积点相关选项": ["仅站桩", self.CFG_STAMINA_CONTINUE_COUNT],
                 "战斗相关选项": [
                     self.CFG_PRE_ENTER_TEAM_SWITCH,
@@ -1242,20 +1249,56 @@ class BattleTask(Common, MapMixin, ZipLineMixin, BattleMixin):
                 return found
         return None
 
+    def _select_claim_multiplier(self):
+        option_box = self.box_of_screen(260 / 1280, 190 / 720, 750 / 1280, 550 / 720)
+
+        def ensure_choose(feature, top):
+            if not self.wait_click_feature(feature=feature, time_out=2, box=option_box, raise_if_not_found=False):
+                return False
+
+            def retry():
+                if option := self.find_one(feature, box=option_box):
+                    self.click(option, after_sleep=0.2)
+
+            # 两行分别搜索，横向覆盖带刻写券和不带刻写券的布局。
+            return self.wait_feature(
+                feature=fL.battle_claim_checked,
+                box=self.box_of_screen(0.66, top, 0.84, top + 0.10),
+                time_out=2,
+                settle_time=0.2,
+                post_action=retry,
+            )
+
+        if not ensure_choose(fL.battle_cost_x1, 0.39):
+            self.mark_task_failure("未找到 '获得奖励' 按钮, 任务失败")
+            return 0
+        if (
+            not self.config.get(self.CFG_DOUBLE_CLAIM, False)
+            or self.battle_ctx.left_ticket < 2 * self._battle_stage_cost
+        ):
+            return 1
+        if ensure_choose(fL.battle_cost_x2, 0.56):
+            return 2
+        self.log_info("未确认双倍选中，回退单倍")
+        if ensure_choose(fL.battle_cost_x1, 0.39):
+            return 1
+        self.mark_task_failure("无法确认领取倍率，停止领取")
+        return 0
+
     def get_claim(self):
         """
         执行一次领奖操作，并返回剩余理智。
 
         逻辑：
         1. 等待界面稳定，并找到“可领取”提示。
-        2. 尝试点击“获得奖励”，如果失败则本轮任务失败。
+        2. 默认单倍领取。优先双倍时按选中状态确认倍率，双倍不可用则回退单倍。
         3. 扣除本轮理智，判断剩余理智是否足够。
         4. 点击“领取”，记录领取状态。
 
         返回：
             int: 扣掉本轮消耗理智后的剩余理智，如果理智不足则返回 0。
         """
-        self.log_info(f"领取奖励,当前理智: {self.battle_ctx.left_ticket}, 本轮消耗理智: {self._battle_stage_cost}")
+        self.log_info(f"领取奖励,当前理智: {self.battle_ctx.left_ticket}, 单倍消耗理智: {self._battle_stage_cost}")
         self.wait_ui_stable(refresh_interval=1)
         start_time = self.active_time()
 
@@ -1266,18 +1309,10 @@ class BattleTask(Common, MapMixin, ZipLineMixin, BattleMixin):
             self.press_key("f", down_time=0.2)
             self.wait_ui_stable(refresh_interval=1)
 
-        # 本轮默认消耗理智
-        need_ticket_number = self._battle_stage_cost
-
-        # 尝试点击“获得奖励”，失败则本轮减少消耗理智
-        if not self.wait_click_feature(
-            feature=fL.battle_cost_x1,
-            time_out=2,
-            horizontal_variance=0.3,
-            raise_if_not_found=False,
-        ):
-            self.mark_task_failure("未找到 '获得奖励' 按钮, 任务失败")
+        multiplier = self._select_claim_multiplier()
+        if not multiplier:
             return 0
+        need_ticket_number = self._battle_stage_cost * multiplier
 
         # 扣除本轮消耗理智
         sum_ticket_number = self.battle_ctx.left_ticket - need_ticket_number
@@ -1296,8 +1331,8 @@ class BattleTask(Common, MapMixin, ZipLineMixin, BattleMixin):
             self.mark_task_failure("领取失败")
             return 0
         # 预测下一轮是否还能继续
-        next_sum = sum_ticket_number - need_ticket_number
-        self.log_info(f"预测下一轮消耗理智: {need_ticket_number}, 预测下一轮剩余理智: {next_sum}")
+        next_sum = sum_ticket_number - self._battle_stage_cost
+        self.log_info(f"下一轮最低消耗理智: {self._battle_stage_cost}, 预测下一轮剩余理智: {next_sum}")
 
         if next_sum < 0:
             self.log_info("下一轮理智不足，无法继续")

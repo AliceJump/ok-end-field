@@ -4008,3 +4008,6 @@ msgstr "Select the combat tasks to run in Daily Routine."
 
 msgid "⭐战争回响"
 msgstr "⭐War Echoes"
+
+msgid "优先双倍领取"
+msgstr "Prefer double rewards"

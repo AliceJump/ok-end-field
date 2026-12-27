@@ -5408,6 +5408,32 @@
             ],
             "area": 117,
             "iscrowd": 0
+        },
+        {
+            "id": 329,
+            "image_id": 171,
+            "category_id": 306,
+            "bbox": [
+                600,
+                630,
+                62,
+                55
+            ],
+            "area": 3410,
+            "iscrowd": 0
+        },
+        {
+            "id": 330,
+            "image_id": 171,
+            "category_id": 307,
+            "bbox": [
+                1315,
+                646,
+                24,
+                24
+            ],
+            "area": 576,
+            "iscrowd": 0
         }
     ],
     "categories": [
@@ -6934,6 +6960,16 @@
         {
             "id": 305,
             "name": "battle_lv_intl",
+            "supercategory": ""
+        },
+        {
+            "id": 306,
+            "name": "battle_cost_x2",
+            "supercategory": ""
+        },
+        {
+            "id": 307,
+            "name": "battle_claim_checked",
             "supercategory": ""
         }
     ]
