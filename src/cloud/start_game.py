@@ -63,6 +63,8 @@ async def _has_live_stream(page):
 
 async def _watch_start_button(capture):
     """Wait for manual sign-in if needed, then click the website's launch button."""
+    from src.cloud.session import cloud_page_state
+
     page = capture.page
     target = capture.config.get("url")
     features = None
@@ -74,9 +76,14 @@ async def _watch_start_button(capture):
         try:
             if _same_page(page.url, target):
                 # A reused page may already have a stream. Never click inside it.
-                if await _has_live_stream(page):
+                state = await cloud_page_state(page)
+                if state == "stream":
                     logger.info("Cloud game stream is already active")
                     return
+                if state in ("queue", "starting", "login"):
+                    previous = None
+                    await asyncio.sleep(2)
+                    continue
                 data = await page.screenshot(type="png", timeout=10000)
                 frame = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR) if data else None
                 if frame is not None:

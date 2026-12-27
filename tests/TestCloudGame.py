@@ -50,6 +50,42 @@ class CloudStartupTest(unittest.TestCase):
         self.assertFalse(_launch_allowed.get())
 
 
+class CloudSessionTest(unittest.TestCase):
+    def test_queue_does_not_consume_start_timeout(self):
+        import asyncio
+
+        from src.cloud.session import wait_for_cloud_stream
+
+        clock = [0.0]
+        states = AsyncMock(side_effect=["queue"] * 5 + ["starting", "stream"])
+        controller = SimpleNamespace(start_timeout=3, exit_event=Mock(is_set=lambda: False), _cancelled=lambda: False)
+        capture = SimpleNamespace(connected=lambda: True, loop=SimpleNamespace(is_running=lambda: True),
+                                  page=object(), run_in_loop=asyncio.run)
+        with (
+            patch("src.cloud.session.cloud_page_state", states),
+            patch("src.cloud.session.time.monotonic", side_effect=lambda: clock[0]),
+            patch("src.cloud.session.time.sleep", side_effect=lambda n: clock.__setitem__(0, clock[0] + n)),
+        ):
+            self.assertTrue(wait_for_cloud_stream(controller, capture))
+        self.assertGreater(clock[0], controller.start_timeout)
+
+    def test_unknown_page_times_out(self):
+        import asyncio
+
+        from src.cloud.session import wait_for_cloud_stream
+
+        clock = [0.0]
+        controller = SimpleNamespace(start_timeout=3, exit_event=Mock(is_set=lambda: False), _cancelled=lambda: False)
+        capture = SimpleNamespace(connected=lambda: True, loop=SimpleNamespace(is_running=lambda: True),
+                                  page=object(), run_in_loop=asyncio.run)
+        with (
+            patch("src.cloud.session.cloud_page_state", AsyncMock(return_value="unknown")),
+            patch("src.cloud.session.time.monotonic", side_effect=lambda: clock[0]),
+            patch("src.cloud.session.time.sleep", side_effect=lambda n: clock.__setitem__(0, clock[0] + n)),
+        ):
+            self.assertFalse(wait_for_cloud_stream(controller, capture))
+
+
 class CloudResolutionTest(unittest.TestCase):
     def test_resize_existing_page_never_starts_or_closes_browser(self):
         import asyncio

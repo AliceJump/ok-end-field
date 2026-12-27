@@ -1,0 +1,86 @@
+"""Wait for the cloud stream before starting game tasks."""
+
+import asyncio
+import time
+from functools import wraps
+
+from ok import Logger, og
+
+from src.cloud.start_game import _has_live_stream
+
+logger = Logger.get_logger(__name__)
+
+_PAGE_STATE = """() => {
+  const text = document.body?.innerText || '';
+  if (text.includes('排队中') || text.includes('预计等待时间')) return 'queue';
+  if (text.includes('游戏启动中') || text.includes('正在检测网络环境') ||
+      text.includes('游戏正在重连中')) return 'starting';
+  if (text.includes('请输入手机号') || text.includes('请输入验证码') ||
+      text.includes('密码登录')) return 'login';
+  return 'unknown';
+}"""
+
+
+async def cloud_page_state(page):
+    if await _has_live_stream(page):
+        return "stream"
+    for frame in page.frames:
+        try:
+            state = await frame.evaluate(_PAGE_STATE)
+            if state in ("queue", "starting", "login"):
+                return state
+        except Exception:
+            continue
+    return "unknown"
+
+
+def wait_for_cloud_stream(controller, capture):
+    """Queue time does not consume the normal startup timeout. Cancellation remains available."""
+    deadline = time.monotonic() + controller.start_timeout
+    previous = None
+    while not controller.exit_event.is_set() and not controller._cancelled():
+        if not capture.connected() or not capture.loop.is_running():
+            return False
+        state = capture.run_in_loop(asyncio.wait_for(cloud_page_state(capture.page), timeout=8))
+        now = time.monotonic()
+        if state == "stream":
+            return True
+        if state != previous:
+            logger.info(f"Cloud game page state: {state}")
+            previous = state
+        if state == "queue":
+            deadline = now + controller.start_timeout
+        elif now >= deadline:
+            logger.warning("Timed out waiting for cloud game stream")
+            return False
+        time.sleep(2)
+    return False
+
+
+def install_cloud_session_wait():
+    from ok.core.start_controller import StartController
+    from ok.core.events import communicate
+    from ok.device.capture_methods.browser import BrowserCaptureMethod
+    from src.cloud.device import browser_selected
+
+    original = StartController._wait_until_device_ready
+    if getattr(original, "_ef_cloud_session_wait", False):
+        return
+
+    @wraps(original)
+    def wait_ready(self, *args, **kwargs):
+        if not original(self, *args, **kwargs):
+            return False
+        manager = og.device_manager
+        capture = getattr(manager, "capture_method", None)
+        if browser_selected(manager) and isinstance(capture, BrowserCaptureMethod):
+            if wait_for_cloud_stream(self, capture):
+                return True
+            if self.exit_event.is_set() or self._cancelled():
+                return False
+            communicate.starting_emulator.emit(True, self.tr("Start game timeout!"), 0)
+            return False
+        return True
+
+    wait_ready._ef_cloud_session_wait = True
+    StartController._wait_until_device_ready = wait_ready
