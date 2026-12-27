@@ -1005,8 +1005,11 @@ class BattleTask(Common, MapMixin, ZipLineMixin, BattleMixin):
         )
         marker_kind = "feature" if is_gather else "yolo"
         observations.track(marker_kind, end_feature_name)
-        observations.track("ocr", click_key)
-        observations.track("ocr", re.compile(click_key))
+        # 淤积点领取与放弃共用交互图标，必须按文字区分。
+        target = re.compile(click_key) if is_gather else fL.space_get_claim
+        observations.track("ocr" if is_gather else "feature", target)
+        if is_gather:
+            observations.track("ocr", click_key)
 
         def detect_marker():
             if use_yolo:
@@ -1029,12 +1032,15 @@ class BattleTask(Common, MapMixin, ZipLineMixin, BattleMixin):
             if not self.battle_ctx.is_extra_mode and self.find_one(feature=fL.get_claim_page):
                 return True
 
-            def check():
-                return self.wait_ocr(
-                    match=re.compile(click_key),
-                    time_out=1,
-                    box=self.box.bottom_right,
+            def check(time_out=1, settle_time=-1):
+                if not is_gather:
+                    return self.wait_feature(
+                        feature=target, vertical_variance=0.08, time_out=time_out, settle_time=settle_time
+                    )
+                hits = self.wait_ocr(
+                    match=target, box=self.box.bottom_right, time_out=time_out, settle_time=settle_time, log=True
                 )
+                return hits[0] if hits else None
 
             result = check()
             if deep_search and (not result):
@@ -1043,17 +1049,12 @@ class BattleTask(Common, MapMixin, ZipLineMixin, BattleMixin):
             if result:
                 # 战斗结束瞬间界面可能仍在变化，『领取/放弃』按钮可能只是闪现。
                 # 只有按钮稳定持续显示才点击，避免点击落空后直接跳过后续寻路逻辑。
-                stable = self.wait_ocr(
-                    match=re.compile(click_key),
-                    box=self.box.bottom_right,
-                    time_out=3,
-                    settle_time=2,
-                )
+                stable = check(time_out=3, settle_time=2)
                 if not stable:
                     self.log_info(f"『{click_key}』按钮未稳定显示，跳过直接点击，继续寻路")
                     return False
                 if self.battle_ctx.is_extra_mode:
-                    self.click_with_alt(stable[0])
+                    self.click_with_alt(stable)
                     self.click_confirm()
                     self.log_info("已放弃未领取的奖励")
                     return True
@@ -1061,7 +1062,7 @@ class BattleTask(Common, MapMixin, ZipLineMixin, BattleMixin):
                 def click_claim():
                     prompt = check()
                     if prompt:
-                        self.click_with_alt(prompt[0])
+                        self.click_with_alt(prompt)
                     else:
                         self.log_info("未识别到领取提示，跳过点击")
 
@@ -1160,12 +1161,13 @@ class BattleTask(Common, MapMixin, ZipLineMixin, BattleMixin):
                 raise_if_fail=False,
             )
             if target_aligned and not self.navigate_until_target(
-                target=re.compile(click_key),
+                target=target,
                 nav=end_feature_name,
                 nav_is_yolo=use_yolo,
-                target_is_ocr=True,
+                target_is_ocr=is_gather,
+                target_vertical_variance=0.08,
                 time_out=60,
-                box=self.box_of_screen(0.679, 0.620, 0.714, 0.769),
+                box=self.box_of_screen(0.679, 0.620, 0.714, 0.769) if is_gather else None,
                 max_run_time=1,
             ):
                 raise RuntimeError("导航奖励点失败")
