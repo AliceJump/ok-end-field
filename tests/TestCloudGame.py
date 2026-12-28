@@ -826,6 +826,42 @@ class CloudGameTest(unittest.TestCase):
         target.name = "95"
         self.assertEqual(zip_line_distance_boxes(task, frame, "95", centered=True), [])
 
+    def test_relative_click_waits_after_mouse_return_only_when_clicked(self):
+        from contextlib import contextmanager
+
+        from src.core.BaseEfTask import BaseEfTask
+
+        for device in ("browser", "windows"):
+            for accepted in (True, False):
+                with self.subTest(device=device, accepted=accepted):
+                    events = []
+                    task = object.__new__(BaseEfTask)
+                    task._executor = make_executor(device)
+                    task._executor.method = SimpleNamespace(width=1920, height=1080)
+                    task._executor.interaction.click.side_effect = lambda *a, **kw: events.append("click")
+                    task.logger = Mock()
+                    task.sleep = Mock(side_effect=lambda seconds: events.append(seconds))
+                    task.find_danger = Mock(return_value=False)
+                    task.out_of_ratio = Mock(return_value=False)
+                    task.check_interval = Mock(return_value=accepted)
+
+                    @contextmanager
+                    def restore(_interaction):
+                        yield
+                        events.append("restore")
+
+                    with (
+                        patch("src.cloud.input.browser_mouse_return", restore),
+                        patch("ok.task.task.communicate.emit_draw_box"),
+                    ):
+                        task.click(0.5, 0.5, interval=3, after_sleep=2)
+                    task.check_interval.assert_called_once_with(3)
+                    self.assertEqual(events.count(2), int(accepted))
+                    self.assertEqual(events.count("click"), int(accepted))
+                    if device == "browser" and accepted:
+                        self.assertLess(events.index("click"), events.index("restore"))
+                        self.assertLess(events.index("restore"), events.index(2))
+
     def test_click_return_defaults_for_browser_and_windows(self):
         from contextlib import nullcontext
 

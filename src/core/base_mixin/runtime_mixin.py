@@ -301,6 +301,12 @@ class RuntimeMixin:
             return self.click_box(x, move_back=move_back, move=move, down_time=down_time, after_sleep=after_sleep)
         if move_back is None:
             move_back = browser_selected(getattr(self, "_executor", None))
+        if browser_selected(getattr(self, "_executor", None)) and (0 < x < 1 or 0 < y < 1):
+            # Let click_relative convert coordinates and call back into the pixel click.
+            return super().click(
+                x, y, move_back=move_back, name=name, interval=interval, move=move,
+                down_time=down_time, after_sleep=after_sleep, key=key, hcenter=hcenter, vcenter=vcenter,
+            )
         if key == "left":
             self.sleep(0.1)
             if self.find_danger():
