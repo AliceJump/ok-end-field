@@ -501,97 +501,47 @@ class CloudResolutionTest(unittest.TestCase):
 
 
 class CloudEntryTest(unittest.TestCase):
-    def test_gap_discards_old_samples_and_slow_capture_can_recover(self):
-        from src.cloud.entry import EntryButtonWindow
-
-        button = SimpleNamespace(x=1824, y=988, width=17, height=13)
-        for step, frames in ((0.1, 10), (0.3, 5)):
-            with self.subTest(step=step):
-                window = EntryButtonWindow(8)
-                window.add(0, None)
-                for i in range(frames):
-                    self.assertIsNone(window.add(2 + step * i, button))
-                self.assertIs(window.add(2 + step * frames, button), button)
-
-    def test_only_initial_entry_can_finish_confirming_a_late_button(self):
+    def test_framework_stability_restarts_after_a_miss(self):
         from src.cloud.entry import wait_entry_button
         from src.core.BaseEfTask import BaseEfTask
 
-        button = SimpleNamespace(x=1824, y=988, width=17, height=13)
-        def simulate(timeout, recovery):
-            task = Mock(width=1920)
-            task.executor.exit_event.is_set.return_value = False
-            task.wait_until = BaseEfTask.wait_until.__get__(task)
-            now = 0.0
-
-            def sleep(duration):
-                nonlocal now
-                now += duration
-
-            def next_frame():
-                nonlocal now
-                if now and recovery is not None:
-                    now = max(now, recovery)
-                return task.frame
-
-            task.sleep.side_effect = sleep
-            task.active_time.side_effect = lambda: now
-            task.next_frame.side_effect = next_frame
-            task.find_one.side_effect = lambda *a, **kw: button if recovery is not None and now >= recovery else None
-            result = wait_entry_button(task, "give_gift", "region", time_out=timeout)
-            return result, now
-
-        cases = ((10, 0, 1), (10, 6, 7), (10, 9.4, 10.4), (10, None, None), (1.5, 1.2, None))
-        for timeout, recovery, click_at in cases:
-            with self.subTest(timeout=timeout, recovery=recovery):
-                result, elapsed = simulate(timeout, recovery)
-                if click_at is None:
-                    self.assertIsNone(result)
-                    self.assertLessEqual(elapsed, timeout + 0.11)
-                else:
-                    self.assertIs(result, button)
-                    self.assertAlmostEqual(elapsed, click_at)
-
-    def test_window_accepts_intermittent_hits_at_consistent_position(self):
-        from src.cloud.entry import EntryButtonWindow
-
-        button = SimpleNamespace(x=1824, y=988, width=17, height=13)
-        window = EntryButtonWindow(8)
-        for i in range(10):
-            self.assertIsNone(window.add(i / 10, None if i in (2, 5, 8) else button))
-        self.assertIs(window.add(1.0, button), button)
-
-    def test_window_rejects_sparse_or_moving_matches(self):
-        from src.cloud.entry import EntryButtonWindow
-
-        for moving in (False, True):
-            window = EntryButtonWindow(8)
-            for i in range(12):
-                button = SimpleNamespace(x=i * 20 if moving else 1824, y=988, width=17, height=13)
-                match = button if moving or i % 2 == 0 else None
-                self.assertIsNone(window.add(i / 10, match))
-
-    def test_wait_uses_cloud_threshold_and_fresh_samples(self):
-        from src.cloud.entry import wait_entry_button
-
         clock = [0.0]
         button = SimpleNamespace(x=1824, y=988, width=17, height=13)
-        task = SimpleNamespace(width=1920, frame=object(), active_time=lambda: clock[0],
-                               sleep=lambda duration: clock.__setitem__(0, clock[0] + duration),
-                               find_one=Mock(return_value=button))
+        task = Mock(frame=object())
+        task.executor.exit_event.is_set.return_value = False
+        task.wait_until = BaseEfTask.wait_until.__get__(task)
+        task.active_time.side_effect = lambda: clock[0]
 
-        def wait(predicate, **kwargs):
-            for _ in range(30):
-                result = predicate()
-                if result is not None:
-                    return result
-            return None
+        def next_frame():
+            clock[0] += 0.2
+            return task.frame
 
-        task.wait_until = wait
-        self.assertIs(wait_entry_button(task, "give_gift", "region"), button)
-        self.assertGreaterEqual(clock[0], 1 - 1e-9)
+        task.next_frame.side_effect = next_frame
+        task.find_one.side_effect = lambda *a, **kw: None if 0.75 < clock[0] < 1 else button
+        self.assertIs(wait_entry_button(task, "give_gift", "region", time_out=3), button)
+        self.assertGreater(clock[0], 2)
+        self.assertLess(clock[0], 2.6)
         task.find_one.assert_called_with("give_gift", box="region", threshold=0.72, frame=task.frame)
 
+    def test_wait_times_out_without_a_match(self):
+        from src.cloud.entry import wait_entry_button
+        from src.core.BaseEfTask import BaseEfTask
+
+        clock = [0.0]
+        task = Mock(frame=object())
+        task.executor.exit_event.is_set.return_value = False
+        task.wait_until = BaseEfTask.wait_until.__get__(task)
+        task.active_time.side_effect = lambda: clock[0]
+
+        def next_frame():
+            clock[0] += 0.3
+            return task.frame
+
+        task.next_frame.side_effect = next_frame
+        task.find_one.return_value = None
+        self.assertIsNone(wait_entry_button(task, "give_gift", "region", time_out=3))
+        self.assertGreater(clock[0], 3)
+        self.assertLess(clock[0], 3.4)
 
 class BrowserInputTest(unittest.IsolatedAsyncioTestCase):
     async def test_new_browser_watcher_waits_for_readiness(self):

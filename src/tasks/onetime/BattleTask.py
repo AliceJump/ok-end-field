@@ -848,7 +848,7 @@ class BattleTask(Common, MapMixin, ZipLineMixin, BattleMixin):
                     if cloud_retry["count"] >= 3 or now < cloud_retry["next"]:
                         return
                     cloud_retry["next"] = now + 3
-                    button = wait_entry_button(self, feature, match["box"], time_out=1.5)
+                    button = wait_entry_button(self, feature, match["box"], time_out=3)
                     if button is not None:
                         cloud_retry["count"] += 1
                         self.log_info("云端入场按钮仍在，重试入场")
