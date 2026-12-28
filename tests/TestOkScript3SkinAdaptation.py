@@ -335,6 +335,47 @@ class TestOkScript3SkinAdaptation(unittest.TestCase):
                         save.assert_not_called()
                         warning.assert_called_once()
 
+    def test_cloud_resize_failure_restores_applied_size_after_save_failure(self):
+        from src.cloud.resolution import RESOLUTIONS
+        from src.config import config
+
+        host = QWidget()
+        self.addCleanup(host.deleteLater)
+        manager = MagicMock()
+        manager.get_preferred_device.return_value = {"device": "browser"}
+        page = SimpleNamespace(is_closed=lambda: False)
+        manager.capture_method = SimpleNamespace(page=page, _size=RESOLUTIONS[0])
+        og.device_manager = manager
+
+        def apply(saved, size, browser_config, device_manager):
+            browser_config["resolution"] = size
+            return OSError("disk full")
+
+        with (
+            patch.dict(config["browser"], resolution=RESOLUTIONS[0]),
+            patch.object(ConnectionPopover, "_refresh_device_state"),
+            patch("src.patches.cloud_resolution_patch.cloud_browser_open", return_value=True),
+            patch("src.patches.cloud_resolution_patch.resize_cloud_browser", side_effect=[True, RuntimeError("resize")]),
+            patch("src.patches.cloud_resolution_patch.apply_cloud_resolution", side_effect=apply),
+            patch("PySide6.QtWidgets.QMessageBox.warning"),
+        ):
+            popover = ConnectionPopover(host)
+            combo = popover._cloud_resize_notifier.combo
+            combo.setCurrentIndex(1)
+            combo.activated.emit(1)
+            manager.capture_method._size = RESOLUTIONS[1]
+            manager.handler.post.call_args.args[0]()
+            self.app.processEvents()
+            self.assertEqual(combo.currentIndex(), 1)
+
+            combo.setCurrentIndex(2)
+            combo.activated.emit(2)
+            manager.handler.post.call_args.args[0]()
+            self.app.processEvents()
+            self.assertEqual(combo.currentIndex(), 1)
+            recreated = ConnectionPopover(host)
+            self.assertEqual(recreated._cloud_resize_notifier.combo.currentIndex(), 1)
+
     def test_cloud_resolution_save_failure_keeps_size_and_retries_without_resize(self):
         from src.cloud.resolution import RESOLUTIONS
 

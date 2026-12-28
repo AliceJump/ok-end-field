@@ -91,7 +91,7 @@ def install_cloud_resolution_settings():
             ):
                 error = RuntimeError("Cloud browser changed during resize")
             if error:
-                self.combo.setCurrentIndex(RESOLUTIONS.index(saved_resolution(saved)))
+                self.combo.setCurrentIndex(RESOLUTIONS.index(config["browser"]["resolution"]))
             else:
                 apply_resolution(self.owner, size)
             self.owner._refresh_device_state()
@@ -107,7 +107,7 @@ def install_cloud_resolution_settings():
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(Label(ui_tr("云游戏分辨率"), "secondary"))
         combo = ComboBox([f"{w}×{h}" for w, h in RESOLUTIONS], row)
-        combo.setCurrentIndex(RESOLUTIONS.index(saved_resolution(saved)))
+        combo.setCurrentIndex(RESOLUTIONS.index(config["browser"]["resolution"]))
         layout.addWidget(combo, 1)
         self._cloud_resize_pending = None
         self._cloud_resize_notifier = ResizeNotifier(self, combo)
