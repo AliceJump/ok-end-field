@@ -102,6 +102,24 @@ class CloudSessionTest(unittest.TestCase):
         launch.observe(None)
         self.assertEqual(launch.phase, "launching")
 
+    def test_resume_preserves_existing_queue(self):
+        from src.cloud.start_game import CloudLaunchState
+
+        launch = CloudLaunchState()
+        launch.clicked(10)
+        launch.observe(None)
+        launch.observe(None)
+        self.assertEqual(launch.phase, "queue")
+        launch.suspended = True
+        launch.resume()
+        self.assertEqual(launch.phase, "queue")
+        self.assertTrue(launch.requested)
+        self.assertFalse(launch.suspended)
+        self.assertEqual(launch.attempts, 0)
+        self.assertEqual(launch.last_click, float("-inf"))
+        self.assertEqual(launch.samples, 0)
+        self.assertIsNone(launch.previous)
+
     def test_starting_after_long_queue_gets_full_timeout(self):
         import asyncio
 

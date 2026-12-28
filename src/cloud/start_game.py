@@ -30,6 +30,8 @@ class CloudLaunchState:
 
     def resume(self):
         if self.suspended:
+            # The existing browser may still be queued. Keep phase and requested,
+            # but discard stale button samples and allow fresh click attempts.
             self.suspended = False
             self.attempts = 0
             self.last_click = float("-inf")
