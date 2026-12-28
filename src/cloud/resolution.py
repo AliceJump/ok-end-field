@@ -1,5 +1,8 @@
 """Saved browser viewport sizes for cloud games."""
 
+import os
+import tempfile
+
 from ok import Config, Logger
 from ok.util.file import write_json_file
 
@@ -25,7 +28,20 @@ def save_resolution(config, size):
     """Persist first, then update Config's in-memory value without its silent save handler."""
     values = dict(config)
     values["resolution"] = resolution_key(size)
-    write_json_file(config.config_file, values)
+    directory = os.path.dirname(os.path.abspath(config.config_file))
+    os.makedirs(directory, exist_ok=True)
+    fd, temporary = tempfile.mkstemp(prefix=os.path.basename(config.config_file) + ".", suffix=".tmp", dir=directory)
+    try:
+        os.close(fd)
+        write_json_file(temporary, values)
+        os.replace(temporary, config.config_file)
+    finally:
+        try:
+            os.unlink(temporary)
+        except FileNotFoundError:
+            pass
+        except OSError as exc:
+            logger.warning(f"Could not remove temporary cloud resolution settings: {exc}")
     dict.__setitem__(config, "resolution", values["resolution"])
 
 

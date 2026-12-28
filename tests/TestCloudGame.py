@@ -208,6 +208,32 @@ class CloudSessionTest(unittest.TestCase):
 
 
 class CloudResolutionTest(unittest.TestCase):
+    def test_partial_write_and_replace_failure_preserve_original_config(self):
+        import tempfile
+        from pathlib import Path
+
+        from ok import Config
+        from src.cloud.resolution import save_resolution
+
+        def partial_write(path, values):
+            Path(path).write_text('{"resolution":', encoding="utf-8")
+            raise OSError("disk full")
+
+        for failure in ("write", "replace"):
+            with self.subTest(failure=failure), tempfile.TemporaryDirectory() as folder:
+                saved = Config("Cloud Browser", {"resolution": "1920x1080"}, folder=folder)
+                path = Path(saved.config_file)
+                original = path.read_bytes()
+                failure_patch = (
+                    patch("src.cloud.resolution.write_json_file", side_effect=partial_write)
+                    if failure == "write" else patch("src.cloud.resolution.os.replace", side_effect=OSError("replace"))
+                )
+                with failure_patch, self.assertRaises(OSError):
+                    save_resolution(saved, (1600, 900))
+                self.assertEqual(path.read_bytes(), original)
+                self.assertEqual(saved["resolution"], "1920x1080")
+                self.assertEqual(list(path.parent.glob(path.name + ".*.tmp")), [])
+
     def test_save_failure_keeps_applied_size_and_can_retry(self):
         import json
         import tempfile
