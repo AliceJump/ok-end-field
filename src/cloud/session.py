@@ -10,6 +10,18 @@ from src.cloud.start_game import _has_live_stream
 
 logger = Logger.get_logger(__name__)
 
+
+def suspend_cloud_launch(manager):
+    from ok.device.capture_methods.browser import BrowserCaptureMethod
+    from src.cloud.device import browser_selected
+
+    capture = getattr(manager, "capture_method", None)
+    if browser_selected(manager) and isinstance(capture, BrowserCaptureMethod):
+        launch = getattr(capture, "_ef_cloud_launch_state", None)
+        if launch is not None:
+            launch.suspended = True
+
+
 _PAGE_STATE = """() => {
   const text = document.body?.innerText || '';
   if (text.includes('排队中') || text.includes('预计等待时间')) return 'queue';
@@ -37,6 +49,10 @@ async def cloud_page_state(page):
 def wait_for_cloud_stream(controller, capture):
     """Wait for video; an acknowledged launch can queue indefinitely until cancelled."""
     launch = getattr(capture, "_ef_cloud_launch_state", None)
+    if controller.exit_event.is_set() or controller._cancelled():
+        if launch is not None:
+            launch.suspended = True
+        return False
     if launch is not None:
         launch.resume()
     deadline = time.monotonic() + controller.start_timeout
@@ -87,12 +103,20 @@ def install_cloud_session_wait():
     from src.cloud.device import browser_selected
 
     original = StartController._wait_until_device_ready
+    cancel_start = StartController.cancel_start
+    cancel_task = StartController.cancel_task
     if getattr(original, "_ef_cloud_session_wait", False):
         return
 
     @wraps(original)
     def wait_ready(self, *args, **kwargs):
-        if not original(self, *args, **kwargs):
+        ready = False
+        try:
+            ready = original(self, *args, **kwargs)
+        finally:
+            if not ready:
+                suspend_cloud_launch(og.device_manager)
+        if not ready:
             return False
         manager = og.device_manager
         capture = getattr(manager, "capture_method", None)
@@ -105,5 +129,20 @@ def install_cloud_session_wait():
             return False
         return True
 
+    @wraps(cancel_start)
+    def cancel_cloud_start(self, *args, **kwargs):
+        result = cancel_start(self, *args, **kwargs)
+        suspend_cloud_launch(og.device_manager)
+        return result
+
+    @wraps(cancel_task)
+    def cancel_cloud_task(self, task, *args, **kwargs):
+        result = cancel_task(self, task, *args, **kwargs)
+        if result and self.__dict__.get("_active_task") is task and self._cancel_requested.is_set():
+            suspend_cloud_launch(og.device_manager)
+        return result
+
     wait_ready._ef_cloud_session_wait = True
     StartController._wait_until_device_ready = wait_ready
+    StartController.cancel_start = cancel_cloud_start
+    StartController.cancel_task = cancel_cloud_task

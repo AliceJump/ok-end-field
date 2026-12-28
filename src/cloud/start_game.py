@@ -207,6 +207,8 @@ def install_cloud_start_game():
             if old is not None:
                 old.cancel()
             self._ef_cloud_launch_state = CloudLaunchState()
+            # The readiness check must succeed before the watcher can click.
+            self._ef_cloud_launch_state.suspended = True
             self._ef_cloud_start_task = asyncio.create_task(_watch_start_button(self))
         return result
 

@@ -51,6 +51,47 @@ class CloudStartupTest(unittest.TestCase):
 
 
 class CloudSessionTest(unittest.TestCase):
+    def test_cancel_or_failed_readiness_suspends_managed_cloud_launch(self):
+        import threading
+
+        from ok import og
+        from ok.device.capture_methods.browser import BrowserCaptureMethod
+        from src.cloud.session import install_cloud_session_wait
+        from src.cloud.start_game import CloudLaunchState
+
+        class Controller:
+            def _wait_until_device_ready(self):
+                return False
+
+            def cancel_start(self):
+                self._cancel_requested.set()
+
+            def cancel_task(self, task):
+                self._cancel_requested.set()
+                return True
+
+        launch = CloudLaunchState()
+        capture = Mock(spec=BrowserCaptureMethod)
+        capture._ef_cloud_launch_state = launch
+        manager = SimpleNamespace(get_preferred_device=lambda: {"device": "browser"}, capture_method=capture)
+        controller = Controller()
+        controller._cancel_requested = threading.Event()
+        controller._active_task = object()
+        with (
+            patch("ok.core.start_controller.StartController", Controller),
+            patch.object(og, "device_manager", manager, create=True),
+        ):
+            install_cloud_session_wait()
+            self.assertFalse(controller._wait_until_device_ready())
+            self.assertTrue(launch.suspended)
+            launch.resume()
+            controller.cancel_start()
+            self.assertTrue(launch.suspended)
+            launch.resume()
+            controller._cancel_requested.clear()
+            controller.cancel_task(controller._active_task)
+            self.assertTrue(launch.suspended)
+
     def test_queue_label_hides_countdown_only_while_starting_cloud(self):
         from ok import og
         from ok.ui.qt.shell.run_bar import RunBar
@@ -497,6 +538,37 @@ class CloudEntryTest(unittest.TestCase):
 
 
 class BrowserInputTest(unittest.IsolatedAsyncioTestCase):
+    async def test_new_browser_watcher_waits_for_readiness(self):
+        import asyncio
+
+        from src.cloud.start_game import install_cloud_start_game
+        from src.config import config as app_config
+
+        class Capture:
+            capture_mode = "webrtc"
+            config = {"url": app_config["browser"]["url"]}
+
+            async def _launch_browser_async(self):
+                return True
+
+            def close(self):
+                pass
+
+        states = []
+
+        async def watch(capture):
+            states.append(capture._ef_cloud_launch_state.suspended)
+
+        with (
+            patch("ok.device.capture_methods.browser.BrowserCaptureMethod", Capture),
+            patch("src.cloud.start_game._watch_start_button", watch),
+        ):
+            install_cloud_start_game()
+            capture = Capture()
+            await capture._launch_browser_async()
+            await capture._ef_cloud_start_task
+        self.assertEqual(states, [True])
+
     async def test_starting_does_not_click_or_capture_button(self):
         import asyncio
 
