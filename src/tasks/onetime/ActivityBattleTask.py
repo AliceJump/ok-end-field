@@ -1,3 +1,4 @@
+from src.core.BattleConfig import KEY_COMBAT_720P
 from src.data.FeatureList import FeatureList as fL  # 复用副本按钮模板
 from src.tasks.mixin.battle_mixin import BattleMixin  # 提供入场与自动战斗
 from src.tasks.mixin.search_mixin import SearchMixin  # 提供触碰点搜索
@@ -103,21 +104,24 @@ class ActivityBattleTask(SearchMixin, BattleMixin):
         self.press_key("f7")
         return self.wait_click_ocr(match=matcher, box=self.box.left, time_out=5)
 
-    def _find_battle_dialog_close(self):
-        """在活动指定区域等待关闭图标稳定命中。"""
+    def _find_battle_dialog_close(self, *, current_frame=False):
+        """入场恢复只检查当前帧，正式进入战场时等待关闭图标稳定。"""
         if self.BATTLE_DIALOG_CLOSE_REGION is None:
             return None
+        box = self.box_of_screen(*self.BATTLE_DIALOG_CLOSE_REGION)
+        if current_frame:
+            return self.find_one(fL.close_white, box=box, use_gray_scale=True)
         return self.wait_feature(
             fL.close_white,
-            box=self.box_of_screen(*self.BATTLE_DIALOG_CLOSE_REGION),
+            box=box,
             use_gray_scale=True,
             time_out=2,
             settle_time=0.2,
             raise_if_not_found=False,
         )
 
-    def _dismiss_battle_dialog(self):
-        close = self._find_battle_dialog_close()
+    def _dismiss_battle_dialog(self, *, current_frame=False):
+        close = self._find_battle_dialog_close(current_frame=current_frame)
         if close is not None:
             self.click(close, after_sleep=0.2)
             return True
@@ -143,7 +147,12 @@ class ActivityBattleTask(SearchMixin, BattleMixin):
         )
 
     def _recover_battle_entry(self):
-        self._retry_entry()
+        retried = self._retry_entry()
+        if self.get_battle_config(KEY_COMBAT_720P, False) is True:
+            # wait_space 每次恢复前都会刷新画面，点击编队后不再用旧帧判断弹窗。
+            if not retried:
+                self._dismiss_battle_dialog(current_frame=True)
+            return
         self._dismiss_battle_dialog()
 
     def _retry_entry(self):  # 加载等待期间只重试仍在画面上的编队按钮
@@ -151,6 +160,8 @@ class ActivityBattleTask(SearchMixin, BattleMixin):
         if button:
             self.log_info("挑战入场按钮仍在，重试入场")
             self.click(button, after_sleep=0.5)
+            return True
+        return False
 
     def _click_until_transition(self, locate, wait_target, point=None, timeout=15):
         """原按钮仍可见时才重试，成功条件由调用方提供。"""

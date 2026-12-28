@@ -1,3 +1,4 @@
+from src.core.BattleConfig import KEY_COMBAT_720P
 from src.data.FeatureList import FeatureList as fL  # 复用现有按钮模板
 from src.icons import Icons  # 使用演武图标
 from src.tasks.mixin.common import Common  # 复用主界面恢复
@@ -116,7 +117,13 @@ class BaiQuArenaTask(Common, ActivityBattleTask):  # 百趣演武独立活动任
             return "team"  # 等待出战
         if self._find_battle_dialog_close():  # 入场机制弹窗使用关闭图标定位
             return "mechanics"  # 只关闭已识别的说明
-        if self.find_one(fL.battle_space_left):  # 使用协议空间模板识别入场，不读取轮次文字
+        if self.get_battle_config(KEY_COMBAT_720P, False) is True:
+            from src.combat_720p.combat import in_space
+
+            entered = in_space(self)  # 只探测一次，重试和超时由 _wait_state 管理
+        else:
+            entered = self.find_one(fL.battle_space_left)
+        if entered:
             return "space"  # 继续触碰光点或战斗
         if not self.is_main() and self._activity_page():  # 排除大世界左侧的同名任务追踪
             return "activity"  # 活动选择阶段

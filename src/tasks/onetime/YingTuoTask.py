@@ -44,6 +44,7 @@ class YingTuoTask(SearchMixin, BattleMixin):
     仍要按 W 走位找到触碰点再按 F 才会开战（见 ``battle_and_exit``）。
     """
 
+    combat_720p_pause_exit_node = "UmbralMonumentFightFinished"
     CFG_CLAIM_REWARD: ClassVar[str] = "⭐领取影拓丰碑奖励"
     # 领奖开启且活动任务已全部完成时跳过整个任务；独立任务仍挑战其余海报，一键日常版跳过。
     SKIP_WHEN_ACTIVITY_DONE: ClassVar[bool] = False

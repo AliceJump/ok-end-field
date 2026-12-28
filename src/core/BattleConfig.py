@@ -1,3 +1,11 @@
+from src.combat_720p.config import (
+    ATTACH_KEYS,
+    COMBAT_720P_CONFIG_TYPE,
+    COMBAT_720P_DEFAULTS,
+    KEY_COMBAT_720P,
+    KEY_ENDAXIS_720P,
+)
+
 # ==========================================================
 # Battle Config Keys
 # ==========================================================
@@ -171,6 +179,8 @@ DEFAULT_PULSE_PROBE = True
 # ==========================================================
 
 DEFAULT_BATTLE_CONFIG = {
+    KEY_COMBAT_720P: False,
+    **COMBAT_720P_DEFAULTS,
     KEY_TIMING_ROTATION: False,
     KEY_TIMING_DECISION_WINDOW: DEFAULT_TIMING_DECISION_WINDOW,
     KEY_LEGACY_COMBAT_MODE: DEFAULT_LEGACY_COMBAT_MODE,
@@ -192,14 +202,8 @@ DEFAULT_BATTLE_CONFIG = {
 }
 
 
-# 顶层字段只负责定义唯一归属。任务级「使用独立配置」仅引用这些根节点，
-# 其余字段由「技能时间排轴」或「战斗模式」继续向下展开，避免同一配置
-# 同时被多个父节点引用。
-BATTLE_ROOT_CONFIGS = [
-    KEY_TIMING_ROTATION,
-    KEY_ULT_RELEASE_MODE,
-    KEY_COMPLETE_NOTIFY,
-]
+# 全局与任务独立配置共用同一棵树。完成通知独立于战斗策略。
+BATTLE_ROOT_CONFIGS = [KEY_COMBAT_720P, KEY_COMPLETE_NOTIFY]
 
 # 当前分支时间排轴关闭后，所有旧 AutoCombat 模式都共用的配置。
 LEGACY_COMBAT_SHARED_CONFIGS = [
@@ -234,8 +238,18 @@ LEGACY_COMBAT_MODE_SUB_CONFIGS = {
 # Config UI Type
 # ==========================================================
 
+_ENDAXIS_720P_FIELDS = [ATTACH_KEYS["end_axis_timeline_code"], ATTACH_KEYS["skip_combo_cooldown"]]
+
 BATTLE_CONFIG_TYPE = {
-    # 当前分支主开发模式。开启后旧 AutoCombat 配置整块隐藏；
+    KEY_COMBAT_720P: {
+        "sub_configs": {
+            True: [key for key in COMBAT_720P_DEFAULTS if key not in _ENDAXIS_720P_FIELDS],
+            False: [KEY_TIMING_ROTATION, KEY_ULT_RELEASE_MODE],
+        },
+    },
+    KEY_ENDAXIS_720P: {"sub_configs": {True: _ENDAXIS_720P_FIELDS}},
+    **COMBAT_720P_CONFIG_TYPE,
+    # 开启时间排轴后旧 AutoCombat 配置整块隐藏，
     # 关闭后只展开一个旧模式选择器和旧模式公共项。
     KEY_TIMING_ROTATION: {
         "sub_configs": {
@@ -279,6 +293,16 @@ BATTLE_CONFIG_TYPE = {
 # ==========================================================
 
 BATTLE_CONFIG_DESCRIPTION = {
+    KEY_COMBAT_720P: "启用独立战斗策略。仅支持原生 1280×720，需游戏窗口在前台。关闭后恢复原战斗设置。",
+    ATTACH_KEYS["start_operator"]: "0 保持当前干员，1–4 在开战时切换到对应队伍位置。",
+    ATTACH_KEYS["enable_lock_target"]: "失去目标时自动寻找并靠近敌人。",
+    ATTACH_KEYS["enable_dodge"]: "建议将游戏中的特效质量设为高。",
+    ATTACH_KEYS["enable_dodge_compat"]: "自动闪避时减少重击特效造成的误判，可能漏掉部分闪避时机。",
+    ATTACH_KEYS["reserve_skill_level"]: "可保留 0–2 格技力。常规战技仅在技力超过保留格数时释放。",
+    ATTACH_KEYS["enable_break_accumulating_power"]: "敌人蓄力时允许消耗保留的技力释放战技。",
+    KEY_ENDAXIS_720P: "关闭后保留数据码，使用常规战斗策略。重新开启且有数据码时恢复排轴。",
+    ATTACH_KEYS["end_axis_timeline_code"]: "粘贴 Endaxis 导出的数据码。留空时使用默认战斗策略。",
+    ATTACH_KEYS["skip_combo_cooldown"]: "仅对 Endaxis 生效。开启后每轮结束立即尝试下一轮，关闭时等待全员连携技就绪。",
     KEY_TIMING_ROTATION: ("独立实验模式，优先于其他战斗策略开关。\n利用实时监测和本地技能时间数据安排出技。"),
     KEY_TIMING_DECISION_WINDOW: (
         "仅在「技能时间排轴」开启时显示。\n"

@@ -6,6 +6,7 @@ import cv2
 import numpy as np
 from ok import Box
 
+from src.core.BattleConfig import KEY_COMBAT_720P
 from src.data.FeatureList import FeatureList as fL
 from src.tasks.mixin.battle_mixin import BattleMixin
 from src.tasks.onetime.ActivityBattleTask import ActivityBattleTask
@@ -117,9 +118,31 @@ class TestBaiQuArenaTask(unittest.TestCase):
         task = Mock()
         for name in ("_next_round_button", "_leave_button", "_draw_page", "_team_button", "_find_battle_dialog_close"):
             getattr(task, name).return_value = None
+        task.get_battle_config.return_value = False
         task.find_one.return_value = object()
         self.assertEqual(BaiQuArenaTask._state(task), "space")
+        task.find_one.assert_called_once_with(fL.battle_space_left)
         task.ocr.assert_not_called()
+
+    def test_720p_space_state_probes_once_without_legacy_template(self):
+        for hit in (True, False):
+            with self.subTest(hit=hit), patch("src.combat_720p.combat.in_space", return_value=hit) as probe:
+                task = Mock()
+                for name in (
+                    "_next_round_button",
+                    "_leave_button",
+                    "_draw_page",
+                    "_team_button",
+                    "_find_battle_dialog_close",
+                ):
+                    getattr(task, name).return_value = None
+                task.get_battle_config.return_value = True
+                task.is_main.return_value = True
+                self.assertEqual(BaiQuArenaTask._state(task), "space" if hit else None)
+                task.get_battle_config.assert_called_once_with(KEY_COMBAT_720P, False)
+                probe.assert_called_once_with(task)
+                task.find_one.assert_not_called()
+                task.wait_battle_space.assert_not_called()
 
     def test_lower_activity_entry_is_kept_but_body_and_web_text_are_rejected(self):
         for width, height in ((1280, 720), (1920, 1080), (2560, 1440)):
@@ -429,8 +452,99 @@ class TestActivityBattleFlow(unittest.TestCase):
                         task.mock_calls.index(unittest.mock.call.start_touch_challenge()),
                     )
 
+    @staticmethod
+    def _war_echo_task(enabled):
+        task = object.__new__(WarEchoTask)
+        task.get_battle_config = Mock(return_value=enabled)
+        task.box_of_screen = Mock(side_effect=lambda *region: region)
+        task.find_one = Mock(return_value=None)
+        task.wait_feature = Mock(return_value=None)
+        task.next_frame = Mock()
+        task.log_info = Mock()
+        task.click = Mock()
+        return task
+
+    def test_720p_recovery_checks_one_frame_and_never_clicks_twice(self):
+        for team, close in ((None, None), (None, object()), (object(), object())):
+            with self.subTest(team=team, close=close):
+                task = self._war_echo_task(True)
+                task.find_one.side_effect = [team, close]
+                task._recover_battle_entry()
+                task.wait_feature.assert_not_called()
+                task.next_frame.assert_not_called()
+                if team:
+                    task.find_one.assert_called_once_with(feature=fL.give_gift, box=task.CHALLENGE_BUTTON_REGION)
+                    task.click.assert_called_once_with(team, after_sleep=0.5)
+                else:
+                    task.find_one.assert_called_with(
+                        fL.close_white, box=task.BATTLE_DIALOG_CLOSE_REGION, use_gray_scale=True
+                    )
+                    if close:
+                        task.click.assert_called_once_with(close, after_sleep=0.2)
+                    else:
+                        task.click.assert_not_called()
+
+    def test_legacy_recovery_and_720p_after_entry_keep_stable_dialog_wait(self):
+        for enabled in (False, True):
+            with self.subTest(enabled=enabled):
+                task = self._war_echo_task(enabled)
+                if enabled:
+                    task.start_touch_challenge = Mock(return_value=True)
+                    task.auto_battle = Mock(return_value=True)
+                    task._fight_in_battle_space()
+                else:
+                    task.find_one.return_value = object()
+                    task._recover_battle_entry()
+                task.wait_feature.assert_called_once_with(
+                    fL.close_white, box=task.BATTLE_DIALOG_CLOSE_REGION, use_gray_scale=True,
+                    time_out=2, settle_time=0.2, raise_if_not_found=False,
+                )
+
+    def test_war_echo_completion_button_ends_only_720p_combat_without_clicking(self):
+        for enabled, hit in ((True, True), (True, False), (False, True)):
+            with (
+                self.subTest(enabled=enabled, hit=hit),
+                patch.object(BattleMixin, "is_battle_settlement", return_value=False),
+            ):
+                task = self._war_echo_task(enabled)
+                task.find_one.side_effect = [None, object() if hit else None]
+                self.assertIs(task.is_battle_settlement(), enabled and hit)
+                task.get_battle_config.assert_called_once_with(KEY_COMBAT_720P, False)
+                task.next_frame.assert_not_called()
+                task.click.assert_not_called()
+                if enabled:
+                    task.wait_feature.assert_not_called()
+                    task.find_one.assert_called_with(fL.select_confirm, box=(0.844, 0.873, 0.875, 0.923))
+                else:
+                    task.find_one.assert_not_called()
+                    task.wait_feature.assert_called_once()
+                    self.assertEqual(task.wait_feature.call_args.args, (fL.skip_dialog_cancel,))
+                    self.assertEqual(task.wait_feature.call_args.kwargs["time_out"], 0.5)
+
+    def test_720p_failure_cross_uses_same_match_then_rechecks_before_click(self):
+        task = self._war_echo_task(True)
+        task.find_one.return_value = object()
+        task._click_until_transition = Mock()
+        with patch.object(BattleMixin, "is_battle_settlement") as generic:
+            self.assertTrue(task.is_battle_settlement())
+            generic.assert_not_called()
+        task.wait_feature.assert_not_called()
+        task.find_one.assert_called_once()
+        # 瞬时命中的叉号复核时已消失，不能点击。
+        self.assertIsNone(task._handle_failed_result(1))
+        task._click_until_transition.assert_not_called()
+        self.assertEqual(task.wait_feature.call_args.kwargs["time_out"], 0.5)
+        self.assertEqual(task.wait_feature.call_args.kwargs["settle_time"], 0.2)
+        for match in (task.find_one.call_args, task.wait_feature.call_args):
+            self.assertEqual(match.args, (fL.skip_dialog_cancel,))
+            self.assertEqual(match.kwargs["box"], (0.68, 0.90, 0.71, 0.94))
+            self.assertTrue(match.kwargs["use_gray_scale"])
+            self.assertEqual(match.kwargs["threshold"], 0.7)
+            self.assertEqual(match.kwargs["frame_processor"](32), 223)
+
     def test_war_echo_reuses_yingtuo_settlement_timeout(self):
         task = Mock()
+        task._challenge_result_button.side_effect = lambda: WarEchoTask._challenge_result_button(task)
         task._click_until_transition.side_effect = lambda locate, wait_target, **kwargs: (
             WarEchoTask._click_until_transition(task, locate, wait_target, **kwargs)
         )

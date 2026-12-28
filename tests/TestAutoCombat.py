@@ -1,10 +1,12 @@
 # Test case
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+from ok.task.TaskExecutor import TaskExecutor
 from ok.test.TaskTestCase import TaskTestCase
 from ok.ui.qt.common.config import cfg
 from ok.util.config import Config
@@ -78,34 +80,86 @@ class TestMyOneTimeTask(TaskTestCase):
         )
 
 
+class TestAutoCombatSchedule(unittest.TestCase):
+    @patch("src.tasks.trigger.AutoCombatTask.time")
+    def test_idle_yields_to_next_task_and_schedules_only_remaining_delay(self, clock):
+        task = AutoCombatTask.__new__(AutoCombatTask)
+        task._enabled = True
+        task.trigger_interval = task.last_trigger_time = 0
+        task.get_battle_config = Mock(return_value=True)
+        task._combat_720p_retry_at = 10.1
+        clock.monotonic.return_value = 10.04
+        clock.time.return_value = 1700000000.0
+        other = SimpleNamespace(enabled=True, trigger_interval=0, should_trigger=Mock(return_value=True))
+        executor = SimpleNamespace(
+            exit_event=threading.Event(),
+            lock=threading.Lock(),
+            onetime_task_queue=[],
+            onetime_tasks=[],
+            trigger_tasks=[task, other],
+            trigger_task_index=-1,
+        )
+        self.assertEqual(TaskExecutor.next_task(executor), (other, False, True))
+        with patch("ok.task.TaskExecutor.time", clock):
+            self.assertAlmostEqual(TaskExecutor.next_trigger_delay(executor), 0.06)
+        clock.monotonic.return_value = 10.1
+        self.assertTrue(task.should_trigger())
+        self.assertEqual((task.trigger_interval, task.last_trigger_time), (0, 0))
+
+    @patch("src.tasks.trigger.AutoCombatTask.time")
+    def test_error_backoff_respects_mode_and_monotonic_deadline(self, clock):
+        task = AutoCombatTask.__new__(AutoCombatTask)
+        task.trigger_interval = 0
+        task.last_trigger_time = 42
+        task.get_battle_config = Mock(return_value=True)
+        task._combat_720p_retry_at = 40
+        clock.monotonic.return_value = 10
+        clock.time.return_value = 1700000000.0
+        self.assertFalse(task.should_trigger())
+        self.assertEqual(task.trigger_interval, 1)
+        task.get_battle_config.return_value = False
+        self.assertTrue(task.should_trigger())
+        self.assertEqual((task.trigger_interval, task.last_trigger_time), (0, 42))
+        task.get_battle_config.return_value = True
+        clock.time.return_value += 3600
+        clock.monotonic.return_value = 39.75
+        self.assertFalse(task.should_trigger())
+        self.assertEqual(task.trigger_interval, 0.25)
+        clock.monotonic.return_value = 40
+        self.assertTrue(task.should_trigger())
+        self.assertEqual(task._combat_720p_retry_at, 0)
+
+
 class TestResolutionMinimum(unittest.TestCase):
-    def test_supported_resolution_minimum_is_900p(self):
-        self.assertEqual(config["supported_resolution"]["min_size"], (1600, 900))
+    def test_supported_resolution_minimum_is_720p(self):
+        self.assertEqual(config["supported_resolution"]["min_size"], (1280, 720))
 
-    def test_runtime_accepts_900p_without_warning(self):
-        task = SimpleNamespace(_wait_for_stable_resolution=lambda: (1600, 900), log_info=Mock())
-        with patch.object(RuntimeMixin, "_resolution_warned", False):
-            RuntimeMixin.check_resolution(task)
-        task.log_info.assert_not_called()
+    def test_runtime_accepts_720p_and_higher_without_warning(self):
+        for size in ((1280, 720), (1600, 900)):
+            with self.subTest(size=size), patch.object(RuntimeMixin, "_resolution_warned", False):
+                task = SimpleNamespace(_wait_for_stable_resolution=Mock(return_value=size), log_info=Mock())
+                RuntimeMixin.check_resolution(task)
+                task.log_info.assert_not_called()
 
-    def test_runtime_warns_below_900p(self):
-        task = SimpleNamespace(_wait_for_stable_resolution=lambda: (1600, 899), log_info=Mock())
-        with patch.object(RuntimeMixin, "_resolution_warned", False):
-            RuntimeMixin.check_resolution(task)
-        task.log_info.assert_called_once()
-        self.assertIn("1600x900", task.log_info.call_args.args[0])
-        self.assertTrue(task.log_info.call_args.kwargs["notify"])
+    def test_runtime_warns_below_720p(self):
+        for size in ((1280, 719), (1279, 720)):
+            with self.subTest(size=size), patch.object(RuntimeMixin, "_resolution_warned", False):
+                task = SimpleNamespace(_wait_for_stable_resolution=Mock(return_value=size), log_info=Mock())
+                RuntimeMixin.check_resolution(task)
+                task.log_info.assert_called_once()
+                self.assertIn("1280x720", task.log_info.call_args.args[0])
+                self.assertTrue(task.log_info.call_args.kwargs["notify"])
 
     def test_auto_combat_warns_only_below_minimum(self):
-        task = SimpleNamespace(width=1600, height=900, active_time=lambda: 10.0, log_warning=Mock())
+        task = SimpleNamespace(width=1280, height=720, active_time=lambda: 10.0, log_warning=Mock())
         logic = AutoCombatLogic.__new__(AutoCombatLogic)
         logic.task = task
         logic._warn_low_resolution_if_due()
         task.log_warning.assert_not_called()
-        task.height = 899
+        task.height = 719
         logic._warn_low_resolution_if_due()
         task.log_warning.assert_called_once()
-        self.assertIn("1600x900", task.log_warning.call_args.args[0])
+        self.assertIn("1280x720", task.log_warning.call_args.args[0])
         self.assertTrue(task.log_warning.call_args.kwargs["notify"])
 
 

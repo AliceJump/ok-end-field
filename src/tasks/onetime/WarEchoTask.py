@@ -1,9 +1,11 @@
+from src.core.BattleConfig import KEY_COMBAT_720P
 from src.data.FeatureList import FeatureList as fL  # 复用通用按钮和战场模板
 from src.icons import Icons  # 复用战斗图标
 from src.tasks.onetime.ActivityBattleTask import ActivityBattleError, ActivityBattleTask  # 共用活动入口和挑战
 
 
 class WarEchoTask(ActivityBattleTask):  # 独立运行当轮战争回响
+    combat_720p_pause_exit_node = "WarEchoFightFinished"
     BATTLE_DIALOG_CLOSE_REGION = (0.841, 0.274, 0.880, 0.350)  # 覆盖不同高度的关卡说明弹窗右上角
     BLUE = {"r": (0, 75), "g": (160, 255), "b": (175, 255)}  # 困难项左侧青蓝色条
     WHITE = dict.fromkeys(("r", "g", "b"), (220, 255))  # 实心星和选中标签的亮色
@@ -97,43 +99,48 @@ class WarEchoTask(ActivityBattleTask):  # 独立运行当轮战争回响
         center = self.box_of_screen(0.154, 0.161, 0.159, 0.170)  # 1920×1080 下约为第二颗星中心 10×10 像素
         return self.find_color(self.WHITE, center)  # 空心星轮廓留在采样区外
 
-    def _handle_challenge_result(self, stage):  # 战争回响的结算采用白色对勾
-        box = self.box_of_screen(0.844, 0.873, 0.875, 0.923)  # 对勾只用于定位「完成」
-        if not self.wait_feature(  # 先确认结算按钮已稳定
+    def _challenge_result_button(self, *, current_frame=False):  # 白色对勾只用于定位「完成」
+        box = self.box_of_screen(0.844, 0.873, 0.875, 0.923)
+        if current_frame:
+            return self.find_one(fL.select_confirm, box=box)
+        return self.wait_feature(
             fL.select_confirm,
             box=box,
             time_out=0.5,
             settle_time=0.2,
             raise_if_not_found=False,
-        ):  # 等待白色对勾
+        )
+
+    def _handle_challenge_result(self, stage):
+        if not self._challenge_result_button():
             return None  # 未匹配，让基类尝试后续结算处理器
         return self._click_until_transition(  # 共用演武的点击、重试和页面验证
-            lambda: self.wait_feature(  # 每次点击前确认结算按钮仍稳定可见
-                fL.select_confirm,
-                box=box,
-                time_out=0.5,
-                settle_time=0.2,
-                raise_if_not_found=False,
-            ),
+            self._challenge_result_button,
             lambda wait: self.wait_until(self._stage_page, time_out=wait, settle_time=0.3, raise_if_not_found=False),
             point=(0.906, 0.898),
             timeout=60,  # 点按钮主体并确认返回
         )
 
-    def _failed_leave_button(self):  # 复用取消叉号，限制在截图中的失败离开按钮
-        return self.wait_feature(  # 深色圆底与模板反色，局部阈值兼容图标描边差异
-            fL.skip_dialog_cancel,
-            box=self.box_of_screen(0.68, 0.90, 0.71, 0.94),
-            use_gray_scale=True,
-            frame_processor=lambda crop: 255 - crop,
-            threshold=0.7,
-            time_out=0.5,
-            settle_time=0.2,
-            raise_if_not_found=False,
+    def _failed_leave_button(self, *, current_frame=False):
+        # 轮询与点击前复核使用相同的区域、反色和阈值。
+        match = {
+            "box": self.box_of_screen(0.68, 0.90, 0.71, 0.94),
+            "use_gray_scale": True,
+            "frame_processor": lambda crop: 255 - crop,
+            "threshold": 0.7,
+        }
+        if current_frame:
+            return self.find_one(fL.skip_dialog_cancel, **match)
+        return self.wait_feature(
+            fL.skip_dialog_cancel, **match, time_out=0.5, settle_time=0.2, raise_if_not_found=False
         )
 
-    def is_battle_settlement(self):  # 失败也属于结算，及时结束自动战斗等待
-        return bool(self._failed_leave_button()) or super().is_battle_settlement()  # 保留已有成功结算检测
+    def is_battle_settlement(self):
+        # 720P 宿主已取新帧，避免每轮等待两次按钮稳定。结算处理器点击前仍会复核。
+        combat_720p = self.get_battle_config(KEY_COMBAT_720P, False) is True
+        if self._failed_leave_button(current_frame=combat_720p) or super().is_battle_settlement():
+            return True
+        return combat_720p and bool(self._challenge_result_button(current_frame=True))
 
     def _handle_failed_result(self, stage):  # 失败结算负责离开和核对返回页面
         if not self._failed_leave_button():  # 未出现离开叉号时交给后续处理器

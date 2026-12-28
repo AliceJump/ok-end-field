@@ -1,5 +1,8 @@
+import time
+
 from ok import Logger, TriggerTask
 
+from src.core.BattleConfig import KEY_COMBAT_720P
 from src.icons import Icons
 from src.image.enemy_health_probe import KEY_SAVE_ENEMY_PRESENCE_FRAMES
 from src.tasks.mixin.battle_mixin import BattleMixin
@@ -37,6 +40,30 @@ class AutoCombatTask(BattleMixin, TriggerTask):
 
         self._combat_logic = AutoCombatLogic(self)
 
+    _combat_720p_retry_at = 0.0
+    _combat_720p_saved_schedule = None
+
+    def should_trigger(self):
+        if self._combat_720p_retry_at:
+            remaining = self._combat_720p_retry_at - time.monotonic()
+            if remaining <= 0:
+                self._combat_720p_retry_at = 0.0
+            elif self.get_battle_config(KEY_COMBAT_720P, False) is True:
+                # next_trigger_delay 用墙钟。只映射剩余时间，失败时最多隔一秒复查模式切换。
+                if self._combat_720p_saved_schedule is None:
+                    self._combat_720p_saved_schedule = self.trigger_interval, self.last_trigger_time
+                self.last_trigger_time = time.time()
+                self.trigger_interval = min(remaining, 1.0)
+                return False
+            if self._combat_720p_saved_schedule is not None:
+                self.trigger_interval, self.last_trigger_time = self._combat_720p_saved_schedule
+                self._combat_720p_saved_schedule = None
+        return super().should_trigger()
+
     def run(self):
+        if self.get_battle_config(KEY_COMBAT_720P, False) is True:
+            from src.combat_720p.combat import trigger
+
+            return trigger(self)
         self.check_resolution()
         self._combat_logic.run()

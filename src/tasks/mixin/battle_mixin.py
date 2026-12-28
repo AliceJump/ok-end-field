@@ -38,6 +38,7 @@ from src.core.BattleConfig import (
     DEFAULT_BATTLE_CONFIG,
     DEFAULT_LEGACY_COMBAT_MODE,
     KEY_BATTLE_INITIAL_WAIT,
+    KEY_COMBAT_720P,
     KEY_COMPLETE_NOTIFY,
     KEY_COND_ENABLED,
     KEY_DAMAGE_ROTATION,
@@ -1671,6 +1672,11 @@ class BattleMixin(BaseEfTask):
     def start_touch_challenge(self):  # 已入场后搜索触碰点；调用任务需同时具备 SearchMixin
         """搜索挑战触碰点或检测已开战，触碰后交由自动战斗处理。"""
 
+        if self.get_battle_config(KEY_COMBAT_720P, False) is True:
+            from src.combat_720p.combat import start_challenge
+
+            return start_challenge(self)
+
         def challenge_state():  # 每步移动后同时检查触碰提示和战斗状态
             prompt = self.wait_ocr(  # 等待提示并刷新画面
                 match=self.lang.daily_battle_mixin.k_4cc61900, time_out=1, box=self.box.bottom_right, log=True
@@ -1692,6 +1698,10 @@ class BattleMixin(BaseEfTask):
 
     def wait_battle_space(self, transition_recovery=None, time_out=300):
         """按当前画面验证入场；上一步恢复由调用方提供，超时仅作 watchdog。"""
+        if self.get_battle_config(KEY_COMBAT_720P, False) is True:
+            from src.combat_720p.combat import wait_space
+
+            return wait_space(self, transition_recovery, time_out)
         start = self.active_time()
         last_log = start
         self.log_info("等待进入协议空间")
@@ -1719,6 +1729,10 @@ class BattleMixin(BaseEfTask):
 
         start_time = self.active_time()
         deadline = start_time + 420
+        if self.get_battle_config(KEY_COMBAT_720P, False) is True:
+            from src.combat_720p.combat import battle
+
+            return battle(self, no_battle, deadline)
         last_battle_time = None
         sleep_time = self.get_battle_config(KEY_BATTLE_INITIAL_WAIT, 3)
 
