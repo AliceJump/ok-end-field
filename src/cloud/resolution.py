@@ -9,6 +9,7 @@ from ok.util.file import write_json_file
 logger = Logger.get_logger(__name__)
 RESOLUTIONS = ((1920, 1080), (1600, 900), (1280, 720))
 DEFAULT_RESOLUTION = RESOLUTIONS[0]
+VIEWPORT_TIMEOUT_MESSAGE = "云游戏分辨率调整超时，请重新选择分辨率"
 
 
 def resolution_key(size):

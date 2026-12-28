@@ -3,7 +3,9 @@
 import asyncio
 from functools import wraps
 
-from src.cloud.resolution import RESOLUTIONS, apply_cloud_resolution, load_resolution, saved_resolution
+from src.cloud.resolution import (
+    RESOLUTIONS, VIEWPORT_TIMEOUT_MESSAGE, apply_cloud_resolution, load_resolution, saved_resolution,
+)
 
 _installed = False
 VIEWPORT_TIMEOUT = 10
@@ -30,14 +32,23 @@ def resize_cloud_browser(manager, size, *, expected_page=None):
     async def resize():
         if capture.page is not page or page.is_closed():
             return False
-        await asyncio.wait_for(page.set_viewport_size({"width": size[0], "height": size[1]}), VIEWPORT_TIMEOUT)
+        try:
+            await asyncio.wait_for(page.set_viewport_size({"width": size[0], "height": size[1]}), VIEWPORT_TIMEOUT)
+        except TimeoutError:
+            if capture.page is page and not page.is_closed():
+                capture._ef_viewport_unknown_page = page
+            return "timeout"
         if capture.page is not page or page.is_closed():
             return False
+        capture._ef_viewport_unknown_page = None
         capture._size = size
         capture._next_tap_check = 0.0
         return True
 
-    if not capture.loop.is_running() or not capture.run_in_loop(resize()):
+    result = capture.run_in_loop(resize()) if capture.loop.is_running() else False
+    if result == "timeout":
+        raise TimeoutError(VIEWPORT_TIMEOUT_MESSAGE)
+    if not result:
         raise RuntimeError("Could not resize the existing cloud browser")
     return True
 
@@ -99,7 +110,8 @@ def install_cloud_resolution_settings():
             self.owner._refresh_device_state()
             self.owner.changed.emit()
             if error:
-                QMessageBox.warning(self.owner.window(), ui_tr("云游戏分辨率"), str(error))
+                message = ui_tr(VIEWPORT_TIMEOUT_MESSAGE) if isinstance(error, TimeoutError) else str(error)
+                QMessageBox.warning(self.owner.window(), ui_tr("云游戏分辨率"), message)
 
     @wraps(original_init)
     def init(self, *args, **kwargs):
@@ -122,7 +134,9 @@ def install_cloud_resolution_settings():
             size = RESOLUTIONS[index]
             manager = og.device_manager
             connected = browser_selected(manager) and cloud_browser_open(manager)
-            if connected and manager.capture_method._size != size:
+            capture = manager.capture_method if connected else None
+            viewport_unknown = capture is not None and getattr(capture, "_ef_viewport_unknown_page", None) is capture.page
+            if connected and (capture._size != size or viewport_unknown):
                 page = manager.capture_method.page
                 self._cloud_resize_pending = (size, page)
                 notifier = self._cloud_resize_notifier

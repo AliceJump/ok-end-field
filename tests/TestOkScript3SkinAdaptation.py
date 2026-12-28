@@ -335,6 +335,31 @@ class TestOkScript3SkinAdaptation(unittest.TestCase):
                         save.assert_not_called()
                         warning.assert_called_once()
 
+    def test_cloud_resize_retries_current_size_when_viewport_unknown(self):
+        from src.cloud.resolution import RESOLUTIONS
+
+        host = QWidget()
+        self.addCleanup(host.deleteLater)
+        manager = MagicMock()
+        manager.get_preferred_device.return_value = {"device": "browser"}
+        page = SimpleNamespace(is_closed=lambda: False)
+        og.device_manager = manager
+        with (
+            patch.object(ConnectionPopover, "_refresh_device_state"),
+            patch("src.patches.cloud_resolution_patch.cloud_browser_open", return_value=True),
+            patch("src.patches.cloud_resolution_patch.resize_cloud_browser", return_value=True) as resize,
+            patch("src.patches.cloud_resolution_patch.apply_cloud_resolution", return_value=None),
+        ):
+            popover = ConnectionPopover(host)
+            combo = popover._cloud_resize_notifier.combo
+            size = RESOLUTIONS[combo.currentIndex()]
+            manager.capture_method = SimpleNamespace(page=page, _size=size, _ef_viewport_unknown_page=page)
+            combo.activated.emit(combo.currentIndex())
+            manager.handler.post.assert_called_once()
+            manager.handler.post.call_args.args[0]()
+            self.app.processEvents()
+            resize.assert_called_once_with(manager, size, expected_page=page)
+
     def test_cloud_resize_failure_restores_applied_size_after_save_failure(self):
         from src.cloud.resolution import RESOLUTIONS
         from src.config import config

@@ -51,6 +51,39 @@ class CloudStartupTest(unittest.TestCase):
 
 
 class CloudSessionTest(unittest.TestCase):
+    def test_unknown_viewport_blocks_cloud_start_until_reselected(self):
+        from ok import og
+        from ok.device.capture_methods.browser import BrowserCaptureMethod
+        from src.cloud.session import install_cloud_session_wait
+
+        class Controller:
+            def _wait_until_device_ready(self):
+                return True
+
+            def cancel_start(self):
+                pass
+
+            def cancel_task(self, task):
+                pass
+
+            def tr(self, message):
+                return message
+
+        capture = Mock(spec=BrowserCaptureMethod)
+        capture.page = object()
+        capture._ef_viewport_unknown_page = capture.page
+        manager = SimpleNamespace(get_preferred_device=lambda: {"device": "browser"}, capture_method=capture)
+        with (
+            patch("ok.core.start_controller.StartController", Controller),
+            patch.object(og, "device_manager", manager, create=True),
+            patch("ok.core.events.communicate.starting_emulator") as signal,
+            patch("src.cloud.session.wait_for_cloud_stream") as wait,
+        ):
+            install_cloud_session_wait()
+            self.assertFalse(Controller()._wait_until_device_ready())
+            wait.assert_not_called()
+            signal.emit.assert_called_once()
+
     def test_cancel_during_stream_check_does_not_accept_stream(self):
         import asyncio
 
@@ -411,31 +444,33 @@ class CloudResolutionTest(unittest.TestCase):
         from src.patches.cloud_resolution_patch import resize_cloud_browser
 
         cancelled = []
+        applied = []
 
-        async def stalled_resize(_size):
+        async def stalled_resize(size):
+            applied.append(size)
             try:
-                await asyncio.Event().wait()
+                if len(applied) == 1:
+                    await asyncio.Event().wait()
             finally:
                 cancelled.append(True)
 
-        def run_in_loop(coro):
-            try:
-                return asyncio.run(coro)
-            except TimeoutError:
-                return None
-
         page = SimpleNamespace(is_closed=lambda: False, set_viewport_size=stalled_resize)
         capture = SimpleNamespace(page=page, _size=(1920, 1080), loop=SimpleNamespace(is_running=lambda: True),
-                                  run_in_loop=run_in_loop)
+                                  run_in_loop=asyncio.run)
         manager = SimpleNamespace(get_preferred_device=lambda: {"device": "browser"}, capture_method=capture)
         with (
             patch("src.patches.cloud_resolution_patch.cloud_browser_open", return_value=True),
             patch("src.patches.cloud_resolution_patch.VIEWPORT_TIMEOUT", 0.01),
-            self.assertRaises(RuntimeError),
+            self.assertRaises(TimeoutError),
         ):
             resize_cloud_browser(manager, (1600, 900))
         self.assertEqual(cancelled, [True])
         self.assertEqual(capture._size, (1920, 1080))
+        self.assertIs(capture._ef_viewport_unknown_page, page)
+        with patch("src.patches.cloud_resolution_patch.cloud_browser_open", return_value=True):
+            self.assertTrue(resize_cloud_browser(manager, (1920, 1080)))
+        self.assertIsNone(capture._ef_viewport_unknown_page)
+        self.assertEqual(applied[-1], {"width": 1920, "height": 1080})
 
     def test_resize_existing_page_never_starts_or_closes_browser(self):
         import asyncio
