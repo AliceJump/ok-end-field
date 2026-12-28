@@ -64,6 +64,11 @@ class CloudLaunchState:
         self.previous = None
         self.samples = 0
 
+    def starting(self):
+        self.phase = "launching"
+        self.previous = None
+        self.samples = 0
+
 _LIVE_STREAM = """() => {
   const live = t => t && t.kind === 'video' && t.readyState === 'live' && !t.muted;
   if ([...document.querySelectorAll('video')].some(v =>
@@ -134,8 +139,12 @@ async def _watch_start_button(capture):
                     launch.waiting_for_login()
                     await asyncio.sleep(2)
                     continue
-                if state in ("queue", "starting"):
-                    launch.observe(None, queue_visible=state == "queue")
+                if state == "starting":
+                    launch.starting()
+                    await asyncio.sleep(2)
+                    continue
+                if state == "queue":
+                    launch.observe(None, queue_visible=True)
                     await asyncio.sleep(2)
                     continue
                 data = await page.screenshot(type="png", timeout=10000)

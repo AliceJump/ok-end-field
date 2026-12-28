@@ -102,6 +102,37 @@ class CloudSessionTest(unittest.TestCase):
         launch.observe(None)
         self.assertEqual(launch.phase, "launching")
 
+    def test_starting_after_long_queue_gets_full_timeout(self):
+        import asyncio
+
+        from src.cloud.session import wait_for_cloud_stream
+        from src.cloud.start_game import CloudLaunchState
+
+        clock = [0.0]
+        launch = CloudLaunchState()
+        launch.clicked(0)
+        launch.observe(None)
+        launch.observe(None)
+
+        async def page_state(_page):
+            if clock[0] < 150:
+                return "queue"
+            return "starting"
+
+        controller = SimpleNamespace(start_timeout=120, exit_event=Mock(is_set=lambda: False), _cancelled=lambda: False)
+        capture = SimpleNamespace(connected=lambda: True, loop=SimpleNamespace(is_running=lambda: True),
+                                  page=object(), run_in_loop=asyncio.run, _ef_cloud_launch_state=launch)
+        with (
+            patch("src.cloud.session.cloud_page_state", page_state),
+            patch("src.cloud.session.time.monotonic", side_effect=lambda: clock[0]),
+            patch("src.cloud.session.time.sleep", side_effect=lambda n: clock.__setitem__(0, clock[0] + n)),
+        ):
+            self.assertFalse(wait_for_cloud_stream(controller, capture))
+        self.assertEqual(clock[0], 270)
+        self.assertTrue(launch.suspended)
+        self.assertTrue(launch.requested)
+        self.assertEqual(launch.attempts, 1)
+
     def test_cancel_suspends_launch_until_next_wait(self):
         import asyncio
 
@@ -416,6 +447,37 @@ class CloudEntryTest(unittest.TestCase):
 
 
 class BrowserInputTest(unittest.IsolatedAsyncioTestCase):
+    async def test_starting_does_not_click_or_capture_button(self):
+        import asyncio
+
+        from src.cloud import start_game
+
+        url = "https://example.com/cloud"
+        page = SimpleNamespace(url=url, is_closed=lambda: False, screenshot=AsyncMock(), mouse=SimpleNamespace(click=AsyncMock()))
+        launch = start_game.CloudLaunchState()
+        launch.clicked(10)
+        launch.observe(None)
+        launch.observe(None)
+        capture = SimpleNamespace(page=page, config={"url": url}, exit_event=asyncio.Event(), _ef_cloud_launch_state=launch)
+        sleeps = []
+
+        async def sleep(seconds):
+            sleeps.append(seconds)
+            if len(sleeps) == 2:
+                capture.exit_event.set()
+
+        with (
+            patch("src.cloud.session.cloud_page_state", AsyncMock(return_value="starting")),
+            patch.object(start_game, "asyncio", SimpleNamespace(sleep=sleep, CancelledError=asyncio.CancelledError)),
+        ):
+            await start_game._watch_start_button(capture)
+        self.assertEqual(launch.phase, "launching")
+        self.assertEqual(launch.samples, 0)
+        self.assertIsNone(launch.previous)
+        self.assertEqual((launch.requested, launch.attempts, launch.last_click), (True, 1, 10))
+        page.screenshot.assert_not_awaited()
+        page.mouse.click.assert_not_awaited()
+
     async def test_start_button_does_not_click_if_suspended_during_recheck(self):
         import asyncio
 

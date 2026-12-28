@@ -55,7 +55,7 @@ def wait_for_cloud_stream(controller, capture):
             logger.info(f"Cloud game page state: {state}")
             previous = state
         phase = launch.phase if launch is not None else ("queue" if state == "queue" else "launching")
-        if state == "login":
+        if state in ("login", "starting"):
             phase = "launching"
         if phase != previous_phase:
             logger.info(f"Cloud launch phase: {phase}")
