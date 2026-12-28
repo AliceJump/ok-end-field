@@ -1,10 +1,12 @@
 """Expose the cloud browser viewport in the connection settings."""
 
+import asyncio
 from functools import wraps
 
 from src.cloud.resolution import RESOLUTIONS, apply_cloud_resolution, load_resolution, saved_resolution
 
 _installed = False
+VIEWPORT_TIMEOUT = 10
 
 
 def cloud_browser_open(manager):
@@ -28,7 +30,7 @@ def resize_cloud_browser(manager, size, *, expected_page=None):
     async def resize():
         if capture.page is not page or page.is_closed():
             return False
-        await page.set_viewport_size({"width": size[0], "height": size[1]})
+        await asyncio.wait_for(page.set_viewport_size({"width": size[0], "height": size[1]}), VIEWPORT_TIMEOUT)
         if capture.page is not page or page.is_closed():
             return False
         capture._size = size

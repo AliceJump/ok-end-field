@@ -343,6 +343,38 @@ class CloudResolutionTest(unittest.TestCase):
             self.assertFalse(resize_cloud_browser(manager, (1280, 720), expected_page=object()))
         self.assertEqual(page.set_viewport_size.await_count, 2)
 
+    def test_unresponsive_viewport_request_times_out(self):
+        import asyncio
+
+        from src.patches.cloud_resolution_patch import resize_cloud_browser
+
+        cancelled = []
+
+        async def stalled_resize(_size):
+            try:
+                await asyncio.Event().wait()
+            finally:
+                cancelled.append(True)
+
+        def run_in_loop(coro):
+            try:
+                return asyncio.run(coro)
+            except TimeoutError:
+                return None
+
+        page = SimpleNamespace(is_closed=lambda: False, set_viewport_size=stalled_resize)
+        capture = SimpleNamespace(page=page, _size=(1920, 1080), loop=SimpleNamespace(is_running=lambda: True),
+                                  run_in_loop=run_in_loop)
+        manager = SimpleNamespace(get_preferred_device=lambda: {"device": "browser"}, capture_method=capture)
+        with (
+            patch("src.patches.cloud_resolution_patch.cloud_browser_open", return_value=True),
+            patch("src.patches.cloud_resolution_patch.VIEWPORT_TIMEOUT", 0.01),
+            self.assertRaises(RuntimeError),
+        ):
+            resize_cloud_browser(manager, (1600, 900))
+        self.assertEqual(cancelled, [True])
+        self.assertEqual(capture._size, (1920, 1080))
+
     def test_resize_existing_page_never_starts_or_closes_browser(self):
         import asyncio
 
