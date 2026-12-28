@@ -23,6 +23,10 @@ class CombatError(RuntimeError):
     pass
 
 
+class FocusLost(CombatError):
+    pass
+
+
 class Paused(Exception):
     pass
 
@@ -110,6 +114,8 @@ class Client:
             if message is None:
                 raise CombatError("720P 客户端连接中断，请查看 logs/combat_720p/client.log")
             if "error" in message:
+                if message.get("code") == "focus_lost":
+                    raise FocusLost(message["error"])
                 raise CombatError(message["error"])
             self.last_used = time.monotonic()
             return message["result"]
@@ -170,9 +176,25 @@ def request(task, operation, *, attach=None, deadline=None, background=False):
         ):
             _close()
         if _client is None:
-            _client = Client(task, window)
-            if _client.receive(task, deadline, STARTUP_TIMEOUT, starting=True) != "ready":
-                raise CombatError("720P 战斗服务未就绪")
+            for attempt in range(3):
+                _client = Client(task, window)
+                try:
+                    if _client.receive(task, deadline, STARTUP_TIMEOUT, starting=True) != "ready":
+                        raise CombatError("720P 战斗服务未就绪")
+                    break
+                except FocusLost:
+                    # The worker reports this only after its session has closed.
+                    # Never start another controller if shutdown failed.
+                    _close()
+                    check_task(task, deadline)
+                    if background:
+                        return "idle"
+                    if attempt == 2:
+                        raise CombatError("720P 战斗服务启动时游戏窗口反复失焦")
+                    task.log_info("720P 启动时游戏失焦，重新激活后继续")
+                    task.sleep(0.2)
+                    if target(task, False) != window:
+                        raise CombatError("720P 战斗服务启动时游戏窗口已切换")
             task.log_info("720P 战斗服务已连接")
         check_task(task, deadline)
         if operation == "ready":

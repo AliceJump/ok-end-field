@@ -51,6 +51,10 @@ def read_requests(requests, closed):
         requests.put(None)
 
 
+class FocusLost(RuntimeError):
+    """The worker must stop before the host can restore the game window."""
+
+
 def make_guard(hwnd, pid, closed):
     import psutil
     import win32gui
@@ -63,13 +67,14 @@ def make_guard(hwnd, pid, closed):
         if closed.is_set():
             raise InterruptedError("720P 客户端已停止")
         if (
-            win32gui.GetForegroundWindow() != hwnd
-            or win32gui.IsIconic(hwnd)
+            win32gui.IsIconic(hwnd)
             or win32gui.GetClassName(hwnd) != "UnityWndClass"
             or win32process.GetWindowThreadProcessId(hwnd)[1] != pid
             or win32gui.GetClientRect(hwnd) != (0, 0, 1280, 720)
         ):
-            raise RuntimeError("游戏窗口、前台状态或 1280×720 客户区发生变化，已停止 720P 自动战斗")
+            raise RuntimeError("游戏窗口或 1280×720 客户区发生变化，已停止 720P 自动战斗")
+        if win32gui.GetForegroundWindow() != hwnd:
+            raise FocusLost("游戏窗口失去前台")
 
     return guard
 
@@ -124,6 +129,10 @@ def main(engine=None):
     except InterruptedError:
         if not closed.is_set():
             raise
+    except FocusLost as exc:
+        # serve() has closed the session, including post_stop when bound.
+        send({"error": str(exc), "code": "focus_lost"})
+        return 0
     except Exception as exc:
         traceback.print_exc()
         send({"error": str(exc) or type(exc).__name__})

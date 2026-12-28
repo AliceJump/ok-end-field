@@ -461,6 +461,34 @@ class TestCombat720pClient(unittest.TestCase):
     @patch.object(client, "_client", None)
     @patch.object(client, "target", return_value=(42, 2, "zh_tw"))
     @patch.object(client, "Client")
+    def test_focus_loss_during_startup_closes_before_retry(self, factory, target):
+        task = harness()
+        first, second = Mock(), Mock()
+        factory.side_effect = [first, second]
+        first.receive.side_effect = client.FocusLost('focus')
+        second.receive.side_effect = ['ready', 'space']
+        self.assertEqual(client.request(task, 'space'), 'space')
+        first.close.assert_called_once_with()
+        self.assertEqual(factory.call_count, 2)
+        self.assertEqual(target.call_count, 2)
+        self.assertEqual(second.process.stdin.write.call_count, 1)
+        client._close()
+
+    @patch.object(client, "_client", None)
+    @patch.object(client, "target", return_value=(42, 2, "zh_tw"))
+    @patch.object(client, "Client")
+    def test_focus_loss_cleanup_failure_never_restarts(self, factory, target):
+        task = harness()
+        factory.return_value.receive.side_effect = client.FocusLost('focus')
+        factory.return_value.close.side_effect = client.CombatError('停止未确认')
+        with self.assertRaisesRegex(client.CombatError, '停止未确认'):
+            client.request(task, 'space')
+        factory.assert_called_once()
+        factory.return_value.process.stdin.write.assert_not_called()
+
+    @patch.object(client, "_client", None)
+    @patch.object(client, "target", return_value=(42, 2, "zh_tw"))
+    @patch.object(client, "Client")
     def test_shared_client_stops_on_disable(self, factory, target):
         task = harness()
         connection = factory.return_value
@@ -584,10 +612,13 @@ class TestCombat720pClient(unittest.TestCase):
 
     def test_worker_guard_stops_on_focus_loss_and_eof(self):
         closed = threading.Event()
-        with patch("psutil.Process") as process, patch("win32gui.GetForegroundWindow", return_value=142):
+        with patch("psutil.Process") as process, patch("win32gui.GetForegroundWindow", return_value=142), \
+             patch("win32gui.IsIconic", return_value=False), patch("win32gui.GetClassName", return_value="UnityWndClass"), \
+             patch("win32gui.GetClientRect", return_value=(0, 0, 1280, 720)), \
+             patch("win32process.GetWindowThreadProcessId", return_value=(1, 2)):
             process.return_value.name.return_value = "Endfield.exe"
             guard = worker.make_guard(42, 2, closed)
-            with self.assertRaises(RuntimeError):
+            with self.assertRaises(worker.FocusLost):
                 guard()
             closed.set()
             with self.assertRaises(InterruptedError):
