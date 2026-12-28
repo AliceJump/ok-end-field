@@ -6,6 +6,16 @@ from src.cloud.window import MAX_MEASUREMENT_FAILURES, CloudWindowFitter, Invali
 
 
 class TestCloudWindow(unittest.TestCase):
+    def test_shrink_when_chrome_already_resized_the_renderer(self):
+        # CDP shrinks the renderer before the native window, leaving blank client space.
+        for viewport in ((1600, 900), (1280, 720)):
+            with self.subTest(viewport=viewport):
+                result = window_adjustment(
+                    (-8, 0, 1928, 1175), (0, 0), (1920, 1167), (0, 87),
+                    viewport, (0, 0, 1920, 1200), viewport,
+                )
+                self.assertEqual(result, (0, 0, viewport[0] + 16, viewport[1] + 95))
+
     def test_resolution_round_trip_keeps_only_browser_chrome(self):
         width, height = 1296, 815
         for viewport in ((1920, 1080), (1600, 900), (1280, 720)):

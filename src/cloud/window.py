@@ -35,14 +35,22 @@ def window_adjustment(
         or not top <= cy <= ry < cy + ch <= bottom
     ):
         raise InvalidWindowMeasurement("Invalid window, client, renderer or monitor geometry")
-    # Fit both ways when the renderer is measured. Without it, only grow to avoid clipping.
-    rw, rh = renderer_size if renderer_size is not None else viewport
-    if min(rw, rh) <= 0:
-        raise InvalidWindowMeasurement("Invalid renderer size")
-    visible_w = min(rw, cx + cw - rx)
-    visible_h = min(rh, cy + ch - ry)
-    width = right - left + vw - visible_w
-    height = bottom - top + vh - visible_h
+    available_w, available_h = cx + cw - rx, cy + ch - ry
+    if renderer_size is None:
+        # Without a measurement, only grow to avoid clipping.
+        available_w, available_h = min(vw, available_w), min(vh, available_h)
+    else:
+        rw, rh = renderer_size
+        if min(rw, rh) <= 0:
+            raise InvalidWindowMeasurement("Invalid renderer size")
+        # CDP can already have shrunk the renderer. Include the blank space
+        # around it unless the renderer itself is still short of the target.
+        if rw < vw:
+            available_w = min(rw, available_w)
+        if rh < vh:
+            available_h = min(rh, available_h)
+    width = right - left + vw - available_w
+    height = bottom - top + vh - available_h
     if vw > mr - ml or vh > mb - mt:
         warn_window_too_large(tuple(viewport), tuple(monitor_rect))
         return (ml, mt, right - left, bottom - top) if (left, top) != (ml, mt) else None
