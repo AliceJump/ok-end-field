@@ -66,6 +66,10 @@ def wait_for_cloud_stream(controller, capture):
         state = capture.run_in_loop(asyncio.wait_for(cloud_page_state(capture.page), timeout=8))
         now = time.monotonic()
         if state == "stream":
+            if controller.exit_event.is_set() or controller._cancelled():
+                if launch is not None:
+                    launch.suspended = True
+                return False
             return True
         if state != previous:
             logger.info(f"Cloud game page state: {state}")

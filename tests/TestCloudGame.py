@@ -51,6 +51,27 @@ class CloudStartupTest(unittest.TestCase):
 
 
 class CloudSessionTest(unittest.TestCase):
+    def test_cancel_during_stream_check_does_not_accept_stream(self):
+        import asyncio
+
+        from src.cloud.session import wait_for_cloud_stream
+        from src.cloud.start_game import CloudLaunchState
+
+        cancelled = [False]
+        launch = CloudLaunchState()
+        controller = SimpleNamespace(start_timeout=120, exit_event=Mock(is_set=lambda: False),
+                                     _cancelled=lambda: cancelled[0])
+        capture = SimpleNamespace(connected=lambda: True, loop=SimpleNamespace(is_running=lambda: True),
+                                  page=object(), run_in_loop=asyncio.run, _ef_cloud_launch_state=launch)
+
+        async def stream_after_cancel(_page):
+            cancelled[0] = True
+            return "stream"
+
+        with patch("src.cloud.session.cloud_page_state", stream_after_cancel):
+            self.assertFalse(wait_for_cloud_stream(controller, capture))
+        self.assertTrue(launch.suspended)
+
     def test_cancel_or_failed_readiness_suspends_managed_cloud_launch(self):
         import threading
 
