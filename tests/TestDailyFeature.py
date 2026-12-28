@@ -9,10 +9,15 @@
 - 子任务未注册时记日志并把该项记为失败（返回 False）。
 """
 
+import tempfile
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
+from ok.util.config import Config
+
 from src.tasks.daily.daily_feature import DailyFeature
+from src.tasks.onetime.DailyTask import DailyTask
 from src.tasks.onetime.MailTask import MailTask
 
 
@@ -52,6 +57,38 @@ class _FakeHost:
 
 
 class TestDailyFeaturePlanItem(unittest.TestCase):
+    def test_daily_plugins_refresh_and_run_only_selected_instance(self):
+        class Plugin:
+            name = "测试"
+            running = False
+
+            def run(self):
+                return self.running
+
+        executor = SimpleNamespace(scene=None, pause_start=None, debug=False, onetime_tasks=[])
+        with tempfile.TemporaryDirectory() as directory, patch.object(Config, "config_folder", directory):
+            daily = DailyTask(executor, SimpleNamespace())
+        daily.config = dict(daily.default_config)
+        first, second = Plugin(), Plugin()
+        first.import_namespace, second.import_namespace = "a", "b"
+        executor.onetime_tasks.extend([first, second])
+        daily.refresh_plugin_options()
+        options = daily.config_type[daily.CFG_PLUGINS]["options"]
+        self.assertEqual(options, ["测试 (a)", "测试 (b)"])
+        plan = daily.build_task_plan()
+        self.assertEqual(plan[-4][0], "⭐自动送货")
+        _, run, selected = plan[-2]
+        self.assertFalse(selected())
+        daily.config[daily.CFG_PLUGINS] = [options[1]]
+        self.assertFalse(plan[-3][2]())
+        self.assertTrue(selected())
+        self.assertIs(run.__self__._resolve_impl(), second)
+        self.assertTrue(run())
+        self.assertFalse(second.running)
+        executor.onetime_tasks.clear()
+        daily.refresh_plugin_options()
+        self.assertTrue(daily.config_type[daily.CFG_PLUGINS]["hidden"])
+
     def test_plan_item_returns_switch_key_and_callable(self):
         feature = DailyFeature(_FakeHost([_make_impl()]), MailTask, switch_key="⭐收邮件")
         key, func = feature.plan_item()

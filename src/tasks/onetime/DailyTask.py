@@ -65,6 +65,7 @@ class DailyTask(Common, EndCommandMixin, AccountMixin):
     CFG_REWARD_TASKS: ClassVar[str] = "奖励任务"
     CFG_FARM_TASKS: ClassVar[str] = "农牧任务"
     CFG_DELIVERY_TASKS: ClassVar[str] = "自动送货任务"
+    CFG_PLUGINS: ClassVar[str] = "插件"
     CFG_TAIL_TASKS: ClassVar[str] = "收尾任务"
 
     BOAT_TASKS: ClassVar[list[str]] = ["送礼", "帝江号整理", "帝江号收菜"]
@@ -389,6 +390,7 @@ class DailyTask(Common, EndCommandMixin, AccountMixin):
                 self.CFG_REWARD_TASKS: list(self.REWARD_TASKS),
                 self.CFG_FARM_TASKS: list(self.FARM_TASKS),
                 self.CFG_DELIVERY_TASKS: [],
+                self.CFG_PLUGINS: [],
                 self.CFG_TAIL_TASKS: ["传送到帝江号右侧传送点"],
                 "发生异常时终止游戏": False,
                 "仅退出游戏": False,
@@ -410,6 +412,7 @@ class DailyTask(Common, EndCommandMixin, AccountMixin):
                 "options": list(options),
             }
 
+        self.config_type[self.CFG_PLUGINS] = {"type": "multi_selection", "options": [], "hidden": True}
         self.default_config_group.update(
             {
                 "帝江号": [self.CFG_BOAT_TASKS],
@@ -454,6 +457,28 @@ class DailyTask(Common, EndCommandMixin, AccountMixin):
                 return bool(overrides[legacy_key])
         return enabled
 
+    def _daily_plugins(self):
+        return {
+            f"{task.name} ({task.import_namespace})": task
+            for task in getattr(self.executor, "onetime_tasks", ())
+            if getattr(task, "import_namespace", None) and getattr(task, "visible", True)
+        }
+
+    def refresh_plugin_options(self):
+        # 插件晚于日常任务加载，打开设置时重新读取，兼容热装卸。
+        options = list(self._daily_plugins())
+        self.config_type[self.CFG_PLUGINS].update(options=options, hidden=not options)
+
+    def _plugin_plan(self):
+        for name, task in self._daily_plugins().items():
+            yield DailyFeature(
+                self,
+                type(task),
+                instance=task,
+                switch_key=f"⭐{name}",
+                predicate=lambda name=name: name in self.config.get(self.CFG_PLUGINS, []),
+            ).plan_item()
+
     def build_task_plan(self):
         return [
             self.gift_feature.plan_item(),
@@ -474,6 +499,7 @@ class DailyTask(Common, EndCommandMixin, AccountMixin):
             self.farm_feature.plan_item(),
             self.environment_monitoring_feature.plan_item(),
             self.delivery_feature.plan_item(),
+            *self._plugin_plan(),
             self.home_point_feature.plan_item(),
         ]
 

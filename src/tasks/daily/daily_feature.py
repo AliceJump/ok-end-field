@@ -39,12 +39,13 @@ _MISSING = object()
 class DailyFeature:
     """把一个独立任务包装成 ``DailyTaskRunner`` 任务清单的子任务项。"""
 
-    def __init__(self, host, task_class, switch_key: str, run_method: str = "run", predicate=None):
+    def __init__(self, host, task_class, switch_key: str, run_method: str = "run", predicate=None, *, instance=None):
         """
         Args:
             host: 日常宿主任务实例（DailyTask），提供 executor 与账号上下文。
             task_class: 子任务类（如 MailTask），须已在 ``onetime_tasks`` 注册。
             switch_key: 日常配置里控制本子任务的开关键名。
+            instance: 插件按注册实例区分，避免同类任务串用配置。
             run_method: 执行时调用的子任务方法名，默认 ``run``。
             predicate: 可选开关谓词。提供时替代 runner 默认的
                 ``config.get(switch_key)`` 判定（例如多开关 OR 语义、
@@ -52,6 +53,7 @@ class DailyFeature:
         """
         self.host = host
         self.task_class = task_class
+        self.instance = instance
         self.switch_key = switch_key
         self.run_method = run_method
         self.predicate = predicate
@@ -66,7 +68,10 @@ class DailyFeature:
 
     def _resolve_impl(self):
         """从 executor 已注册的一次性任务实例里找子任务实例，找不到返回 None。"""
-        for task in getattr(self.host.executor, "onetime_tasks", []) or []:
+        tasks = getattr(self.host.executor, "onetime_tasks", []) or []
+        if self.instance is not None:
+            return next((task for task in tasks if task is self.instance), None)
+        for task in tasks:
             if isinstance(task, self.task_class):
                 return task
         return None
@@ -86,10 +91,11 @@ class DailyFeature:
                 bool(host_override_checker()) if callable(host_override_checker) else True
             )
             impl.running = True
-            impl.set_current_account(
-                getattr(self.host, "current_user", "") or "",
-                getattr(self.host, "current_account_id", "") or "",
-            )
+            if hasattr(impl, "set_current_account"):
+                impl.set_current_account(
+                    getattr(self.host, "current_user", "") or "",
+                    getattr(self.host, "current_account_id", "") or "",
+                )
             yield
         finally:
             impl.running, impl.current_account_id, impl.current_user = backup
