@@ -12,6 +12,7 @@ class _DemoTask:
         self.levels = iter(levels)
         self.events = []
         self.log_info = Mock()
+        self.get_battle_config = Mock(return_value=False)
 
     def wait_click_feature(self, **kwargs):
         self.events.append("random")

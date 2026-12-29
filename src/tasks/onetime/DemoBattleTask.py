@@ -1,5 +1,6 @@
 from qfluentwidgets import FluentIcon
 
+from src.core.BattleConfig import KEY_COMBAT_720P
 from src.core.learning.policy import learning_epoch
 from src.data.FeatureList import FeatureList as fL
 from src.icons import Icons
@@ -14,6 +15,8 @@ from src.tasks.navigation.mixin.zip_line_mixin import ZipLineMixin
 
 class DemoBattleTask(DemoLevelMixin, Common, MapMixin, ZipLineMixin, BattleMixin):
     """演算任务：执行演武集算，日常任务经 DailyFeature 接入。"""
+
+    combat_720p_pause_exit_node = "TrialOfSwordmancyFightFinish"
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -53,18 +56,31 @@ class DemoBattleTask(DemoLevelMixin, Common, MapMixin, ZipLineMixin, BattleMixin
                     this_time_double_reward = True
             if not this_time_double_reward:
                 once_double_reward = True
-            self.wait_click_feature(feature=fL.start_demo, time_out=10, raise_if_not_found=False, click_after_delay=0.5)
-            if not self.wait_click_feature(
-                feature=fL.give_gift,
-                time_out=10,
-                raise_if_not_found=False,
-                settle_time=1,
-                box=self.box_of_screen(0.944, 0.900, 0.969, 0.941),
-            ):
-                self.mark_task_failure("未找到进入战斗按钮")
+            combat_720p = self.get_battle_config(KEY_COMBAT_720P, False) is True
+            if combat_720p:
+                from src.combat_720p.combat import prepare_trial, trial_won
+
+                if not prepare_trial(self):
+                    self.mark_task_failure("720P 演算编队确认未完成")
+                    return False
+            else:
+                self.wait_click_feature(feature=fL.start_demo, time_out=10, raise_if_not_found=False, click_after_delay=0.5)
+                if not self.wait_click_feature(
+                    feature=fL.give_gift,
+                    time_out=10,
+                    raise_if_not_found=False,
+                    settle_time=1,
+                    box=self.box_of_screen(0.944, 0.900, 0.969, 0.941),
+                ):
+                    self.mark_task_failure("未找到进入战斗按钮")
+                    return False
+                self.ensure_main()
+            if self.auto_battle() is False and combat_720p:
+                self.mark_task_failure("720P 自动战斗未完成")
                 return False
-            self.ensure_main()
-            self.auto_battle()
+            if combat_720p and not trial_won(self):
+                self.mark_task_failure("720P 演算未确认胜利，已停止重新挑战")
+                return False
             if not self.wait_click_feature(
                 feature=fL.restart_battle, vertical_variance=0.1, time_out=5, raise_if_not_found=False
             ) and not self.wait_click_feature(
