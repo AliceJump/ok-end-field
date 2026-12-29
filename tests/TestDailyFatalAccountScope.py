@@ -66,7 +66,7 @@ class TestDailyFatalAccountScope(unittest.TestCase):
 
         self.assertFalse(task.killed)
         self.assertEqual(calls, [(0, "critical"), (1, "critical"), (1, "after")])
-        self.assertEqual(len(runner.final_summary["per_round"]), 2)
+        self.assertEqual([r["total"] for r in runner.final_summary["per_round"]], [2, 2])
         self.assertEqual(runner.final_summary["per_round"][0]["failed"], ["critical"])
         self.assertEqual(runner.final_summary["per_round"][0]["skipped"], ["after"])
         self.assertEqual(runner.final_summary["per_round"][1]["success"], ["critical", "after"])

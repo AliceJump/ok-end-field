@@ -132,7 +132,10 @@ def create_task_summary_report(task, base_dir: Path, summary_info: dict, keep_da
             lines.append(_tr("--- 第 {round} 轮 (账号: {account}) ---").format(round=rid, account=acct_display))
             lines.append(
                 _tr("总任务数: {total} | 成功: {success} | 失败: {failed} | 跳过: {skipped}").format(
-                    total=len(all_tasks), success=len(success), failed=len(failed), skipped=len(skipped)
+                    total=r.get("total", len(all_tasks)),
+                    success=len(success),
+                    failed=len(failed),
+                    skipped=len(skipped),
                 )
             )
             lines.append("")

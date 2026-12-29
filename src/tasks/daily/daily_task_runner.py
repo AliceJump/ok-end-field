@@ -122,6 +122,7 @@ class DailyTaskRunner:
             "round": repeat_idx,
             "repeat_total": repeat_total,
             **account_info,
+            "total": len(self.task_items),
             "success": list(self.task_status.get("success", [])),
             "failed": list(self.task_status.get("failed", [])),
             "skipped": list(self.task_status.get("skipped", [])),

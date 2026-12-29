@@ -50,7 +50,8 @@ class TestTaskSummaryReport(unittest.TestCase):
                         "success": ["任务A"],
                         "failed": [],
                         "skipped": [],
-                        "all": ["任务A"],
+                        "all": [],
+                        "total": 1,
                     }
                 ],
             }
@@ -60,6 +61,7 @@ class TestTaskSummaryReport(unittest.TestCase):
             self.assertTrue(created_file.exists())
             content = created_file.read_text(encoding="utf-8")
             self.assertIn("第 1 轮 (账号: alice)", content)
+            self.assertIn("总任务数: 1 | 成功: 1", content)
 
     def test_create_summary_report_with_failures(self):
         with tempfile.TemporaryDirectory() as temp_dir:
