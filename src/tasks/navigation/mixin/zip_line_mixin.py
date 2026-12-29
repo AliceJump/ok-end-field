@@ -1215,7 +1215,7 @@ class ZipLineMixin(InstructionsMixin, NavigationMixin):
                 if browser_selected(getattr(self, "_executor", None)):
                     from src.cloud.vision import zip_line_distance_boxes
 
-                    targets = zip_line_distance_boxes(self, frame, pattern)
+                    targets = zip_line_distance_boxes(self, frame, pattern, deadline=deadline)
                     if targets:
                         target = copy(targets[0])
                         target.y -= int(self.height * ((525 - 486) / 1080))

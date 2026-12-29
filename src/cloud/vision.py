@@ -45,7 +45,7 @@ def _zip_line_tiles(width, height):
     return [(x, y, tile_w, tile_h) for y in ys for x in xs]
 
 
-def zip_line_distance_boxes(task, frame, pattern, *, centered=False):
+def zip_line_distance_boxes(task, frame, pattern, *, centered=False, deadline=None):
     """Read raw enlarged tiles and return distance text boxes in frame coordinates."""
     if frame is None or not frame.size or frame.ndim != 3:
         return []
@@ -59,6 +59,8 @@ def zip_line_distance_boxes(task, frame, pattern, *, centered=False):
         tiles = _zip_line_tiles(width, height)
     matches = []
     for x, y, w, h in tiles:
+        if deadline is not None and task.active_time() >= deadline:
+            break
         if w <= 0 or h <= 0:
             continue
         crop = frame[y:y+h, x:x+w]
