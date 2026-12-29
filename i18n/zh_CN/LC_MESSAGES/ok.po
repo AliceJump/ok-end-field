@@ -3622,3 +3622,6 @@ msgstr "⭐战争回响"
 
 msgid "优先双倍领取"
 msgstr "优先双倍领取"
+
+msgid "任务已停止"
+msgstr "任务已停止"
