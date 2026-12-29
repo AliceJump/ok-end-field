@@ -82,6 +82,12 @@ class DailyTaskRunner:
     def get_current_task_name(self) -> str:
         return str(self.current_task_key or self.final_summary.get("current_task", "") or "")
 
+    def _exception_reason(self, error: Exception) -> str:
+        message = str(error).strip()
+        if isinstance(error, TaskDisabledException):
+            return message or self.task.tr("任务已停止")
+        return self.task.tr("异常: {err}").format(err=message or type(error).__name__)
+
     def set_task_failure(self, message: str, task_name: str | None = None, screenshot_taken: bool = False):
         """手动标记当前任务失败消息。
 
@@ -248,7 +254,7 @@ class DailyTaskRunner:
                         if not self._has_managed_fatal_policy(key, fatal_predicate):
                             self.current_task_key = key
                             raise
-                        self.set_task_failure(self.task.tr("异常: {err}").format(err=e), task_name=key)
+                        self.set_task_failure(self._exception_reason(e), task_name=key)
                         if key not in self.failure_screenshot_tasks:
                             with contextlib.suppress(Exception):
                                 self.task.screenshot(f"DailyTask_FatalTask_{key}")
@@ -317,10 +323,11 @@ class DailyTaskRunner:
 
     def handle_exception(self, e: Exception):
         self.final_summary["status"] = "异常结束"
-        self.final_summary["exception"] = str(e)
+        reason = self._exception_reason(e)
+        self.final_summary["exception"] = str(e).strip() or reason
         self.final_summary["current_task"] = self.current_task_key or self.final_summary.get("current_task", "")
         if self.current_task_key:
-            self.set_task_failure(self.task.tr("异常: {err}").format(err=e), task_name=self.current_task_key)
+            self.set_task_failure(reason, task_name=self.current_task_key)
         if self._current_round_index is not None:
             already_captured = any(
                 round_item.get("round") == self._current_round_index

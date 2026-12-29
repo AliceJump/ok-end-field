@@ -1,6 +1,8 @@
 import unittest
 from unittest.mock import Mock
 
+from ok import TaskDisabledException
+
 from src.tasks.daily.daily_task_runner import DailyTaskRunner
 
 
@@ -58,6 +60,17 @@ class TestDailyFatalAccountScope(unittest.TestCase):
         self.assertEqual(summary["failed"], ["critical"])
         self.assertEqual(summary["skipped"], ["after"])
         self.assertEqual(summary["all"], [])
+
+    def test_disabled_task_reports_stop_reason(self):
+        task = _MultiAccountHarness()
+        task.info_set = Mock()
+        runner = DailyTaskRunner(task, [("critical", Mock(side_effect=TaskDisabledException()))])
+        with self.assertRaises(TaskDisabledException):
+            runner.run()
+
+        self.assertEqual(runner.final_summary["exception"], "任务已停止")
+        self.assertEqual(runner.failure_details["account-0"]["critical"], "任务已停止")
+        task.info_set.assert_any_call("当前失败的任务", "critical: 任务已停止")
 
     def test_exception_shows_second_account_failure(self):
         task = _MultiAccountHarness()
