@@ -69,6 +69,22 @@ class TestDailyFatalAccountScope(unittest.TestCase):
         task.info_set.assert_any_call("当前失败的任务", "critical: 异常: unexpected")
         self.assertEqual(runner.failure_details["account-0"]["critical"], "任务返回 False")
 
+    def test_repeat_updates_failure_only_when_task_runs(self):
+        for enabled in (False, True):
+            with self.subTest(enabled=enabled):
+                task = _MultiAccountHarness()
+                task.iter_multi_account_context = Mock(return_value=[(0, 2), (1, 2)])
+                run = Mock(side_effect=[False, RuntimeError("second")])
+                runner = DailyTaskRunner(task, [("critical", run, Mock(side_effect=[True, enabled]))])
+                if enabled:
+                    with self.assertRaisesRegex(RuntimeError, "second"):
+                        runner.run(repeat_times=2)
+                else:
+                    runner.run(repeat_times=2)
+                self.assertEqual(
+                    runner.failure_details[""]["critical"], "异常: second" if enabled else "任务返回 False"
+                )
+
     def test_fatal_false_skips_only_current_account_and_continues_next_account(self):
         task = _MultiAccountHarness()
         calls = []

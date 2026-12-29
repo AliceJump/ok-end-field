@@ -175,6 +175,9 @@ class DailyTaskRunner:
 
         self.current_task_key = key
         self.failure_screenshot_tasks.discard(key)
+        # 实际重跑时才清除旧原因，跳过任务时保留上次失败详情。
+        account_id = self._current_account_info()["account_id"]
+        self.failure_details.get(account_id, {}).pop(key, None)
         self.final_summary["current_task"] = key
         self.task.log_info(self.task.tr("开始任务: {key}").format(key=self.task.tr(key)))
         self.task.ensure_main()
@@ -191,9 +194,7 @@ class DailyTaskRunner:
 
         self.task_status["success"].append(key)
         # 任务成功，移除对应失败记录
-        account_id = self._current_account_info().get("account_id", "")
-        if account_id in self.failure_details:
-            self.failure_details[account_id].pop(key, None)
+        self.failure_details.get(account_id, {}).pop(key, None)
         self.current_task_key = None
         self.final_summary["current_task"] = ""
         return True
