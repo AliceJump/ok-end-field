@@ -122,7 +122,6 @@ class DailyTaskRunner:
             "round": repeat_idx,
             "repeat_total": repeat_total,
             **account_info,
-            "total": len(self.task_items),
             "success": list(self.task_status.get("success", [])),
             "failed": list(self.task_status.get("failed", [])),
             "skipped": list(self.task_status.get("skipped", [])),
@@ -199,12 +198,10 @@ class DailyTaskRunner:
         self.final_summary["current_task"] = ""
         return True
 
-    def _skip_remaining_tasks(self) -> None:
-        self.task_status["skipped"].extend(self.task_status["all"])
-        self.task_status["all"].clear()
-
     def _abort_current_round_after_fatal_failure(self, key: str) -> None:
-        self._skip_remaining_tasks()
+        remaining = list(self.task_status.get("all", []))
+        self.task_status["all"].clear()
+        self.task_status["skipped"].extend(remaining)
         self.final_summary["status"] = "关键任务失败"
         self.final_summary["current_task"] = key
         self.task.log_info(
@@ -330,7 +327,8 @@ class DailyTaskRunner:
                 for round_item in self.final_summary.get("per_round", [])
             )
             if not already_captured:
-                self._skip_remaining_tasks()
+                self.task_status["skipped"].extend(self.task_status["all"])
+                self.task_status["all"].clear()
                 self._append_round_summary(self._current_round_index, self._current_repeat_total)
 
         self._sync_task_status_info()

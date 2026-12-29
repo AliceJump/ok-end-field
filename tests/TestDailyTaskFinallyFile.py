@@ -51,7 +51,6 @@ class TestTaskSummaryReport(unittest.TestCase):
                         "failed": [],
                         "skipped": [],
                         "all": [],
-                        "total": 1,
                     }
                 ],
             }

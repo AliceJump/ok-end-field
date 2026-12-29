@@ -57,7 +57,6 @@ class TestDailyFatalAccountScope(unittest.TestCase):
         self.assertEqual(summary["failed"], ["critical"])
         self.assertEqual(summary["skipped"], ["after"])
         self.assertEqual(summary["all"], [])
-        self.assertEqual(summary["total"], 2)
 
     def test_fatal_false_skips_only_current_account_and_continues_next_account(self):
         task = _MultiAccountHarness()
@@ -80,7 +79,7 @@ class TestDailyFatalAccountScope(unittest.TestCase):
 
         self.assertFalse(task.killed)
         self.assertEqual(calls, [(0, "critical"), (1, "critical"), (1, "after")])
-        self.assertEqual([r["total"] for r in runner.final_summary["per_round"]], [2, 2])
+        self.assertEqual(len(runner.final_summary["per_round"]), 2)
         self.assertEqual(runner.final_summary["per_round"][0]["failed"], ["critical"])
         self.assertEqual(runner.final_summary["per_round"][0]["skipped"], ["after"])
         self.assertEqual(runner.final_summary["per_round"][1]["success"], ["critical", "after"])
