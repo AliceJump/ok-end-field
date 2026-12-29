@@ -141,7 +141,8 @@ class DailyTaskRunner:
     def _mark_round_context(self, repeat_idx: int, repeat_total: int):
         self._current_round_index = repeat_idx
         self._current_repeat_total = repeat_total
-        self.final_summary["actual_repeat_total"] = repeat_total
+        # 账号可能被跳过，或在进入下一轮前登录失败。
+        self.final_summary["actual_repeat_total"] = len(self.final_summary["per_round"]) + 1
 
     def _reset_task_status(self):
         self.task_status = _new_task_status(self.task_items)
@@ -291,10 +292,11 @@ class DailyTaskRunner:
                     self.task.log_info(self.task.tr("第 {idx} 轮 | 日常完成!").format(idx=repeat_idx + 1), notify=True)
 
                 self._append_round_summary(repeat_idx + 1, repeat_total)
+                # 切号登录在下一轮 yield 前执行，不能让上轮任务或轮次接收它的异常。
+                self.current_task_key = None
+                self.final_summary["current_task"] = ""
+                self._current_round_index = None
                 self._sync_task_status_info()
-                if round_aborted:
-                    self.current_task_key = None
-                    self.final_summary["current_task"] = ""
 
             if self.final_summary.get("all_fail_tasks"):
                 self.final_summary["status"] = "部分失败"
