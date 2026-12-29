@@ -1,8 +1,9 @@
 import unittest
+from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import numpy as np
-from ok import Box
+from ok import BaseTask, Box
 
 from src.core.base_mixin.runtime_mixin import RuntimeMixin
 
@@ -163,6 +164,44 @@ class TestRuntimeMixinFeatureClick(unittest.TestCase):
         self.assertIs(args[0], box)
         self.assertEqual(args[1], 0.2)
         self.assertEqual(args[2], 0.3)
+
+    def test_region_capture_requires_an_independent_click_and_supported_session(self):
+        task = _RuntimeFeatureClickHarness(Box(10, 20, 30, 40))
+        task.executor = SimpleNamespace(method=SimpleNamespace(region_size=(400, 300), session=Mock()))
+        task.wait_until = Mock(wraps=task.wait_until)
+        task.find_one = Mock(wraps=task.find_one)
+        with patch("src.core.base_mixin.runtime_mixin._FEATURE_REGION_SUPPORTED", True):
+            for options, enabled in (
+                ({}, True),
+                ({"box": "full_screen"}, False),
+                ({"box": Box(0, 0, 400, 300)}, False),
+                ({"fresh_region": False}, False),
+                ({"pre_action": Mock()}, False),
+                ({"post_action": Mock()}, False),
+            ):
+                with self.subTest(options=options):
+                    self.assertTrue(task.wait_click_feature("target", **options))
+                    self.assertIs(task.wait_until.call_args.kwargs["refresh_frame"], not enabled)
+                    self.assertIs(task.find_one.call_args.kwargs.get("fresh_region", False), enabled)
+            task.executor.method.session = object()
+            self.assertTrue(task.wait_click_feature("target"))
+            self.assertTrue(task.wait_until.call_args.kwargs["refresh_frame"])
+
+    def test_region_option_reaches_only_compatible_framework_methods(self):
+        class Task(RuntimeMixin, BaseTask):
+            def get_feature_by_resolution(self, name):
+                return name
+
+        task = Task.__new__(Task)
+        for supported in (True, False):
+            for method in ("find_feature", "find_one", "wait_feature"):
+                with (
+                    self.subTest(supported=supported, method=method),
+                    patch("src.core.base_mixin.runtime_mixin._FEATURE_REGION_SUPPORTED", supported),
+                    patch.object(BaseTask, method) as find,
+                ):
+                    getattr(task, method)("target", fresh_region=True)
+                    self.assertIs(find.call_args.kwargs.get("fresh_region", False), supported)
 
     def test_wait_click_ocr_uses_requested_recheck_time(self):
         task = _RuntimeFeatureClickHarness(result=object())

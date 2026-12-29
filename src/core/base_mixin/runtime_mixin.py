@@ -2,10 +2,12 @@ import gc
 import threading
 import time
 from enum import Enum
+from functools import wraps
+from inspect import signature
 
 import cv2
 import numpy as np
-from ok import Box
+from ok import BaseTask, Box
 from ok.util.color import calculate_color_percentage
 
 from src.config import config as app_config
@@ -26,6 +28,7 @@ from src.interaction.target_movement import calc_direction_step
 from src.yolo.loader import YoloModelLoader
 
 feature_values = [f.value for f in fL]
+_FEATURE_REGION_SUPPORTED = "fresh_region" in signature(BaseTask.find_feature).parameters
 
 
 class RuntimeMixin:
@@ -335,6 +338,7 @@ class RuntimeMixin:
         limit=0,
         target_height=0,
         feature=None,
+        fresh_region=False,
     ):
         """
         按当前分辨率映射后执行特征识别。
@@ -362,6 +366,7 @@ class RuntimeMixin:
             frame: 输入帧。
             limit: 返回数量限制。
             target_height: 目标缩放高度。
+            fresh_region: 支持时单独读取模板搜索区域，显式输入帧优先。
 
         Returns:
             list: 特征识别结果列表。
@@ -399,6 +404,7 @@ class RuntimeMixin:
             frame,
             limit,
             target_height,
+            **({"fresh_region": True} if fresh_region and _FEATURE_REGION_SUPPORTED else {}),
         )
         return result
 
@@ -421,6 +427,7 @@ class RuntimeMixin:
         limit=1,
         target_height=0,
         feature=None,
+        fresh_region=False,
     ):
         """
         按当前分辨率映射后执行单个特征识别。
@@ -443,6 +450,7 @@ class RuntimeMixin:
             limit: 返回数量限制。
             target_height: 目标缩放高度。
             feature: feature_name 的兼容别名。
+            fresh_region: 支持时单独读取模板搜索区域，显式输入帧优先。
 
         Returns:
             Box: 置信度最高的匹配框；未匹配到时返回 None。
@@ -473,6 +481,7 @@ class RuntimeMixin:
             screenshot,
             limit,
             target_height,
+            **({"fresh_region": True} if fresh_region and _FEATURE_REGION_SUPPORTED else {}),
         )
 
     def scroll(self, x: int, y: int, count: int) -> None:
@@ -1199,6 +1208,12 @@ class RuntimeMixin:
         )
         self.send_key_up("alt")
 
+    @wraps(BaseTask.wait_feature)
+    def wait_feature(self, *args, fresh_region=False, **kwargs):
+        if fresh_region and _FEATURE_REGION_SUPPORTED:
+            kwargs["fresh_region"] = True
+        return super().wait_feature(*args, **kwargs)
+
     def wait_click_feature(
         self,
         feature,
@@ -1220,7 +1235,16 @@ class RuntimeMixin:
         after_sleep=0,
         target_height=0,
         alt: bool = False,
+        fresh_region: bool | None = None,
     ):
+        if fresh_region is None and _FEATURE_REGION_SUPPORTED and pre_action is None and post_action is None:
+            method = getattr(getattr(self, "executor", None), "method", None)
+            size = getattr(method, "region_size", None)
+            if size and min(size) > 0 and hasattr(getattr(method, "session", None), "request_region"):
+                fresh_region = box != "full_screen" and not (
+                    isinstance(box, Box) and box.width >= size[0] and box.height >= size[1]
+                )
+        use_region = bool(fresh_region and _FEATURE_REGION_SUPPORTED)
         result = self.wait_until(
             lambda: self.find_one(
                 feature,
@@ -1232,12 +1256,14 @@ class RuntimeMixin:
                 canny_lower=canny_lower,
                 canny_higher=canny_higher,
                 target_height=target_height,
+                **({"fresh_region": True} if use_region else {}),
             ),
             time_out=time_out,
             pre_action=pre_action,
             post_action=post_action,
             raise_if_not_found=raise_if_not_found,
             settle_time=settle_time,
+            refresh_frame=not use_region,
         )
         if result is not None:
             if click_after_delay > 0:
