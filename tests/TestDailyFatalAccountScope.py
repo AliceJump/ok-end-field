@@ -51,15 +51,23 @@ class TestDailyFatalAccountScope(unittest.TestCase):
             raise RuntimeError("unexpected")
 
         runner = DailyTaskRunner(_MultiAccountHarness(), [("critical", fail), ("after", self.fail)])
-        runner.task.info_set = Mock()
         with self.assertRaisesRegex(RuntimeError, "unexpected"):
             runner.run()
 
-        runner.task.info_set.assert_any_call("当前失败的任务", "critical: 异常: unexpected")
         (summary,) = runner.final_summary["per_round"]
         self.assertEqual(summary["failed"], ["critical"])
         self.assertEqual(summary["skipped"], ["after"])
         self.assertEqual(summary["all"], [])
+
+    def test_exception_shows_second_account_failure(self):
+        task = _MultiAccountHarness()
+        task.info_set = Mock()
+        runner = DailyTaskRunner(task, [("critical", Mock(side_effect=[False, RuntimeError("unexpected")]))])
+        with self.assertRaisesRegex(RuntimeError, "unexpected"):
+            runner.run()
+
+        task.info_set.assert_any_call("当前失败的任务", "critical: 异常: unexpected")
+        self.assertEqual(runner.failure_details["account-0"]["critical"], "任务返回 False")
 
     def test_fatal_false_skips_only_current_account_and_continues_next_account(self):
         task = _MultiAccountHarness()
