@@ -94,8 +94,6 @@ def observe_frame_time(ticks: int) -> FrameTiming:
 
 def install_wgc_frame_timing(capture_class=None, session_class=None, observer=observe_frame_time):
     """Carry the timestamp of the frame actually returned by a WGC session."""
-    # Native sessions do not expose SystemRelativeTime. Respect explicit choices.
-    os.environ.setdefault("OK_WGC_BACKEND", "python")
     if capture_class is None:
         from ok.device.capture_methods.windows_graphics import WindowsGraphicsCaptureMethod
 
@@ -106,6 +104,22 @@ def install_wgc_frame_timing(capture_class=None, session_class=None, observer=ob
         session_class = PythonWGCSession
     if capture_class.__dict__.get("_localization_timing_installed", False):
         return
+
+    def remember_native(self, image, ticks):
+        try:
+            timing = observer(ticks)
+        except (TypeError, ValueError, OSError):
+            timing = None
+        _remember_timing(self, image, timing)
+
+    # Leave ok-script in auto mode only when both the adapter and native
+    # extension can deliver presentation timestamps. Keep explicit overrides.
+    supports_timestamps = getattr(capture_class, "supports_native_timestamps", None)
+    if supports_timestamps and supports_timestamps():
+        capture_class.on_frame_timestamp = remember_native
+    else:
+        os.environ.setdefault("OK_WGC_BACKEND", "python")
+
     original_convert = session_class.convert_dx_frame
     original_wait = session_class.wait
     original_get = capture_class._do_get_frame

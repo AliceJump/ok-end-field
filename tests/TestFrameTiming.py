@@ -1,5 +1,6 @@
 import ctypes
 import gc
+import os
 import tempfile
 import threading
 import time
@@ -92,6 +93,9 @@ class TestFrameClockMapping(unittest.TestCase):
 
 class TestWgcImageTimingPairing(unittest.TestCase):
     def setUp(self):
+        self.enterContext(patch.dict(os.environ))
+        os.environ.pop("OK_WGC_BACKEND", None)
+
         class Session:
             def __init__(self):
                 self.lock = threading.RLock()
@@ -140,6 +144,35 @@ class TestWgcImageTimingPairing(unittest.TestCase):
         self.observer = lambda ticks: map_frame_time(ticks, 100_000_000, 100_000_020, 10_000_000, 1_000_000_000_000)
         install_wgc_frame_timing(Capture, Session, self.observer)
         self.capture = Capture()
+
+    def test_legacy_wgc_defaults_to_python_and_honors_explicit_backend(self):
+        self.assertEqual(os.environ["OK_WGC_BACKEND"], "python")
+        os.environ["OK_WGC_BACKEND"] = "native"
+
+        class LegacyCapture(self.cls):
+            supports_native_timestamps = staticmethod(lambda: False)
+
+        install_wgc_frame_timing(LegacyCapture, self.session_cls, self.observer)
+        self.assertEqual(os.environ["OK_WGC_BACKEND"], "native")
+
+    def test_timed_native_wgc_keeps_auto_and_pairs_the_returned_pixels(self):
+        os.environ.pop("OK_WGC_BACKEND")
+
+        class NativeCapture(self.cls):
+            supports_native_timestamps = staticmethod(lambda: True)
+
+            def _do_get_frame(self):
+                pixels = np.zeros((3, 3, 3), dtype=np.uint8)
+                self.on_frame_timestamp(pixels, self.ticks)
+                return pixels
+
+        install_wgc_frame_timing(NativeCapture, self.session_cls, self.observer)
+        self.assertNotIn("OK_WGC_BACKEND", os.environ)
+        capture = NativeCapture()
+        old = capture._do_get_frame()[:, 1:]
+        capture.ticks = 0
+        self.assertIsNone(timing_for_frame(capture, capture._do_get_frame()))
+        self.assertEqual(timing_for_frame(capture, old).system_relative_100ns, 99_900_000)
 
     def test_metadata_matches_returned_image_after_crop_or_copy(self):
         image = self.capture._do_get_frame()
