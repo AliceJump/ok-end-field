@@ -246,6 +246,74 @@ class CloudSessionTest(unittest.TestCase):
         self.assertTrue(launch.requested)
         self.assertEqual(launch.attempts, 1)
 
+    def test_starting_does_not_infer_queue_from_unknown(self):
+        from src.cloud.start_game import CloudLaunchState
+
+        launch = CloudLaunchState()
+        launch.clicked(0)
+        launch.observe(None, queue_visible=True)
+        self.assertEqual(launch.phase, "queue")
+        launch.starting()
+        self.assertFalse(launch.observe(None))
+        self.assertFalse(launch.observe(None))
+        self.assertFalse(launch.observe((100, 100)))
+        self.assertEqual(launch.phase, "launching")
+        launch.observe(None, queue_visible=True)
+        self.assertEqual(launch.phase, "queue")
+        self.assertFalse(launch.starting_seen)
+
+    def test_resume_failed_start_requires_a_fresh_request(self):
+        from src.cloud.start_game import CloudLaunchState
+
+        launch = CloudLaunchState()
+        launch.clicked(0)
+        launch.starting()
+        launch.suspended = True
+        launch.resume()
+        self.assertFalse(launch.starting_seen)
+        self.assertFalse(launch.requested)
+        launch.observe(None)
+        launch.observe(None)
+        self.assertEqual(launch.phase, "launching")
+        launch.observe((100, 100))
+        self.assertTrue(launch.observe((100, 100)))
+        launch.clicked(1)
+        launch.observe(None)
+        launch.observe(None)
+        self.assertEqual(launch.phase, "queue")
+
+    def test_explicit_queue_and_starting_control_timeout(self):
+        import asyncio
+
+        from src.cloud.session import wait_for_cloud_stream
+        from src.cloud.start_game import CloudLaunchState
+
+        clock = [0.0]
+        launch = CloudLaunchState()
+        launch.clicked(0)
+
+        async def page_state(_page):
+            if clock[0] < 4:
+                return "unknown"
+            if clock[0] < 8:
+                return "queue"
+            if clock[0] == 8:
+                return "starting"
+            return "unknown"
+
+        controller = SimpleNamespace(start_timeout=4, exit_event=Mock(is_set=lambda: False), _cancelled=lambda: False)
+        capture = SimpleNamespace(connected=lambda: True, loop=SimpleNamespace(is_running=lambda: True),
+                                  page=object(), run_in_loop=asyncio.run, _ef_cloud_launch_state=launch)
+        with (
+            patch("src.cloud.session.cloud_page_state", page_state),
+            patch("src.cloud.session.time.monotonic", side_effect=lambda: clock[0]),
+            patch("src.cloud.session.time.sleep", side_effect=lambda n: clock.__setitem__(0, clock[0] + n)),
+        ):
+            self.assertFalse(wait_for_cloud_stream(controller, capture))
+        self.assertEqual(clock[0], 12)
+        self.assertEqual(launch.phase, "launching")
+        self.assertTrue(launch.starting_seen)
+
     def test_cancel_suspends_launch_until_next_wait(self):
         import asyncio
 

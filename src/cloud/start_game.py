@@ -27,11 +27,15 @@ class CloudLaunchState:
         self.previous = None
         self.samples = 0
         self.suspended = False
+        self.starting_seen = False
 
     def resume(self):
         if self.suspended:
-            # The existing browser may still be queued. Keep phase and requested,
-            # but discard stale button samples and allow fresh click attempts.
+            # A failed launch needs a fresh click before inferring queue again.
+            # Keep the request when the existing browser may still be queued.
+            if self.starting_seen and self.phase == "launching":
+                self.requested = False
+            self.starting_seen = False
             self.suspended = False
             self.attempts = 0
             self.last_click = float("-inf")
@@ -41,6 +45,14 @@ class CloudLaunchState:
     def observe(self, center, *, queue_visible=False):
         if queue_visible:
             self.requested = True
+            self.starting_seen = False
+            self.phase = "queue"
+            self.previous = None
+            self.samples = 0
+            return False
+        if self.starting_seen:
+            # Unknown pages after starting must not imply another queue.
+            return False
         stable = (
             center is not None
             and self.previous is not None
@@ -54,6 +66,7 @@ class CloudLaunchState:
 
     def clicked(self, now):
         self.requested = True
+        self.starting_seen = False
         self.attempts += 1
         self.last_click = now
         self.phase = "launching"
@@ -62,11 +75,13 @@ class CloudLaunchState:
         self.samples = 0
 
     def waiting_for_login(self):
+        self.starting_seen = False
         self.phase = "launching"
         self.previous = None
         self.samples = 0
 
     def starting(self):
+        self.starting_seen = self.requested
         self.phase = "launching"
         self.previous = None
         self.samples = 0

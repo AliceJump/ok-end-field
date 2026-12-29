@@ -23,9 +23,10 @@ def suspend_cloud_launch(manager):
             launch.suspended = True
 
 
-_PAGE_STATE = """() => {
+_PAGE_STATE = r"""() => {
   const text = document.body?.innerText || '';
-  if (text.includes('排队中') || text.includes('预计等待时间')) return 'queue';
+  if (text.includes('排队中') || text.includes('预计等待时间') ||
+      /^\s*退出排队\s*$/m.test(text)) return 'queue';
   if (text.includes('游戏启动中') || text.includes('正在检测网络环境') ||
       text.includes('游戏正在重连中')) return 'starting';
   if (text.includes('请输入手机号') || text.includes('请输入验证码') ||
@@ -75,6 +76,11 @@ def wait_for_cloud_stream(controller, capture):
         if state != previous:
             logger.info(f"Cloud game page state: {state}")
             previous = state
+        if launch is not None:
+            if state == "queue":
+                launch.observe(None, queue_visible=True)
+            elif state == "starting":
+                launch.starting()
         phase = launch.phase if launch is not None else ("queue" if state == "queue" else "launching")
         if state in ("login", "starting"):
             phase = "launching"
