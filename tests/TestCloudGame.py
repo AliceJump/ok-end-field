@@ -1019,11 +1019,47 @@ class CloudGameTest(unittest.TestCase):
     def test_smooth_drag_preserves_button_state(self):
         interaction = Mock()
         with patch("src.cloud.input.sleep"):
-            browser_move_path(interaction, (0, 0), (10, 5), 0.03)
+            browser_move_path(interaction, (0, 0), (10, 5), 0.03, check_enabled=Mock())
         self.assertEqual(interaction.move.call_args.args, (10, 5))
         interaction.mouse_up.assert_not_called()
         interaction.mouse_down.assert_not_called()
         interaction.swipe.assert_not_called()
+
+    def test_cancelled_browser_drag_skips_initial_move(self):
+        from ok import TaskDisabledException
+
+        from src.core.BaseEfTask import BaseEfTask
+
+        task = object.__new__(BaseEfTask)
+        task._executor = make_executor("browser")
+        task._executor.method = SimpleNamespace(width=1920, height=1080)
+        task._executor.check_enabled = Mock(side_effect=TaskDisabledException)
+        with self.assertRaises(TaskDisabledException):
+            task.smooth_drag((0.2, 0.2), (0.5, 0.5))
+        task._executor.interaction.move.assert_not_called()
+
+    def test_cancelled_browser_scan_releases_mouse_without_more_moves(self):
+        from ok import TaskDisabledException
+
+        from src.tasks.mixin.mouse_scan_mixin import MouseScanMixin
+
+        task = object.__new__(MouseScanMixin)
+        task._executor = make_executor("browser")
+        task._executor.method = SimpleNamespace(width=1920, height=1080)
+        task._executor.check_enabled = Mock()
+        task.log_info = Mock()
+        task.active_and_send_mouse_delta = Mock()
+        interaction = task._executor.interaction
+
+        def cancel_on_move(*_args):
+            task._executor.check_enabled.side_effect = TaskDisabledException
+
+        interaction.move.side_effect = cancel_on_move
+        with patch("src.cloud.input.sleep"), self.assertRaises(TaskDisabledException):
+            task.drag_scan_area((0.25, 0.25), (0.5, 0.5))
+        self.assertEqual(interaction.method_calls, [
+            call.mouse_down(480, 270, key="left"), call.move(480, 270), call.mouse_up(key="left"),
+        ])
 
     def test_held_key_releases_original_interaction_after_switch(self):
         for device, target in (("browser", "windows"), ("windows", "browser")):

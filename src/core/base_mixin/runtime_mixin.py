@@ -63,7 +63,10 @@ class RuntimeMixin:
         from src.cloud.input import browser_move_path
 
         if browser_selected(self.executor):
-            browser_move_path(self.executor.interaction, self.normalize_pos(start), self.normalize_pos(end), duration)
+            browser_move_path(
+                self.executor.interaction, self.normalize_pos(start), self.normalize_pos(end), duration,
+                check_enabled=self.executor.check_enabled,
+            )
             return
         smooth_drag(
             self.get_game_hwnd(),

@@ -49,11 +49,13 @@ def held_key(task, key):
         release()
 
 
-def browser_move_path(interaction, start, end, duration):
+def browser_move_path(interaction, start, end, duration, *, check_enabled):
     """Move along the native smooth-drag path without changing button state."""
+    check_enabled(check_pause=False)
     interaction.move(*start)
     steps = max(1, round(max(hypot(end[0] - start[0], end[1] - start[1]) / 5, duration / 0.02)))
     for step in range(1, steps + 1):
+        check_enabled(check_pause=False)
         ratio = step / steps
         interaction.move(round(start[0] + (end[0] - start[0]) * ratio), round(start[1] + (end[1] - start[1]) * ratio))
         if duration > 0:

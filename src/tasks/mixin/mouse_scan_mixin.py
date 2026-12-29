@@ -92,13 +92,17 @@ class MouseScanMixin(BaseEfTask):
         position = (int(scan_start[0] * self.width), int(scan_start[1] * self.height))
         if browser:
             interaction = self.executor.interaction
+            self.executor.check_enabled(check_pause=False)
             interaction.mouse_down(*position, key=key)
         else:
             click_down(self.get_game_hwnd(), *position, key)
 
         def move_scan(start, end, duration):
             if browser:
-                browser_move_path(interaction, self.normalize_pos(start), self.normalize_pos(end), duration)
+                browser_move_path(
+                    interaction, self.normalize_pos(start), self.normalize_pos(end), duration,
+                    check_enabled=self.executor.check_enabled,
+                )
             else:
                 self.smooth_drag(start, end, duration=duration)
 
