@@ -315,7 +315,7 @@ def update_task_status(card):
     task = card.task
     if getattr(task, "paused", False):
         text, role = "已暂停", "attention"
-    elif getattr(task, "running", False):
+    elif card.onetime and getattr(task, "running", False):
         text, role = "运行中", "running"
     elif card.onetime and getattr(task, "enabled", False):
         text, role = "等待执行", "waiting"
