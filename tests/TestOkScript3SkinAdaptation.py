@@ -1455,6 +1455,43 @@ class TestOkScript3SkinAdaptation(unittest.TestCase):
         b_max.setText("Run")
         self.assertEqual(b_max.maximumWidth(), h)
 
+    def test_task_card_recovers_after_pending_is_silently_cleared(self):
+        from ok.ui.qt.tasks.TaskCard import TaskCard
+
+        controller = MagicMock()
+        with patch.object(og, "app", SimpleNamespace(start_controller=controller, tr=str)):
+            controller.is_task_pending.return_value = True
+            card = TaskCard(_SampleCombatTask(), True)
+            self.addCleanup(card.deleteLater)
+            self.assertTrue(card.start_button.isHidden())
+            self.assertFalse(card.stop_button.isHidden())
+
+            controller.is_task_pending.return_value = False
+            card._on_task_changed(_SampleTriggerTask())
+            self.assertFalse(card.start_button.isHidden())
+            self.assertTrue(card.stop_button.isHidden())
+
+    def test_task_card_refreshes_only_affected_controls(self):
+        from ok.ui.qt.tasks.TaskCard import TaskCard
+
+        task = _SampleCombatTask()
+        other = _SampleTriggerTask()
+        card = TaskCard(task, True)
+        self.addCleanup(card.deleteLater)
+        with patch.object(card, "update_buttons", wraps=card.update_buttons) as refresh:
+            card._on_task_changed(other)
+            refresh.assert_not_called()
+            task._enabled = True
+            with patch.object(card, "update_content") as update:
+                card._on_task_changed(other)
+                update.assert_called_once()
+            refresh.assert_not_called()
+            task.running = True
+            card._on_task_changed(task)
+            self.assertTrue(card.start_button.isHidden())
+            self.assertFalse(card.pause_button.isHidden())
+            self.assertEqual(card.button_layout.count(), len(card.all_buttons))
+
     def test_deferred_config_card_touch_scroll_filter_and_window_min_bounds(self):
         import ok.ui.qt.tasks.ConfigItemFactory as item_factory
         from ok.ui.qt.tasks.ConfigCard import ConfigCard
