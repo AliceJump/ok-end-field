@@ -1730,13 +1730,22 @@ def _install_task_modules() -> None:
                 if b is not None
             ]
 
+            for button in self.all_buttons:
+                self.button_layout.addWidget(button)
             self.update_buttons(self.task)
-            communicate.task.connect(self.update_buttons)
-            task_callback = self.update_buttons
+            task_callback = self._on_task_changed
+            communicate.task.connect(task_callback)
             self.destroyed.connect(lambda *_args: communicate.task.disconnect(task_callback))
 
         def dispose(self) -> None:
-            communicate.task.disconnect(self.update_buttons)
+            communicate.task.disconnect(self._on_task_changed)
+
+        def _on_task_changed(self, task=None) -> None:
+            if task is None or task is self.task:
+                self.update_buttons(task)
+            elif self.onetime and self.task.enabled and not self.task.running:
+                # 排队中的任务可能正在等待其他任务结束。
+                self.update_content()
 
         def _ensure_config_content_built(self) -> None:
             was_unbuilt = getattr(self, "_config_content_built", True) is False
@@ -1833,13 +1842,6 @@ def _install_task_modules() -> None:
             if w.exec():
                 og.task_manager.delete_task(self.task)
 
-        def _rebuild_button_layout(self) -> None:
-            while self.button_layout.count():
-                self.button_layout.takeAt(0)
-            for btn in self.all_buttons:
-                if not btn.isHidden():
-                    self.button_layout.addWidget(btn)
-
         def update_buttons(self, task=None) -> None:
             if task is None or task == self.task or self.onetime:
                 has_instructions = bool(getattr(self.task, "instructions", None))
@@ -1868,7 +1870,6 @@ def _install_task_modules() -> None:
                         self.stop_button.setVisible(False)
                 elif self.enable_button:
                     self.enable_button.setChecked(bool(self.task.enabled))
-                self._rebuild_button_layout()
 
         def check_changed(self, checked: bool) -> None:
             if checked:
