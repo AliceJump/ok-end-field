@@ -199,10 +199,12 @@ class DailyTaskRunner:
         self.final_summary["current_task"] = ""
         return True
 
-    def _abort_current_round_after_fatal_failure(self, key: str) -> None:
-        remaining = list(self.task_status.get("all", []))
+    def _skip_remaining_tasks(self) -> None:
+        self.task_status["skipped"].extend(self.task_status["all"])
         self.task_status["all"].clear()
-        self.task_status["skipped"].extend(remaining)
+
+    def _abort_current_round_after_fatal_failure(self, key: str) -> None:
+        self._skip_remaining_tasks()
         self.final_summary["status"] = "关键任务失败"
         self.final_summary["current_task"] = key
         self.task.log_info(
@@ -243,10 +245,11 @@ class DailyTaskRunner:
                     try:
                         success = self.execute_task(key, func, predicate)
                     except Exception as e:
-                        if not self._has_managed_fatal_policy(key, fatal_predicate):
-                            raise
                         if key not in self.task_status["failed"]:
                             self.task_status["failed"].append(key)
+                        if not self._has_managed_fatal_policy(key, fatal_predicate):
+                            self.current_task_key = key
+                            raise
                         self.set_task_failure(self.task.tr("异常: {err}").format(err=e), task_name=key)
                         if key not in self.failure_screenshot_tasks:
                             with contextlib.suppress(Exception):
@@ -327,6 +330,7 @@ class DailyTaskRunner:
                 for round_item in self.final_summary.get("per_round", [])
             )
             if not already_captured:
+                self._skip_remaining_tasks()
                 self._append_round_summary(self._current_round_index, self._current_repeat_total)
 
         self._sync_task_status_info()
