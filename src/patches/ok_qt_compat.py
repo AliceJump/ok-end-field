@@ -1743,6 +1743,9 @@ def _install_task_modules() -> None:
         def _on_task_changed(self, task=None) -> None:
             if task is None or task is self.task:
                 self.update_buttons(task)
+            elif self.onetime and self._was_pending and not self.task.enabled and not _is_task_pending(self.task):
+                # 启动失败可能静默清空等待队列，恢复开始按钮。
+                self.update_buttons(self.task)
             elif self.onetime and self.task.enabled and not self.task.running:
                 # 排队中的任务可能正在等待其他任务结束。
                 self.update_content()
@@ -1848,8 +1851,8 @@ def _install_task_modules() -> None:
                 self.instructions_button.setVisible(has_instructions)
                 self.update_content()
                 if self.onetime:
-                    pending = _is_task_pending(self.task)
-                    if self.task.enabled or pending:
+                    self._was_pending = _is_task_pending(self.task)
+                    if self.task.enabled or self._was_pending:
                         if self.task.enabled and self.task.paused:
                             self.start_button.setText(self.tr("Resume"))
                             self.start_button.setVisible(True)

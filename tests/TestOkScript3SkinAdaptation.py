@@ -1455,6 +1455,22 @@ class TestOkScript3SkinAdaptation(unittest.TestCase):
         b_max.setText("Run")
         self.assertEqual(b_max.maximumWidth(), h)
 
+    def test_task_card_recovers_after_pending_is_silently_cleared(self):
+        from ok.ui.qt.tasks.TaskCard import TaskCard
+
+        controller = MagicMock()
+        with patch.object(og, "app", SimpleNamespace(start_controller=controller, tr=str)):
+            controller.is_task_pending.return_value = True
+            card = TaskCard(_SampleCombatTask(), True)
+            self.addCleanup(card.deleteLater)
+            self.assertTrue(card.start_button.isHidden())
+            self.assertFalse(card.stop_button.isHidden())
+
+            controller.is_task_pending.return_value = False
+            card._on_task_changed(_SampleTriggerTask())
+            self.assertFalse(card.start_button.isHidden())
+            self.assertTrue(card.stop_button.isHidden())
+
     def test_task_card_refreshes_only_affected_controls(self):
         from ok.ui.qt.tasks.TaskCard import TaskCard
 
