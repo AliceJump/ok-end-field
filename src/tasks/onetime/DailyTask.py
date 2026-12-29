@@ -512,11 +512,16 @@ class DailyTask(Common, EndCommandMixin, AccountMixin):
 
     def _send_daily_summary_email(self, summary_path: str | Path):
         """后台发送日常汇总邮件，不阻塞任务结束；失败仅记录日志。"""
+        # 下一次运行可能替换 daily_runner，先固定本次报告的统计数据。
+        try:
+            status_data = self._build_summary_status_data()
+        except Exception as e:
+            self.log_info(f"日常汇总邮件发送失败: {e}", notify=True)
+            return
 
         def _run():
             try:
                 summary_text = Path(summary_path).read_text(encoding="utf-8")
-                status_data = self._build_summary_status_data()
                 recipient = send_daily_summary_email(summary_text, status_data=status_data)
                 self.log_info(f"日常汇总邮件已发送至: {recipient}", notify=True)
             except Exception as e:

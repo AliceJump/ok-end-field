@@ -3,6 +3,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest.mock import Mock, patch
 
 from src.tasks.daily.finally_file import create_task_summary_report
 
@@ -15,6 +16,21 @@ class _MockTask:
 
 
 class TestTaskSummaryReport(unittest.TestCase):
+    def test_email_uses_status_from_when_report_was_created(self):
+        from src.tasks.onetime.DailyTask import DailyTask
+
+        task = Mock()
+        task._build_summary_status_data.return_value = {"success_count": 2}
+        with (
+            patch("src.tasks.onetime.DailyTask.threading.Thread") as thread,
+            patch("src.tasks.onetime.DailyTask.send_daily_summary_email") as send,
+            patch.object(Path, "read_text", return_value="本轮报告"),
+        ):
+            DailyTask._send_daily_summary_email(task, "report.txt")
+            task._build_summary_status_data.return_value = {"success_count": 0}
+            thread.call_args.kwargs["target"]()
+            send.assert_called_once_with("本轮报告", status_data={"success_count": 2})
+
     def test_create_summary_report_success(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             base_dir = Path(temp_dir)
