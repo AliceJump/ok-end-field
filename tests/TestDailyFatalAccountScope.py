@@ -45,6 +45,19 @@ class _MultiAccountHarness:
 
 
 class TestDailyFatalAccountScope(unittest.TestCase):
+    def test_unmanaged_exception_counts_failed_and_remaining_tasks(self):
+        def fail():
+            raise RuntimeError("unexpected")
+
+        runner = DailyTaskRunner(_MultiAccountHarness(), [("critical", fail), ("after", self.fail)])
+        with self.assertRaisesRegex(RuntimeError, "unexpected"):
+            runner.run()
+
+        (summary,) = runner.final_summary["per_round"]
+        self.assertEqual(summary["failed"], ["critical"])
+        self.assertEqual(summary["skipped"], ["after"])
+        self.assertEqual(summary["all"], [])
+
     def test_fatal_false_skips_only_current_account_and_continues_next_account(self):
         task = _MultiAccountHarness()
         calls = []

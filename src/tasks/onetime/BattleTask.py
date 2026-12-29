@@ -871,9 +871,11 @@ class BattleTask(Common, MapMixin, ZipLineMixin, BattleMixin):
                 self.battle_ctx.extra_run_count += 1
             else:
                 # 在『有可领取的奖励』页面上领取奖励
-                self.battle_ctx.left_ticket = self.get_claim()
-                #
-                if self.battle_ctx.left_ticket <= 0:
+                remaining = self.get_claim()
+                if remaining is None:
+                    return False
+                self.battle_ctx.left_ticket = remaining
+                if remaining <= 0:
                     # 一个循环：先等『离开战斗』按钮出现，出现后点击，再等按钮消失
                     left_battle_deadline = self.active_time() + 15
                     left_found = False  # 是否已检测到『离开战斗』按钮
@@ -1314,7 +1316,7 @@ class BattleTask(Common, MapMixin, ZipLineMixin, BattleMixin):
         self.mark_task_failure("无法确认领取倍率，停止领取")
         return 0
 
-    def get_claim(self):
+    def get_claim(self) -> int | None:
         """
         执行一次领奖操作，并返回剩余理智。
 
@@ -1325,7 +1327,7 @@ class BattleTask(Common, MapMixin, ZipLineMixin, BattleMixin):
         4. 点击“领取”，记录领取状态。
 
         返回：
-            int: 扣掉本轮消耗理智后的剩余理智，如果理智不足则返回 0。
+            领取失败返回 None；领取成功后，理智不足下一轮返回 0，否则返回剩余理智。
         """
         self.log_info(f"领取奖励,当前理智: {self.battle_ctx.left_ticket}, 单倍消耗理智: {self._battle_stage_cost}")
         self.wait_ui_stable(refresh_interval=1)
@@ -1334,31 +1336,35 @@ class BattleTask(Common, MapMixin, ZipLineMixin, BattleMixin):
         # 等待界面出现“可领取”
         while not self.wait_feature(feature=fL.get_claim_page, time_out=1, raise_if_not_found=False):
             if self.active_time() - start_time > 60:
-                return 0
+                self.log_info("等待领取奖励页面超时")
+                self.mark_task_failure("领取失败")
+                return None
             self.press_key("f", down_time=0.2)
             self.wait_ui_stable(refresh_interval=1)
 
         multiplier = self._select_claim_multiplier()
         if not multiplier:
-            return 0
+            return None
         need_ticket_number = self._battle_stage_cost * multiplier
 
         # 扣除本轮消耗理智
         sum_ticket_number = self.battle_ctx.left_ticket - need_ticket_number
         self.log_info(f"扣除本轮消耗理智: {need_ticket_number}, 剩余理智: {sum_ticket_number}")
         if sum_ticket_number < 0:
-            return 0  # 理智不足，不能继续
+            self.mark_task_failure("领取失败")
+            return None
 
-        # 点击“领取”，失败则返回0
+        # 点击“领取”
         self.next_frame()
         if not self.wait_click_feature(
             feature=fL.skip_dialog_confirm,
             box=self.box_of_screen(0.627, 0.802, 0.670, 0.965),
             time_out=2,
             settle_time=1,
+            raise_if_not_found=False,
         ):
             self.mark_task_failure("领取失败")
-            return 0
+            return None
         # 预测下一轮是否还能继续
         next_sum = sum_ticket_number - self._battle_stage_cost
         self.log_info(f"下一轮最低消耗理智: {self._battle_stage_cost}, 预测下一轮剩余理智: {next_sum}")
