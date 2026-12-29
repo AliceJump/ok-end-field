@@ -333,7 +333,8 @@ class DailyTaskRunner:
 
         self._sync_task_status_info()
         if self.current_task_key:
-            current_message = self.failure_details.get(self.current_task_key, "")
+            account_id = self._current_account_info()["account_id"]
+            current_message = self.failure_details.get(account_id, {}).get(self.current_task_key, "")
             if current_message:
                 self.task.info_set(
                     "当前失败的任务",

@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import Mock
 
 from src.tasks.daily.daily_task_runner import DailyTaskRunner
 
@@ -50,9 +51,11 @@ class TestDailyFatalAccountScope(unittest.TestCase):
             raise RuntimeError("unexpected")
 
         runner = DailyTaskRunner(_MultiAccountHarness(), [("critical", fail), ("after", self.fail)])
+        runner.task.info_set = Mock()
         with self.assertRaisesRegex(RuntimeError, "unexpected"):
             runner.run()
 
+        runner.task.info_set.assert_any_call("当前失败的任务", "critical: 异常: unexpected")
         (summary,) = runner.final_summary["per_round"]
         self.assertEqual(summary["failed"], ["critical"])
         self.assertEqual(summary["skipped"], ["after"])
