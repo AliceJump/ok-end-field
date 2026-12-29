@@ -144,7 +144,7 @@ class TestDailyBattleToEnd(unittest.TestCase):
             return False
 
         task.wait_feature.side_effect = wait
-        self.assertEqual(BattleTask.get_claim(task), 0)
+        self.assertIsNone(BattleTask.get_claim(task))
         task.find_one.assert_called_once_with(fL.battle_cost_x1, box=task.wait_click_feature.call_args.kwargs["box"])
         task.click.assert_called_once_with(task.find_one.return_value, after_sleep=0.2)
         task.wait_click_feature.assert_called_once()
@@ -291,6 +291,17 @@ class TestDailyBattleToEnd(unittest.TestCase):
         )
         self.assertEqual(task.click.call_count, 2)
         task.to_restart.assert_called_once_with()
+
+    def test_failed_claim_stops_before_leaving_or_running_extra(self):
+        task = Mock(_battle_stage_cost=40, battle_ctx=BattleContext(left_ticket=40, extra_run_limit=1))
+        task.get_claim = lambda: BattleTask.get_claim(task)
+        task._select_claim_multiplier.return_value = 1
+        task.wait_click_feature.return_value = False
+        task.find_feature.side_effect = AssertionError("unexpected leave battle search")
+
+        self.assertFalse(BattleTask.battle_recycle(task))
+        self.assertFalse(task.wait_click_feature.call_args.kwargs["raise_if_not_found"])
+        self.assertEqual(task.battle_ctx.left_ticket, 40)
 
     def test_recycle_does_not_wait_for_battle_after_failed_restart(self):
         task = Mock()
