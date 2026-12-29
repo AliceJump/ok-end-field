@@ -89,6 +89,19 @@ def _notify_confirmed(task, key: str) -> None:
         hook(key)
 
 
+def _handle_toggle(editor, checked: bool, task) -> None:
+    if bool(checked) == bool(editor.config.get(editor.key)):
+        return
+    if not checked:
+        editor.update_config(False)
+        return
+    if _warn_modal(QApplication.activeWindow() or editor.window()):
+        editor.update_config(True)
+        _notify_confirmed(task, editor.key)
+    else:
+        editor.update_value()
+
+
 class LabelAndDangerSwitch:
     """项目自建的 ``danger_switch`` 配置控件。"""
 
@@ -111,17 +124,7 @@ class LabelAndDangerSwitch:
                     self.switch_button.setChecked(value)
 
             def on_toggled(self, checked: bool):
-                if bool(checked) == bool(self.config.get(self.key)):
-                    return
-                if not checked:
-                    self.update_config(False)
-                    return
-                parent = QApplication.activeWindow() or self.window()
-                if _warn_modal(parent):
-                    self.update_config(True)
-                    _notify_confirmed(task, self.key)
-                    return
-                self.update_value()
+                _handle_toggle(self, checked, task)
 
         return _Widget()
 
@@ -142,17 +145,7 @@ def _create_kit_danger_switch_editor(config_desc, config, key: str, task=None):
                 self.switch_button.setChecked(bool(self.config.get(self.key)))
 
         def on_toggled(self, checked: bool):
-            if bool(checked) == bool(self.config.get(self.key)):
-                return
-            if not checked:
-                self.update_config(False)
-                return
-            parent = QApplication.activeWindow() or self.window()
-            if _warn_modal(parent):
-                self.update_config(True)
-                _notify_confirmed(task, self.key)
-                return
-            self.update_value()
+            _handle_toggle(self, checked, task)
 
     return _DangerSwitchEditor()
 
