@@ -50,9 +50,6 @@ class CloudLaunchState:
             self.previous = None
             self.samples = 0
             return False
-        if self.starting_seen:
-            # Unknown pages after starting must not imply another queue.
-            return False
         stable = (
             center is not None
             and self.previous is not None
@@ -60,13 +57,13 @@ class CloudLaunchState:
         )
         self.previous = center
         self.samples += 1
-        if self.requested and self.samples >= 2:
+        # After startup is observed, allow a retry but require explicit queue evidence.
+        if self.requested and not self.starting_seen and self.samples >= 2:
             self.phase = "launching" if stable else "queue"
         return stable
 
     def clicked(self, now):
         self.requested = True
-        self.starting_seen = False
         self.attempts += 1
         self.last_click = now
         self.phase = "launching"

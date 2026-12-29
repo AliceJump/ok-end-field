@@ -262,6 +262,24 @@ class CloudSessionTest(unittest.TestCase):
         self.assertEqual(launch.phase, "queue")
         self.assertFalse(launch.starting_seen)
 
+    def test_stable_button_after_starting_allows_retry_without_inferring_queue(self):
+        from src.cloud.start_game import CloudLaunchState
+
+        launch = CloudLaunchState()
+        launch.clicked(0)
+        launch.starting()
+        self.assertFalse(launch.observe((100, 100)))
+        self.assertFalse(launch.observe((120, 100)))
+        self.assertEqual(launch.phase, "launching")
+        self.assertTrue(launch.observe((122, 100)))
+
+        launch.clicked(15)
+        self.assertFalse(launch.observe(None))
+        self.assertFalse(launch.observe(None))
+        self.assertEqual(launch.phase, "launching")
+        launch.observe(None, queue_visible=True)
+        self.assertEqual(launch.phase, "queue")
+
     def test_resume_failed_start_requires_a_fresh_request(self):
         from src.cloud.start_game import CloudLaunchState
 
