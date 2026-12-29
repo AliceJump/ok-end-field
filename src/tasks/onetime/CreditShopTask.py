@@ -147,7 +147,7 @@ class CreditShopTask(Common):
 
         discount_results = self.wait_ocr(
             match=[re.compile(str(i)) for i in discount_list],
-            box=self.box_of_screen(120 / self.width, 156 / self.height, 1815 / self.width, 211 / self.height),
+            box=self.box_of_screen(120 / 1920, 156 / 1080, 1815 / 1920, 211 / 1080),
             time_out=2,
         )
 
