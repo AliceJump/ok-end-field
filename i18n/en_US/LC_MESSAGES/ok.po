@@ -4012,6 +4012,9 @@ msgstr "⭐War Echoes"
 msgid "优先双倍领取"
 msgstr "Prefer double rewards"
 
+msgid "任务已停止"
+msgstr "Task stopped"
+
 msgid "云游戏分辨率"
 msgstr "Cloud game resolution"
 

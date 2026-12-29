@@ -4150,6 +4150,9 @@ msgstr "⭐Ecos de guerra"
 msgid "优先双倍领取"
 msgstr "Preferir recompensas dobles"
 
+msgid "任务已停止"
+msgstr "Tarea detenida"
+
 msgid "云游戏分辨率"
 msgstr "Resolución del juego en la nube"
 

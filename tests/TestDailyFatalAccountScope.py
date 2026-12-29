@@ -1,4 +1,7 @@
 import unittest
+from unittest.mock import Mock
+
+from ok import TaskDisabledException
 
 from src.tasks.daily.daily_task_runner import DailyTaskRunner
 
@@ -57,6 +60,43 @@ class TestDailyFatalAccountScope(unittest.TestCase):
         self.assertEqual(summary["failed"], ["critical"])
         self.assertEqual(summary["skipped"], ["after"])
         self.assertEqual(summary["all"], [])
+
+    def test_disabled_task_reports_stop_reason(self):
+        task = _MultiAccountHarness()
+        task.info_set = Mock()
+        runner = DailyTaskRunner(task, [("critical", Mock(side_effect=TaskDisabledException()))])
+        with self.assertRaises(TaskDisabledException):
+            runner.run()
+
+        self.assertEqual(runner.final_summary["exception"], "任务已停止")
+        self.assertEqual(runner.failure_details["account-0"]["critical"], "任务已停止")
+        task.info_set.assert_any_call("当前失败的任务", "critical: 任务已停止")
+
+    def test_exception_shows_second_account_failure(self):
+        task = _MultiAccountHarness()
+        task.info_set = Mock()
+        runner = DailyTaskRunner(task, [("critical", Mock(side_effect=[False, RuntimeError("unexpected")]))])
+        with self.assertRaisesRegex(RuntimeError, "unexpected"):
+            runner.run()
+
+        task.info_set.assert_any_call("当前失败的任务", "critical: 异常: unexpected")
+        self.assertEqual(runner.failure_details["account-0"]["critical"], "任务返回 False")
+
+    def test_repeat_updates_failure_only_when_task_runs(self):
+        for enabled in (False, True):
+            with self.subTest(enabled=enabled):
+                task = _MultiAccountHarness()
+                task.iter_multi_account_context = Mock(return_value=[(0, 2), (1, 2)])
+                run = Mock(side_effect=[False, RuntimeError("second")])
+                runner = DailyTaskRunner(task, [("critical", run, Mock(side_effect=[True, enabled]))])
+                if enabled:
+                    with self.assertRaisesRegex(RuntimeError, "second"):
+                        runner.run(repeat_times=2)
+                else:
+                    runner.run(repeat_times=2)
+                self.assertEqual(
+                    runner.failure_details[""]["critical"], "异常: second" if enabled else "任务返回 False"
+                )
 
     def test_fatal_false_skips_only_current_account_and_continues_next_account(self):
         task = _MultiAccountHarness()
