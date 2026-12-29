@@ -72,6 +72,8 @@ class DailyTaskRunner:
             if result is None:
                 return key in self.fatal_task_keys
             return bool(result)
+        except TaskDisabledException:
+            raise
         except Exception as e:
             self.task.log_info(
                 self.task.tr("关键失败判定异常，按 fatal 处理 | {key}: {err}").format(key=self.task.tr(key), err=e),
@@ -251,13 +253,19 @@ class DailyTaskRunner:
                     except Exception as e:
                         if key not in self.task_status["failed"]:
                             self.task_status["failed"].append(key)
-                        if not self._has_managed_fatal_policy(key, fatal_predicate):
+                        if isinstance(e, TaskDisabledException) or not self._has_managed_fatal_policy(
+                            key, fatal_predicate
+                        ):
                             self.current_task_key = key
                             raise
                         self.set_task_failure(self._exception_reason(e), task_name=key)
                         if key not in self.failure_screenshot_tasks:
-                            with contextlib.suppress(Exception):
+                            try:
                                 self.task.screenshot(f"DailyTask_FatalTask_{key}")
+                            except TaskDisabledException:
+                                raise
+                            except Exception:
+                                pass
                         if self._failure_is_fatal(key, fatal_predicate):
                             self._abort_current_round_after_fatal_failure(key)
                             round_aborted = True

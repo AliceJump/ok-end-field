@@ -5,6 +5,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+from ok import TaskDisabledException
 from ok.util.config import Config
 from ok.util.file import read_json_file, write_json_file
 
@@ -248,6 +249,17 @@ class TestDailyDeliveryTask(unittest.TestCase):
 
         self.assertFalse(task._delivery_fail("before pickup"))
         self.assertFalse(task.daily_failure_is_fatal())
+
+    def test_daily_stop_is_not_reported_as_a_delivery_failure(self):
+        task = self._make_cycle({}, daily_mode=False)
+        task._ensure_delivery_area_config = Mock()
+        task._run_single_delivery_cycle = Mock(side_effect=TaskDisabledException())
+
+        with self.assertRaises(TaskDisabledException):
+            task.run_daily()
+
+        task.mark_task_failure.assert_not_called()
+        self.assertIs(task._daily_delivery_mode, False)
 
     def test_run_daily_propagates_cycle_result_and_resets_mode(self):
         task = self._make_cycle({}, daily_mode=False)
