@@ -42,7 +42,7 @@ class AutoPickTask(BaseEfTask, TriggerTask):
                     y_offset=-button_f.height,
                     height_offset=button_f.height * 12,
                 )
-                texts = self.wait_ocr(box=text_zone)
+                texts = self.wait_ocr(box=text_zone, fresh_region=False)  # 后续还要检查同帧的交互图标颜色
                 if not texts:
                     self.log_error("pick can not ocr texts")
                     return

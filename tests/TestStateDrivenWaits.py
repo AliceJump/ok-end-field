@@ -327,6 +327,51 @@ class TestFrameworkWaitCompatibility(unittest.TestCase):
         self.assertIn(("sleep", 0.01), task.events)
         self.assertTrue(task.ocr.call_args.kwargs["fresh_region"])
 
+    def test_bounded_ocr_uses_region_only_when_independent_and_supported(self):
+        task = _RealWaitTask()
+        method = SimpleNamespace(region_size=(400, 300), session=SimpleNamespace(request_region=Mock()))
+        task.executor.method = method
+        box = Box(10, 20, 60, 40)
+        for options, expected in (
+            ({"box": box}, True),
+            ({"x": 0.2, "y": 0.3, "to_x": 0.5}, True),
+            ({"box": "bottom_right"}, True),
+            ({"box": box, "fresh_region": False}, False),
+            ({"box": box, "frame": object()}, False),
+            ({"box": box, "post_action": Mock()}, False),
+            ({"box": box, "screenshot": True}, False),
+            ({"box": Box(0, 0, 400, 300)}, False),
+            ({"box": "full_screen"}, False),
+            ({}, False),
+        ):
+            with self.subTest(options=options):
+                task.events.clear()
+                task.wait_ocr(**options)
+                self.assertIs(task.ocr.call_args.kwargs["fresh_region"], expected)
+                self.assertEqual("frame" in task.events, not expected)
+        method.session = object()
+        task.wait_ocr(box=box)
+        self.assertFalse(task.ocr.call_args.kwargs["fresh_region"])
+
+    def test_wait_click_ocr_rechecks_region_and_clicks_latest_result(self):
+        task = _RealWaitTask()
+        task.executor.method = SimpleNamespace(region_size=(400, 300), session=SimpleNamespace(request_region=Mock()))
+        task.ocr.side_effect = [["first"], ["latest"]]
+        task.click_with_alt = Mock()
+        task.wait_click_ocr(box=Box(10, 20, 60, 40), recheck_time=0.2, alt=True)
+        self.assertNotIn("frame", task.events)
+        self.assertEqual([call.kwargs["fresh_region"] for call in task.ocr.call_args_list], [True, True])
+        task.click_with_alt.assert_called_once_with(["latest"], after_sleep=0)
+
+    def test_wait_click_ocr_does_not_click_on_empty_region_recheck(self):
+        task = _RealWaitTask()
+        task.ocr.side_effect = [["first"], []]
+        task.click = Mock()
+        task.log_info = Mock()
+        task.tr = str
+        self.assertIsNone(task.wait_click_ocr(box=Box(10, 20, 60, 40), recheck_time=0.2, fresh_region=True))
+        task.click.assert_not_called()
+
     def test_settling_resets_on_miss_and_post_action_only_runs_on_failure(self):
         task = _RealWaitTask()
         results = iter([True, False, True, True, True])

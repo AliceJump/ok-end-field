@@ -1250,6 +1250,71 @@ class RuntimeMixin:
             return True
         return False
 
+    def _use_ocr_region(self, box, x, y, to_x, to_y, width, height, frame, post_action, screenshot):
+        if frame is not None or post_action is not None or screenshot:
+            return False
+        if box is None and (width or to_x - x) >= 1 and (height or to_y - y) >= 1:
+            return False
+        method = getattr(self.executor, "method", None)
+        size = getattr(method, "region_size", None)
+        # Python WGC 也暴露 get_region，但其会话只能读整帧。
+        if not size or min(size) <= 0 or not hasattr(getattr(method, "session", None), "request_region"):
+            return False
+        if isinstance(box, Box):
+            return box.width < size[0] or box.height < size[1]
+        return box != "full_screen"
+
+    def wait_ocr(
+        self,
+        x=0,
+        y=0,
+        to_x=1,
+        to_y=1,
+        width=0,
+        height=0,
+        name=None,
+        box=None,
+        match=None,
+        threshold=0,
+        frame=None,
+        target_height=0,
+        time_out=0,
+        post_action=None,
+        raise_if_not_found=False,
+        log=False,
+        screenshot=False,
+        settle_time=-1,
+        lib="default",
+        fresh_region: bool | None = None,
+        det=True,
+    ):
+        """独立等待默认只读取识别区。后续需复用同一帧时传 fresh_region=False。"""
+        if fresh_region is None:
+            fresh_region = self._use_ocr_region(box, x, y, to_x, to_y, width, height, frame, post_action, screenshot)
+        return super().wait_ocr(
+            x,
+            y,
+            to_x,
+            to_y,
+            width=width,
+            height=height,
+            name=name,
+            box=box,
+            match=match,
+            threshold=threshold,
+            frame=frame,
+            target_height=target_height,
+            time_out=time_out,
+            post_action=post_action,
+            raise_if_not_found=raise_if_not_found,
+            log=log,
+            screenshot=screenshot,
+            settle_time=settle_time,
+            lib=lib,
+            fresh_region=fresh_region,
+            det=det,
+        )
+
     def wait_click_ocr(
         self,
         x=0,
@@ -1274,6 +1339,7 @@ class RuntimeMixin:
         settle_time=-1,
         lib="default",
         alt: bool = False,
+        fresh_region: bool | None = None,
     ):
         """
         等待 OCR 命中后立即点击目标。
@@ -1301,52 +1367,43 @@ class RuntimeMixin:
             settle_time: 稳定等待时间。
             lib: OCR 引擎名称。
             alt: 是否使用 alt+click。
+            fresh_region: 等待与复检共用的取图方式，默认自动选择，传 False 保留整帧。
 
         Returns:
             Any: 命中时返回 OCR 结果，否则返回 None。
         """
+        if fresh_region is None:
+            fresh_region = self._use_ocr_region(box, x, y, to_x, to_y, width, height, frame, post_action, screenshot)
+        ocr_options = {
+            "width": width,
+            "height": height,
+            "to_x": to_x,
+            "to_y": to_y,
+            "box": box,
+            "name": name,
+            "match": match,
+            "threshold": threshold,
+            "frame": frame,
+            "target_height": target_height,
+            "log": log,
+            "screenshot": screenshot,
+            "lib": lib,
+            "fresh_region": fresh_region,
+        }
         result = self.wait_ocr(
             x,
             y,
-            width=width,
-            height=height,
-            to_x=to_x,
-            to_y=to_y,
-            box=box,
-            name=name,
-            match=match,
-            threshold=threshold,
-            frame=frame,
-            target_height=target_height,
             time_out=time_out,
             raise_if_not_found=raise_if_not_found,
             post_action=post_action,
-            log=log,
-            screenshot=screenshot,
             settle_time=settle_time,
-            lib=lib,
+            **ocr_options,
         )
         if recheck_time > 0:
             self.sleep(recheck_time)
-            result = self.ocr(
-                x,
-                y,
-                width=width,
-                height=height,
-                to_x=to_x,
-                to_y=to_y,
-                box=box,
-                name=name,
-                match=match,
-                threshold=threshold,
-                frame=frame,
-                target_height=target_height,
-                log=log,
-                screenshot=screenshot,
-                lib=lib,
-            )
+            result = self.ocr(x, y, **ocr_options)
 
-        if result is not None:
+        if result:
             if alt:
                 self.click_with_alt(result, after_sleep=after_sleep)
             else:
