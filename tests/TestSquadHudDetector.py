@@ -221,7 +221,7 @@ class TestOcrLv(unittest.TestCase):
     """International servers show a lowercase "Lv." where CN shows "LV"."""
 
     def test_intl_prefix_does_not_match_combat_hud(self):
-        features = FeatureSet(False, "assets/coco_annotations.json", 0.002, 0.002, 0.7)
+        features = FeatureSet(False, None, 0.002, 0.002, 0.7, template_folder="assets/templates")
 
         def matches(image):
             return features.find_one_feature(

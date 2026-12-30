@@ -29,7 +29,7 @@ class _PortraitTask:
         x, y, width, height = info["crop"]
         self.frame[y : y + height, x : x + width] = cv2.imread(str(FIXTURES / info["file"]))
         self.features = FeatureSet(
-            False, str(ROOT / "assets/coco_annotations.json"), 0.002, 0.002, default_threshold=0.8
+            False, None, 0.002, 0.002, default_threshold=0.8, template_folder=str(ROOT / "assets/templates")
         )
         self.searched_slots = set()
         self.now = 0.0

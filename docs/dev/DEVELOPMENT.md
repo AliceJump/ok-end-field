@@ -278,7 +278,7 @@ self.default_config_group.update({...})
 
 ### 6.4 Feature 资源
 
-`src/config.py` 的 `template_tab` 会生成 `src/data/FeatureList` 标签枚举，Feature 图像和标注以 `assets/images/`、`assets/coco_annotations.json` 及 `ok_templates/` 数据为准。
+`src/config.py` 的 `template_tab` 会生成 `src/data/FeatureList` 标签枚举，Feature 图像和标注以 `ok_templates/` 子仓库为准。用 Split 导出到 `assets/templates/`，原图不随安装包发布。
 
 ```python
 from src.data.FeatureList import FeatureList as fL

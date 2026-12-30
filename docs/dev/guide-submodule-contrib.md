@@ -14,9 +14,9 @@
 
 ```
 ok_templates/  (子仓库: 原始 PNG + 对应 AnyLabeling JSON + coco_annotations.json)
-     │ TemplateTab → Save → "assets (standalone app)"
+     │ TemplateTab → Save → "Split (Recommend)" → "assets (standalone app)"
      ▼
-assets/images/ + assets/coco_annotations.json  (主仓库生成物)
+assets/templates/  (主仓库生成物)
 src/data/FeatureList.py                         (主仓库生成的标签枚举)
      │
      ▼
@@ -27,7 +27,7 @@ self.find_feature(feature=fL.xxx)
      → OpenCV 模板匹配
 ```
 
-> **关键**：`ok_templates/` 中与截图同名的原始 PNG、标注 JSON 以及汇总的 `coco_annotations.json` 才是模板源码；主仓库的 `assets/images/`、`assets/coco_annotations.json` 和 `src/data/FeatureList.py` 是 Save 生成物。模板改动必须同时提交子仓库源码和主仓库生成物。
+> **关键**：`ok_templates/` 中与截图同名的原始 PNG、标注 JSON 以及汇总的 `coco_annotations.json` 才是模板源码；主仓库的 `assets/templates/` 和 `src/data/FeatureList.py` 是 Save 生成物。模板改动必须同时提交子仓库源码和主仓库生成物。
 
 ---
 
@@ -113,9 +113,9 @@ python main.py
 
 ---
 
-#### Step 3 — 压缩导出
+#### Step 3 — 分割导出
 
-点击 Save → 选择 "assets (standalone app)" → OK
+点击 Save → 选择 "Split (Recommend)" → "assets (standalone app)" → OK
 
 **⑦ 选择导出目标**
 
@@ -126,6 +126,8 @@ python main.py
 <img src="templates/7.png" alt="Export done" width="400">
 
 ---
+
+每个标签生成一张 `名称_宽x高_x_y.png`，宽高为原图分辨率。原图和标注只提交到子仓库，发布清单只收录运行时切图。
 
 #### Step 4 — 验证
 
@@ -139,15 +141,15 @@ cd ..
 git submodule status
 git status --short
 git diff --submodule=log -- ok_templates
-git diff --stat -- assets/coco_annotations.json assets/images src/data/FeatureList.py
-git diff -- assets/coco_annotations.json src/data/FeatureList.py
+git diff --stat -- assets/templates src/data/FeatureList.py
+git diff -- src/data/FeatureList.py
 ```
 
 还应在 Debug 模式实际调用对应基础标签，确认 1080p/2K/4K 的后缀选择和搜索区域都能命中。提交暂存后，再运行以下命令确认 PR 包含完整内容：
 
 ```bash
 git diff --cached --submodule=log -- ok_templates
-git diff --cached --stat -- assets/coco_annotations.json assets/images src/data/FeatureList.py
+git diff --cached --stat -- assets/templates src/data/FeatureList.py
 git status --short
 ```
 
@@ -178,10 +180,10 @@ git fetch upstream
 git switch main
 git pull --ff-only upstream main
 cd ..
-python main.py   # TemplateTab → Save → "assets (standalone app)"
-git add ok_templates assets/coco_annotations.json assets/images src/data/FeatureList.py
+python main.py   # TemplateTab → Save → "Split (Recommend)" → "assets (standalone app)"
+git add ok_templates assets/templates src/data/FeatureList.py
 git diff --cached --submodule=log -- ok_templates
-git diff --cached --stat -- assets/coco_annotations.json assets/images src/data/FeatureList.py
+git diff --cached --stat -- assets/templates src/data/FeatureList.py
 git commit -m "feat: update templates and submodule"
 git push -u origin update-templates
 git status --short --branch
@@ -228,9 +230,9 @@ git switch --create main --track upstream/main
 git switch -c update-x-template
 cd ..
 
-# 修改模板 → 压缩导出
+# 修改模板 → 分割导出
 python main.py
-# Screenshot → Markup(框选+命名) → Save(assets)
+# Screenshot → Markup(框选+命名) → Save(Split → assets)
 
 # 推子仓库
 cd ok_templates
@@ -242,9 +244,9 @@ cd ok_templates
 git fetch upstream && git switch main && git pull --ff-only upstream main
 cd ..
 python main.py  # TemplateTab → Save
-git add ok_templates assets/coco_annotations.json assets/images src/data/FeatureList.py
+git add ok_templates assets/templates src/data/FeatureList.py
 git diff --cached --submodule=log -- ok_templates
-git diff --cached --stat -- assets/coco_annotations.json assets/images src/data/FeatureList.py
+git diff --cached --stat -- assets/templates src/data/FeatureList.py
 git commit -m "feat: update templates" && git push -u origin update-templates
 # → 创建 MainRepo PR
 ```

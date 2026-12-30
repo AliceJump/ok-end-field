@@ -133,8 +133,7 @@ config = {
     },  # YOLO 配置；模型与labels请维护在 src/yolo/models.py
     "gui_title": "ok-ef",  # 窗口名
     "template_matching": {  # 可选, 如使用OpenCV的模板匹配
-        "coco_feature_json": os.path.join("assets", "coco_annotations.json"),
-        # coco格式标记, 需要png图片, 在debug模式运行后, 会对进行切图仅保留被标记部分以减少图片大小
+        "template_folder": os.path.join("assets", "templates"),
         "default_horizontal_variance": 0.002,  # 默认x偏移, 查找不传box的时候, 会根据coco坐标, match偏移box内的
         "default_vertical_variance": 0.002,  # 默认y偏移
         "default_threshold": 0.8,  # 默认threshold
