@@ -13,7 +13,7 @@ from ok.feature.Feature import Feature
 from ok.feature.FeatureSet import FeatureSet, adjust_coordinates
 from ok.util.file import get_path_relative_to_exe
 
-ROOT = Path(get_path_relative_to_exe("assets/features"))
+_FEATURES_DIR = Path(get_path_relative_to_exe("assets/features"))
 
 
 class ImageFeature(Feature):
@@ -57,7 +57,7 @@ def load_image(spec: ImageSpec, width, height):
 
 
 @cache
-def image_specs(root=ROOT):
+def image_specs(root=_FEATURES_DIR):
     specs = {}
     for manifest in sorted(root.glob("*/manifest.json")):
         data = json.loads(manifest.read_text(encoding="utf-8-sig"))
