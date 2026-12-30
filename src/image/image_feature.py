@@ -2,18 +2,18 @@
 
 import json
 from dataclasses import dataclass
-from functools import cache, lru_cache, wraps
+from functools import cache, wraps
 from inspect import signature
 from pathlib import Path
 
 import cv2
 import numpy as np
-from ok.feature.Box import Box, sort_boxes
+from ok.feature.Box import Box
 from ok.feature.Feature import Feature
-from ok.feature.FeatureSet import adjust_coordinates
-from ok.task.task import FindFeature
+from ok.feature.FeatureSet import FeatureSet, adjust_coordinates
+from ok.util.file import get_path_relative_to_exe
 
-ROOT = Path(__file__).resolve().parents[2] / "assets/features"
+ROOT = Path(get_path_relative_to_exe("assets/features"))
 
 
 class ImageFeature(Feature):
@@ -22,18 +22,6 @@ class ImageFeature(Feature):
         self.search_box = box
         self.threshold = threshold
         self.mask = mask
-
-    def mask_function(self, _template):
-        return self.mask
-
-    def match_options(self, *, template, box, threshold, mask_function, **options):
-        if template is None:
-            template = self.mat
-            threshold = threshold or self.threshold
-            mask_function = mask_function or self.mask_function
-            if box is None and (options["x"] == -1 or options["y"] == -1):
-                box = self.search_box
-        return dict(options, template=template, box=box, threshold=threshold, mask_function=mask_function)
 
 
 @dataclass(frozen=True)
@@ -46,7 +34,6 @@ class ImageSpec:
     mask_color: tuple[int, int, int] | None
 
 
-@lru_cache(maxsize=128)
 def load_image(spec: ImageSpec, width, height):
     image = cv2.imdecode(np.fromfile(spec.path, np.uint8), cv2.IMREAD_COLOR)
     if image is None:
@@ -100,40 +87,46 @@ def image_specs(root=ROOT):
     return specs
 
 
-def with_image_features(find_feature):
-    """只解析包含独立模板的调用。普通特征保留原有批量匹配和分辨率选择。"""
-    params = signature(find_feature)
+def install_image_features():
+    """将清单接入框架的按需加载与分辨率缓存，保留原生批量匹配。"""
+    specs = image_specs()
+    process = FeatureSet.process_data
+    prepare = FeatureSet._prepare_match
+    params = signature(prepare)
 
-    @wraps(find_feature)
-    def dispatch(task, *args, **kwargs):
-        name = args[0] if args else kwargs.get("feature_name")
-        if name is None:
-            name = kwargs.get("feature")
-        multiple = isinstance(name, (list, tuple))
-        names = name if multiple else (name,)
-        specs = image_specs()
-        if not any(key in specs for key in names):
-            return find_feature(task, *args, **kwargs)
+    @wraps(process)
+    def process_data(self, feature_name=None):
+        if feature_name not in specs:
+            loaded = process(self, feature_name)
+            if feature_name is not None:
+                return loaded
+        names = specs if feature_name is None else (feature_name,)
+        for name in names:
+            spec = specs[name]
+            # 首次截图前 feature_exists 也可以查询，此时先用基准尺寸。
+            size = (self.width, self.height) if self.width and self.height else spec.size
+            image = load_image(spec, *size)
+            self._merge_features({name: image}, {name: image.search_box})
+        self.load_success = self.load_success or bool(specs)
+        return self.load_success
 
-        bound = params.bind(task, *args, **kwargs)
-        bound.apply_defaults()
+    @wraps(prepare)
+    def prepare_match(self, mat, category_name, *args, **kwargs):
+        if category_name not in specs or mat is None:
+            return prepare(self, mat, category_name, *args, **kwargs)
+
+        # 框架单项用位置参数，批量用关键字参数。
+        bound = params.bind(self, mat, category_name, *args, **kwargs)
         options = bound.arguments
-        for key in ("self", "feature_name", "feature"):
-            options.pop(key)
-        if options["frame"] is None:
-            options["frame"] = task.frame
-        frame = options["frame"]
-        if frame is None:
-            return []
+        if options["template"] is None:
+            image = self.get_feature_by_name(mat, category_name)
+            if options["box"] is None and (options["x"] == -1 or options["y"] == -1):
+                options["box"] = image.search_box
+            options["threshold"] = options["threshold"] or image.threshold
+            if options["mask_function"] is not None:
+                # 显式遮罩仅用于本次查询，避免污染已注册的特征。
+                options["template"] = image.mat
+        return prepare(*bound.args, **bound.kwargs)
 
-        results = []
-        for key in names:
-            if key in specs:
-                image = load_image(specs[key], frame.shape[1], frame.shape[0])
-                hits = FindFeature.find_feature(task, key, **image.match_options(**options))
-            else:
-                hits = find_feature(task, key, **options)
-            results.extend(hits)
-        return sort_boxes(results) if multiple else results
-
-    return dispatch
+    FeatureSet.process_data = process_data
+    FeatureSet._prepare_match = prepare_match

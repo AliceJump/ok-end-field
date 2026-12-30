@@ -17,7 +17,7 @@ from src.core.global_config_store import KEY_CONFIG_NAME, get_global_config
 from src.data.FeatureList import FeatureList as fL
 from src.image.frame_processes import isolate_by_hsv_ranges
 from src.image.hsv_config import HSVRange as hR
-from src.image.image_feature import with_image_features
+from src.image.image_feature import image_specs
 from src.interaction.EfInteraction import hold_native_ctrl, scroll_native_at_cursor
 from src.interaction.Key import move_keys as send_move_keys
 from src.interaction.KeyConfig import KeyConfigManager
@@ -392,7 +392,6 @@ class RuntimeMixin:
             box, relative_x, relative_y, raise_if_not_found, move_back, move, down_time, after_sleep
         )
 
-    @with_image_features
     def find_feature(
         self,
         feature_name=None,
@@ -636,7 +635,7 @@ class RuntimeMixin:
 
         for suffix in suffixes:
             feature_name = base_name + suffix
-            if feature_name in feature_values:
+            if feature_name in feature_values or feature_name in image_specs():
                 self._feature_cache[cache_key] = feature_name
                 return feature_name
 

@@ -11,7 +11,7 @@ from ok.feature.FeatureSet import FeatureSet
 from ok.task.task import FindFeature
 
 from src.core.base_mixin.runtime_mixin import RuntimeMixin, feature_values
-from src.image.image_feature import image_specs, load_image
+from src.image.image_feature import image_specs, install_image_features, load_image
 
 
 class Task(RuntimeMixin, FindFeature):
@@ -24,15 +24,31 @@ class Task(RuntimeMixin, FindFeature):
 
 
 class TestImageFeature(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.addClassCleanup(setattr, FeatureSet, "process_data", FeatureSet.process_data)
+        cls.addClassCleanup(setattr, FeatureSet, "_prepare_match", FeatureSet._prepare_match)
+        install_image_features()
+
     def test_registered_images(self):
+        task = Task(np.zeros((720, 1280, 3), np.uint8))
         self.assertIn("wiki_back_button", image_specs())
         for name, spec in image_specs().items():
             with self.subTest(name=name):
                 self.assertNotIn(name, feature_values)
-                image = load_image(spec, *spec.size)
+                self.assertTrue(task.feature_exists(name))
+                image = task.get_feature_by_name(name)
                 self.assertIsInstance(image, Feature)
-                self.assertIs(load_image(spec, *spec.size), image)
+                self.assertIs(task.get_feature_by_name(name), image)
+                self.assertEqual(task.get_box_by_name(name).width, spec.roi[2])
                 self.assertEqual(image.search_box.name, name)
+
+    def test_reload_after_resize(self):
+        fs = FeatureSet(False, None, 0, 0)
+        self.assertTrue(fs.process_data())
+        self.assertEqual(fs.box_dict["wiki_exit_button"].width, 116)
+        self.assertEqual(fs.get_box_for_size(1920, 1080, "wiki_exit_button").width, 174)
+        self.assertEqual(fs.get_box_for_size(1280, 720, "wiki_exit_button").width, 116)
 
     def test_named_search_and_explicit_box(self):
         frame = np.zeros((720, 1280, 3), np.uint8)
