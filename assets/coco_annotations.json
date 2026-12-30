@@ -1253,6 +1253,12 @@
             "file_name": "images/4.png",
             "width": 1920,
             "height": 1080
+        },
+        {
+            "id": 255,
+            "file_name": "images/17.png",
+            "width": 2560,
+            "height": 1440
         }
     ],
     "annotations": [
@@ -5453,6 +5459,19 @@
             ],
             "area": 576,
             "iscrowd": 0
+        },
+        {
+            "id": 331,
+            "image_id": 255,
+            "category_id": 309,
+            "bbox": [
+                2208,
+                324,
+                102,
+                84
+            ],
+            "area": 8568,
+            "iscrowd": 0
         }
     ],
     "categories": [
@@ -6994,6 +7013,11 @@
         {
             "id": 308,
             "name": "cloud_start_game",
+            "supercategory": ""
+        },
+        {
+            "id": 309,
+            "name": "monthly_card3",
             "supercategory": ""
         }
     ]

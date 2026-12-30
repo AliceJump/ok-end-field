@@ -208,6 +208,7 @@ class FeatureList(StrEnum):
     minerals_icon = "minerals_icon"
     monthly_card = "monthly_card"
     monthly_card2 = "monthly_card2"
+    monthly_card3 = "monthly_card3"
     move_to_the_target = "move_to_the_target"
     move_to_the_target_2 = "move_to_the_target_2"
     next_person = "next_person"
