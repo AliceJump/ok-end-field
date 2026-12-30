@@ -6,7 +6,7 @@
 
 import json
 
-from src.assets import ASSETS
+from src.core.paths import ASSETS
 
 _DATA = json.loads((ASSETS / "data" / "delivery_area.json").read_text(encoding="utf-8"))
 

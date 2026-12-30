@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import ClassVar
 
-from src.assets import ASSETS
+from src.core.paths import ASSETS
 from src.data.character_capabilities import load_character_capabilities
 
 _BASELINE_FILE = ASSETS / "data" / "damage_baseline.json"

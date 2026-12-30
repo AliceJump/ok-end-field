@@ -4,7 +4,7 @@ from typing import Any
 
 import json5
 
-from src.assets import ASSETS
+from src.core.paths import ASSETS
 from src.data.lang import get_lang_module_value
 from src.data.world_map import goods_dict, outpost_dict, stages_dict
 

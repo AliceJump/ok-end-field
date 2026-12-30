@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from enum import Enum
 from functools import lru_cache
 
-from src.assets import ASSETS
+from src.core.paths import ASSETS
 
 _SKILLS_DIR = ASSETS / "data" / "character_skills"
 

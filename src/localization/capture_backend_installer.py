@@ -35,6 +35,8 @@ from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
+from src.core.paths import APP_DIR
+
 __all__ = [
     "ASSET_NAME",
     "CHECK_COOLDOWN_SECONDS",
@@ -88,11 +90,11 @@ _USER_AGENT = "ok-end-field-capture-backend-installer"
 def managed_install_dir() -> Path:
     """托管安装目录：``<应用目录>/downloads/capture_backend``。
 
-    用 ``__file__`` 反推而不是 ``os.getcwd()``：打包运行时工作目录未必是应用目录，而这个位置
+    打包运行时工作目录未必是应用目录，而这个位置
     必须稳定——它同时是 exe 的家和后端 ``runs/`` 产物的家。
     """
 
-    return Path(__file__).resolve().parents[2] / "downloads" / "capture_backend"
+    return APP_DIR / "downloads" / "capture_backend"
 
 
 def installed_executable() -> Path:

@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
-from src.assets import ASSETS
+from src.core.paths import ASSETS
 
 SNAPSHOT = ASSETS / "data/skill_timings/20261002"
 SUPPLEMENTS = (SNAPSHOT.parent / "20261015-si",)

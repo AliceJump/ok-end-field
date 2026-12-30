@@ -10,14 +10,14 @@ import uuid
 import zipfile
 import zlib
 from contextlib import suppress
-from pathlib import Path
 
 import numpy as np
 
+from src.core.paths import APP_DIR
 from src.localization.derived_array_cache import load_arrays
 from src.localization.localization_cache import regular_file, safe_directory
 
-CACHE_ROOT = Path("cache/localization/composite-overviews")
+CACHE_ROOT = APP_DIR / "cache/localization/composite-overviews"
 MAX_BYTES = 256 * 1024**2
 MAX_ENTRIES = 128
 MAX_AGE_S = 30 * 86400

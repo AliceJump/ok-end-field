@@ -27,7 +27,6 @@ import cv2
 import numpy as np
 from ok import Box, FinishedException, TaskDisabledException
 
-from src.assets import ASSETS
 from src.core.BaseEfTask import BaseEfTask
 from src.core.BattleConfig import (
     BATTLE_CONFIG_DESCRIPTION,
@@ -61,6 +60,7 @@ from src.core.BattleConfig import (
 from src.core.config_migration import legacy_battle_mode_to_bool, legacy_skill_release_to_list
 from src.core.global_config_store import get_global_config
 from src.core.learning.policy import without_learning
+from src.core.paths import ASSETS
 from src.core.sequence_parser import parse_sequence
 from src.data.combat_observation import ActionBlockReason, EnemyPresence
 from src.data.FeatureList import FeatureList as fL

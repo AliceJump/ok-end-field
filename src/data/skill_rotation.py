@@ -27,7 +27,7 @@ import contextlib
 import json
 from pathlib import Path
 
-from src.assets import ASSETS
+from src.core.paths import ASSETS
 from src.data.character_capabilities import load_character_capabilities
 from src.data.character_mechanics import load_character_mechanics
 from src.data.hidden_state_expectation import HiddenStateExpectation, load_damage_envelopes

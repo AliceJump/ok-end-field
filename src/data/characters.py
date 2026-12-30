@@ -14,7 +14,7 @@ scripts/i18n/sync_character_langs.py（数据源 endfield.wiki.gg）。
 
 import json
 
-from src.assets import ASSETS
+from src.core.paths import ASSETS
 
 characters = json.loads((ASSETS / "data" / "characters.json").read_text(encoding="utf-8"))
 all_list = [i["zh"] for i in characters.values()]

@@ -27,9 +27,8 @@ from pathlib import Path
 
 from ok.util.file import read_json_file, write_json_file
 
-from src.assets import ASSETS
 from src.core.email_config import DEFAULT_EMAIL_CONFIG, EMAIL_CONFIG_NAME
-from src.core.paths import config_path
+from src.core.paths import ASSETS, config_path
 
 # 项目根目录（src/core/email_service.py -> 上三级为项目根）
 HTML_DIR = ASSETS / "html"

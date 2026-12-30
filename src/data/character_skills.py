@@ -6,7 +6,7 @@ import contextlib
 import json
 from pathlib import Path
 
-from src.assets import ASSETS
+from src.core.paths import ASSETS
 from src.data.effects import EffectType, match_effect_terms
 from src.data.skill_types import (
     Character,

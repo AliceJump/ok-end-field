@@ -35,7 +35,7 @@ from functools import lru_cache
 from pathlib import Path
 from urllib import error, request
 
-from src.assets import ASSETS
+from src.core.paths import ASSETS
 
 __all__ = [
     "CAPTURE_HEALTH_BACKEND_DOWN",

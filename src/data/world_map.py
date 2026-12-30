@@ -9,7 +9,7 @@ item_to_warehouse_dict/stages_dict/stages_cost）在 assets/data/world_map.json�
 
 import json
 
-from src.assets import ASSETS
+from src.core.paths import ASSETS
 from src.data.FeatureList import FeatureList as fL
 
 _DATA = json.loads((ASSETS / "data" / "world_map.json").read_text(encoding="utf-8"))

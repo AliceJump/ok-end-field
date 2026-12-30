@@ -13,7 +13,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from src.assets import ASSETS
+from src.core.paths import ASSETS
 
 # ── 路径 ──────────────────────────────────────────────────────────────────────
 

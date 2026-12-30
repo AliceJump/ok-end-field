@@ -7,7 +7,9 @@ import threading
 from contextlib import suppress
 from pathlib import Path
 
-CACHE_ROOT = Path("cache/localization")
+from src.core.paths import APP_DIR
+
+CACHE_ROOT = APP_DIR / "cache/localization"
 _HASH = re.compile(r"[0-9a-f]{64}")
 _GENERATION = re.compile(r"generation-[0-9a-f]{32}")
 _TILE_FILE = re.compile(r"(?:index\.json|proposal\.webp|overview-\d+\.webp|tile-\d+-\d+\.webp)")

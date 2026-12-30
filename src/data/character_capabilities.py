@@ -21,7 +21,7 @@ import json
 import re
 from dataclasses import dataclass
 
-from src.assets import ASSETS
+from src.core.paths import ASSETS
 
 _SKILLS_DIR = ASSETS / "data" / "character_skills"
 

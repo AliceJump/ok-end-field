@@ -12,7 +12,7 @@ import math
 import struct
 from itertools import pairwise
 
-from src.assets import ASSETS
+from src.core.paths import ASSETS
 
 _PROFILE_PATH = ASSETS / "data/camera_input_profile.json"
 

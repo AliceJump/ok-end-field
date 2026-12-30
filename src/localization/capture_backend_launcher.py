@@ -28,6 +28,7 @@ import time
 from pathlib import Path
 from urllib import error, request
 
+from src.core.paths import APP_DIR
 from src.core.PositionConfig import (
     CONFIG_EXPERIMENTAL_AUTOSTART,
     CONFIG_EXPERIMENTAL_EXE,
@@ -77,8 +78,8 @@ PROBE_TIMEOUT = 1.0
 #: 后端每局都写一份完整报文，不设上限能攒到几个 GB。
 KEEP_RUNS = 5
 
-#: 后端根目录（``src/localization/`` 的上一级再上一级）
-REPO_ROOT = Path(__file__).resolve().parents[2]
+#: 查找本地后端时使用的应用根目录
+REPO_ROOT = APP_DIR
 
 #: 默认传给后端的子命令与参数。
 #:
@@ -161,7 +162,7 @@ class BackendLauncher:
         self.serve_args = tuple(serve_args)
         self._log_info = log_info
         self._log_warning = log_warning
-        self._log_directory = Path(log_directory) if log_directory else Path("logs") / "capture_backend"
+        self._log_directory = Path(log_directory) if log_directory else APP_DIR / "logs/capture_backend"
 
         self._process: subprocess.Popen | None = None
         #: 由本应用拉起的进程才会被 :meth:`stop` 终止

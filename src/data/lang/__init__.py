@@ -4,7 +4,7 @@ from typing import Any
 
 import json5
 
-from src.assets import ASSETS
+from src.core.paths import ASSETS
 
 from ._lang_typed import _LangAccessorTyped
 

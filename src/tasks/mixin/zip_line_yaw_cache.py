@@ -5,7 +5,6 @@ import math
 import os
 import time
 from contextlib import suppress
-from pathlib import Path
 from threading import RLock
 
 from src.core.camera_input_config import read_saved_camera_settings
@@ -13,9 +12,10 @@ from src.core.learning.environment import LearningEnvironment
 from src.core.learning.lookup import combine_records
 from src.core.learning.models import LearningRecord
 from src.core.learning.policy import learning_allowed
+from src.core.paths import APP_DIR
 
 _CACHE_VERSION = 2
-_DEFAULT_CACHE_PATH = Path("tmp") / "zipline_yaw_cache.json"
+_DEFAULT_CACHE_PATH = APP_DIR / "tmp" / "zipline_yaw_cache.json"
 _CACHE_LOCK = RLock()
 _MAX_TURNS = 512
 _YAW_BUCKET_DEGREES = 5.0
