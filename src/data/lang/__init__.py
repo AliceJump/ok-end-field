@@ -1,9 +1,10 @@
 import re
 from enum import Enum
-from pathlib import Path
 from typing import Any
 
 import json5
+
+from src.assets import ASSETS
 
 from ._lang_typed import _LangAccessorTyped
 
@@ -146,7 +147,6 @@ class LangAccessor(_LangAccessorTyped):
     def __init__(self, locale: str | None = None):
         self.locale = _normalize_locale(locale)
         self._cache: dict[str, LangModule] = {}
-        self._repo_root = Path(__file__).resolve().parents[3]
 
     def __getattr__(self, module_name: str) -> LangModule:
         if module_name in self._cache:
@@ -158,7 +158,7 @@ class LangAccessor(_LangAccessorTyped):
         return mod
 
     def _load_module(self, module_name: str) -> dict:
-        lang_root = self._repo_root / "assets" / "lang"
+        lang_root = ASSETS / "lang"
         unified_path = lang_root / f"{module_name}.json"
 
         if not unified_path.exists():

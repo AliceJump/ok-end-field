@@ -11,9 +11,10 @@ import json
 import math
 import struct
 from itertools import pairwise
-from pathlib import Path
 
-_PROFILE_PATH = Path(__file__).resolve().parents[2] / "assets/data/camera_input_profile.json"
+from src.assets import ASSETS
+
+_PROFILE_PATH = ASSETS / "data/camera_input_profile.json"
 
 
 def _load_profile() -> dict:

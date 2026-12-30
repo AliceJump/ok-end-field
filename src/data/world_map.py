@@ -8,13 +8,11 @@ item_to_warehouse_dict/stages_dict/stages_cost）在 assets/data/world_map.json�
 """
 
 import json
-from pathlib import Path
 
+from src.assets import ASSETS
 from src.data.FeatureList import FeatureList as fL
 
-_DATA = json.loads(
-    (Path(__file__).resolve().parent.parent.parent / "assets" / "data" / "world_map.json").read_text(encoding="utf-8")
-)
+_DATA = json.loads((ASSETS / "data" / "world_map.json").read_text(encoding="utf-8"))
 
 STAGE_CATEGORY_OPERATOR = "干员养成"
 STAGE_CATEGORY_WEAPON = "武器养成"

@@ -18,10 +18,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import ClassVar
 
+from src.assets import ASSETS
 from src.data.character_capabilities import load_character_capabilities
 
-_ROOT = Path(__file__).resolve().parent.parent.parent
-_BASELINE_FILE = _ROOT / "assets" / "data" / "damage_baseline.json"
+_BASELINE_FILE = ASSETS / "data" / "damage_baseline.json"
 
 _ELEMENT_EFFECT = {
     "寒冷": "ATTACH_COLD",

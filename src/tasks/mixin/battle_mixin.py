@@ -21,13 +21,13 @@ BattleMixin
 import json
 import time
 from dataclasses import replace
-from pathlib import Path
 from typing import ClassVar
 
 import cv2
 import numpy as np
 from ok import Box, FinishedException, TaskDisabledException
 
+from src.assets import ASSETS
 from src.core.BaseEfTask import BaseEfTask
 from src.core.BattleConfig import (
     BATTLE_CONFIG_DESCRIPTION,
@@ -74,8 +74,7 @@ from src.tasks.onetime.AutoCombatLogic import AutoCombatLogic
 
 # ── 编队识别：模块级常量与工具函数 ─────────────────────────────────────────
 
-_ROOT = Path(__file__).resolve().parents[3]
-_CHARACTERS_JSON = _ROOT / "assets" / "data" / "characters.json"
+_CHARACTERS_JSON = ASSETS / "data" / "characters.json"
 
 _char_name_map: dict[str, str] | None = None  # en → zh
 

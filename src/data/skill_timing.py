@@ -10,7 +10,9 @@ from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
-SNAPSHOT = Path(__file__).resolve().parents[2] / "assets/data/skill_timings/20261002"
+from src.assets import ASSETS
+
+SNAPSHOT = ASSETS / "data/skill_timings/20261002"
 SUPPLEMENTS = (SNAPSHOT.parent / "20261015-si",)
 _SUFFIX = {"battle": "normal_skill", "link": "combo_skill", "ult": "ultimate_skill"}
 _MIN_HARD_LOCK_SECONDS = 0.3

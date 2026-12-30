@@ -13,10 +13,11 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from src.assets import ASSETS
+
 # ── 路径 ──────────────────────────────────────────────────────────────────────
 
-_ROOT = Path(__file__).resolve().parent.parent.parent
-_DATA_DIR = _ROOT / "assets" / "data" / "character_skills"
+_DATA_DIR = ASSETS / "data" / "character_skills"
 
 _SHRED_STACK_PRODUCERS = {
     "STATUS_SHRED",

@@ -11,7 +11,7 @@ from weakref import ReferenceType, ref
 import cv2
 import numpy as np
 
-from src.image.assets import ASSETS
+from src.assets import ASSETS
 
 _DEATH_TEMPLATE = ASSETS / "data/squad/dead_marker.png"
 DEATH_THRESHOLD = 0.68

@@ -16,7 +16,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from src.image.assets import ASSETS
+from src.assets import ASSETS
 from src.image.combo_order import ComboOrder
 
 PORTRAITS = ASSETS / "data/combo_portraits"

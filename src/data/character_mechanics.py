@@ -13,10 +13,10 @@ import re
 from dataclasses import dataclass
 from enum import Enum
 from functools import lru_cache
-from pathlib import Path
 
-_ROOT = Path(__file__).resolve().parent.parent.parent
-_SKILLS_DIR = _ROOT / "assets" / "data" / "character_skills"
+from src.assets import ASSETS
+
+_SKILLS_DIR = ASSETS / "data" / "character_skills"
 
 
 @dataclass(frozen=True)

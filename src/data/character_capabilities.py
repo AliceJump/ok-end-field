@@ -20,10 +20,10 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass
-from pathlib import Path
 
-_ROOT = Path(__file__).resolve().parent.parent.parent
-_SKILLS_DIR = _ROOT / "assets" / "data" / "character_skills"
+from src.assets import ASSETS
+
+_SKILLS_DIR = ASSETS / "data" / "character_skills"
 
 _ATTACH_RE = re.compile(r"(施加|附加|赋予)[^。]{0,12}?(灼热|寒冷|电磁|自然)附着")
 _COMBO_RE = re.compile(r"(获得|赋予|附加)[^。]{0,8}连击")

@@ -35,6 +35,8 @@ from functools import lru_cache
 from pathlib import Path
 from urllib import error, request
 
+from src.assets import ASSETS
+
 __all__ = [
     "CAPTURE_HEALTH_BACKEND_DOWN",
     "CAPTURE_HEALTH_DECODING",
@@ -113,7 +115,7 @@ _CONNECTION_ISSUE = "unreachable:"
 _STATE_PATH = "/api/state"
 
 #: 网格目录。坐标兜底推断地图名时要读它的范围。
-_GRID_DIR = Path(__file__).resolve().parents[2] / "assets" / "nav-grid-data" / "navigation"
+_GRID_DIR = ASSETS / "nav-grid-data" / "navigation"
 
 
 def map_id_for_scene(scene_num_id: object) -> str:
