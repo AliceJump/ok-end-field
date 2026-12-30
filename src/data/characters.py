@@ -13,9 +13,8 @@ scripts/i18n/sync_character_langs.py（数据源 endfield.wiki.gg）。
 """
 
 import json
-from pathlib import Path
 
-from ok import get_path_relative_to_exe
+from src.core.paths import ASSETS
 
-characters = json.loads(Path(get_path_relative_to_exe("assets", "data", "characters.json")).read_text(encoding="utf-8"))
+characters = json.loads((ASSETS / "data/characters.json").read_text(encoding="utf-8"))
 all_list = [i["zh"] for i in characters.values()]

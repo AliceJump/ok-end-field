@@ -1,10 +1,10 @@
 import re
 from enum import Enum
-from pathlib import Path
 from typing import Any
 
 import json5
-from ok import get_path_relative_to_exe
+
+from src.core.paths import ASSETS
 
 from ._lang_typed import _LangAccessorTyped
 
@@ -158,7 +158,7 @@ class LangAccessor(_LangAccessorTyped):
         return mod
 
     def _load_module(self, module_name: str) -> dict:
-        lang_root = Path(get_path_relative_to_exe("assets", "lang"))
+        lang_root = ASSETS / "lang"
         unified_path = lang_root / f"{module_name}.json"
 
         if not unified_path.exists():

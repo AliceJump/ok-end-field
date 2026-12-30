@@ -27,13 +27,12 @@ import contextlib
 import json
 from pathlib import Path
 
-from ok import get_path_relative_to_exe
-
+from src.core.paths import ASSETS
 from src.data.character_capabilities import load_character_capabilities
 from src.data.character_mechanics import load_character_mechanics
 from src.data.hidden_state_expectation import HiddenStateExpectation, load_damage_envelopes
 
-_BASELINE_FILE = Path(get_path_relative_to_exe("assets", "data", "damage_baseline.json"))
+_BASELINE_FILE = ASSETS / "data/damage_baseline.json"
 
 # 填充段时长（秒）：技力全队共享（战技 100/个），恢复速率 ≈8/秒（12.5s/100，
 # 社区值，见 docs/dev/combat-system/ROTATION_REQUIREMENTS.md P1-4）。

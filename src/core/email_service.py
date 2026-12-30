@@ -25,14 +25,13 @@ from email.mime.text import MIMEText
 from email.utils import formataddr
 from pathlib import Path
 
-from ok import get_path_relative_to_exe
 from ok.util.file import read_json_file, write_json_file
 
 from src.core.email_config import DEFAULT_EMAIL_CONFIG, EMAIL_CONFIG_NAME
-from src.core.paths import config_path
+from src.core.paths import ASSETS, config_path
 
 # 项目根目录（src/core/email_service.py -> 上三级为项目根）
-HTML_DIR = Path(get_path_relative_to_exe("assets", "html"))
+HTML_DIR = ASSETS / "html"
 DEFAULT_TEMPLATE_NAME = "test_email.html"
 
 

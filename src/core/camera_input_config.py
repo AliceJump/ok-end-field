@@ -11,11 +11,10 @@ import json
 import math
 import struct
 from itertools import pairwise
-from pathlib import Path
 
-from ok import get_path_relative_to_exe
+from src.core.paths import ASSETS
 
-_PROFILE_PATH = Path(get_path_relative_to_exe("assets", "data", "camera_input_profile.json"))
+_PROFILE_PATH = ASSETS / "data/camera_input_profile.json"
 
 
 def _load_profile() -> dict:

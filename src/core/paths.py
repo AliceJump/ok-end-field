@@ -11,8 +11,16 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
+from ok import get_path_relative_to_exe
 from ok.util.config import Config
 from ok.util.file import get_relative_path
+
+# 独立脚本从仓库外启动时，入口目录和工作目录都可能没有资源。
+ASSETS = Path(get_path_relative_to_exe("assets"))
+if not ASSETS.is_dir():
+    ASSETS = Path(__file__).resolve().parents[2] / "assets"
 
 DEFAULT_CONFIG_FOLDER = "configs"
 

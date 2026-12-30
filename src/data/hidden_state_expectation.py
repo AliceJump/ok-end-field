@@ -18,11 +18,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import ClassVar
 
-from ok import get_path_relative_to_exe
-
+from src.core.paths import ASSETS
 from src.data.character_capabilities import load_character_capabilities
 
-_BASELINE_FILE = Path(get_path_relative_to_exe("assets", "data", "damage_baseline.json"))
+_BASELINE_FILE = ASSETS / "data/damage_baseline.json"
 
 _ELEMENT_EFFECT = {
     "寒冷": "ATTACH_COLD",
