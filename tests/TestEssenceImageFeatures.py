@@ -29,12 +29,24 @@ class TestEssenceImageFeatures(unittest.TestCase):
         names = {category["id"]: category["name"] for category in data["categories"]}
         folder = ROOT / config["template_matching"]["template_folder"]
         expected = []
+        annotations = {}
         for annotation in data["annotations"]:
-            name = names[annotation["category_id"]]
-            image = images[annotation["image_id"]]
-            x, y, *_ = annotation["bbox"]
-            self.assertTrue((source / image["file_name"]).is_file(), image["file_name"])
-            expected.append(crop_filename(name, image["width"], image["height"], round(x), round(y)))
+            annotations.setdefault(annotation["image_id"], []).append(annotation)
+        for image_id, boxes in annotations.items():
+            image = images[image_id]
+            frame = cv2.imdecode(np.fromfile(source / image["file_name"], np.uint8), cv2.IMREAD_COLOR)
+            height, width = frame.shape[:2]
+            self.assertEqual((width, height), (image["width"], image["height"]), image["file_name"])
+            for annotation in boxes:
+                name = names[annotation["category_id"]]
+                x, y, w, h = annotation["bbox"]
+                filename = crop_filename(name, width, height, round(x), round(y))
+                expected.append(filename)
+                crop = frame[round(y) : round(y + h), round(x) : round(x + w)]
+                if name.startswith("box_"):
+                    crop = np.full_like(crop, 255)
+                exported = cv2.imdecode(np.fromfile(folder / filename, np.uint8), cv2.IMREAD_COLOR)
+                np.testing.assert_array_equal(exported, crop, err_msg=filename)
         self.assertCountEqual(expected, [path.name for path in folder.glob("*.png")])
 
     def test_release_excludes_template_sources(self):
