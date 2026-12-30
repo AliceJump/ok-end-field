@@ -3,11 +3,13 @@ import threading
 import time
 from contextlib import nullcontext
 from enum import Enum
+from functools import partial
 
 import cv2
 import numpy as np
 from ok import Box
 from ok.core.events import communicate
+from ok.feature.Box import sort_boxes
 from ok.util.color import calculate_color_percentage
 
 from src.cloud import input as cloud_input
@@ -17,6 +19,7 @@ from src.core.global_config_store import KEY_CONFIG_NAME, get_global_config
 from src.data.FeatureList import FeatureList as fL
 from src.image.frame_processes import isolate_by_hsv_ranges
 from src.image.hsv_config import HSVRange as hR
+from src.image.image_feature import image_specs, load_image
 from src.interaction.EfInteraction import hold_native_ctrl, scroll_native_at_cursor
 from src.interaction.Key import move_keys as send_move_keys
 from src.interaction.KeyConfig import KeyConfigManager
@@ -451,37 +454,63 @@ class RuntimeMixin:
             feature_name = feature
         if not feature_name:
             raise ValueError("必须提供 feature_name 或 feature 参数")
-        if fL.esc in feature_name:
-            mask_function = self.make_hsv_isolator(hR.WHITE, invert=False)
-        if isinstance(feature_name, (list, tuple)):
-            feature_name = [self.get_feature_by_resolution(name) for name in feature_name]
-        else:
-            feature_name = self.get_feature_by_resolution(feature_name)
-        result = super().find_feature(
-            feature_name,
-            horizontal_variance,
-            vertical_variance,
-            threshold,
-            use_gray_scale,
-            x,
-            y,
-            to_x,
-            to_y,
-            width,
-            height,
-            box,
-            canny_lower,
-            canny_higher,
-            frame_processor,
-            template,
-            match_method,
-            screenshot,
-            mask_function,
-            frame,
-            limit,
-            target_height,
+        multiple = isinstance(feature_name, (list, tuple))
+        names = list(feature_name) if multiple else [feature_name]
+        specs = image_specs()
+        match = partial(
+            super().find_feature,
+            horizontal_variance=horizontal_variance,
+            vertical_variance=vertical_variance,
+            threshold=threshold,
+            use_gray_scale=use_gray_scale,
+            x=x,
+            y=y,
+            to_x=to_x,
+            to_y=to_y,
+            width=width,
+            height=height,
+            box=box,
+            canny_lower=canny_lower,
+            canny_higher=canny_higher,
+            frame_processor=frame_processor,
+            template=template,
+            match_method=match_method,
+            screenshot=screenshot,
+            mask_function=mask_function,
+            frame=frame,
+            limit=limit,
+            target_height=target_height,
         )
-        return result
+        if not any(name in specs for name in names):
+            if fL.esc in feature_name:
+                mask_function = self.make_hsv_isolator(hR.WHITE, invert=False)
+            resolved = [self.get_feature_by_resolution(name) for name in names]
+            return match(resolved if multiple else resolved[0], mask_function=mask_function)
+
+        # 清单中的每项可有独立搜索框、遮罩和阈值，混合查询仍共用同一帧。
+        frame = self.frame if frame is None else frame
+        if frame is None:
+            return []
+        match = partial(match, frame=frame)
+        matches = []
+        for name in names:
+            if name not in specs:
+                mask = self.make_hsv_isolator(hR.WHITE, invert=False) if name == fL.esc else mask_function
+                matches.extend(match(self.get_feature_by_resolution(name), mask_function=mask))
+            elif template is not None:
+                matches.extend(match(name))
+            else:
+                image = load_image(specs[name], frame.shape[1], frame.shape[0])
+                matches.extend(
+                    match(
+                        name,
+                        template=image.mat,
+                        threshold=threshold or image.threshold,
+                        box=image.search_box if box is None and (x == -1 or y == -1) else box,
+                        mask_function=mask_function or image.mask_function,
+                    )
+                )
+        return sort_boxes(matches) if multiple else matches
 
     def find_one(
         self,

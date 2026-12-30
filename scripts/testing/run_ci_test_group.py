@@ -227,6 +227,7 @@ TEST_GROUPS: dict[str, tuple[str, tuple[str, ...]]] = {
             "TestYoloDetect.py",
             "TestYoloModelRegistry.py",
             "TestRotatedTemplate.py",
+            "TestImageFeature.py",
         ),
     ),
     "gui-overlays": (
