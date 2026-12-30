@@ -1,6 +1,7 @@
 import unittest
+from dataclasses import replace
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import cv2
 import numpy as np
@@ -52,7 +53,11 @@ class TestImageFeature(unittest.TestCase):
         icon = load_image(image_specs()["wiki_world_menu"], 1920, 1080)
         self.assertEqual(icon.search_box.x, 1620)
         self.assertEqual(icon.mask.shape, icon.mat.shape[:2])
-        frame[20 : 20 + icon.height, 1800 : 1800 + icon.width] = icon.mat
+        target = frame[20 : 20 + icon.height, 1800 : 1800 + icon.width]
+        target[:] = icon.mat
+        target[icon.mask == 0] = (255, 0, 255)
+        self.assertIsNone(task.find_one("wiki_world_menu", threshold=0.99, mask_function=lambda _: None))
+        self.assertIsNotNone(task.find_one("wiki_world_menu", threshold=0.99))
         fs = task.executor.feature_set
         fs.check_size(frame)
         other = np.random.default_rng(1).integers(0, 255, (20, 20, 3), dtype=np.uint8)
@@ -61,6 +66,15 @@ class TestImageFeature(unittest.TestCase):
         hits = task.find_feature(["assist_friend", "wiki_world_menu"])
         self.assertEqual([b.name for b in hits], ["wiki_world_menu", "assist_friend"])
         self.assertEqual(hits[0].x, 1800)
+
+    def test_bottom_edge_rounding_preserves_template_height(self):
+        spec = replace(image_specs()["wiki_exit_button"], roi=(0, 120, 80, 600))
+        pixels = np.random.default_rng(1).integers(0, 255, (600, 80, 3), dtype=np.uint8)
+        with patch("src.image.image_feature.cv2.imdecode", return_value=pixels):
+            image = load_image(spec, 1680, 945)
+        box = image.search_box
+        self.assertEqual(box.height, image.height)
+        self.assertEqual(box.y + box.height, 945)
 
     def test_real_template_upscale(self):
         image = load_image(image_specs()["wiki_next_page"], 1280, 720)

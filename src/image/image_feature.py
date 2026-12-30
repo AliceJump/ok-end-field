@@ -2,14 +2,16 @@
 
 import json
 from dataclasses import dataclass
-from functools import cache, lru_cache
+from functools import cache, lru_cache, wraps
+from inspect import signature
 from pathlib import Path
 
 import cv2
 import numpy as np
-from ok.feature.Box import Box
+from ok.feature.Box import Box, sort_boxes
 from ok.feature.Feature import Feature
 from ok.feature.FeatureSet import adjust_coordinates
+from ok.task.task import FindFeature
 
 ROOT = Path(__file__).resolve().parents[2] / "assets/features"
 
@@ -23,6 +25,15 @@ class ImageFeature(Feature):
 
     def mask_function(self, _template):
         return self.mask
+
+    def match_options(self, *, template, box, threshold, mask_function, **options):
+        if template is None:
+            template = self.mat
+            threshold = threshold or self.threshold
+            mask_function = mask_function or self.mask_function
+            if box is None and (options["x"] == -1 or options["y"] == -1):
+                box = self.search_box
+        return dict(options, template=template, box=box, threshold=threshold, mask_function=mask_function)
 
 
 @dataclass(frozen=True)
@@ -44,7 +55,9 @@ def load_image(spec: ImageSpec, width, height):
     if w > spec.roi[2] or h > spec.roi[3]:
         raise ValueError(f"模板大于搜索区域 {spec.name}")
     x, y, rw, rh, scale = adjust_coordinates(*spec.roi, width, height, *spec.size)
-    box = Box(x, y, max(1, rw), max(1, rh), name=spec.name)
+    # 起点和尺寸分别取整时，贴边的搜索框可能越界一像素。平移以保留完整模板。
+    rw, rh = max(1, rw), max(1, rh)
+    box = Box(min(x, width - rw), min(y, height - rh), rw, rh, name=spec.name)
     mask = None
     if spec.mask_color is not None:
         mask = cv2.bitwise_not(cv2.inRange(image, spec.mask_color, spec.mask_color))
@@ -85,3 +98,42 @@ def image_specs(root=ROOT):
                 raise ValueError(f"无效遮罩颜色 {name}")
             specs[name] = ImageSpec(name, path, (iw, ih), (x, y, w, h), threshold, color)
     return specs
+
+
+def with_image_features(find_feature):
+    """只解析包含独立模板的调用。普通特征保留原有批量匹配和分辨率选择。"""
+    params = signature(find_feature)
+
+    @wraps(find_feature)
+    def dispatch(task, *args, **kwargs):
+        name = args[0] if args else kwargs.get("feature_name")
+        if name is None:
+            name = kwargs.get("feature")
+        multiple = isinstance(name, (list, tuple))
+        names = name if multiple else (name,)
+        specs = image_specs()
+        if not any(key in specs for key in names):
+            return find_feature(task, *args, **kwargs)
+
+        bound = params.bind(task, *args, **kwargs)
+        bound.apply_defaults()
+        options = bound.arguments
+        for key in ("self", "feature_name", "feature"):
+            options.pop(key)
+        if options["frame"] is None:
+            options["frame"] = task.frame
+        frame = options["frame"]
+        if frame is None:
+            return []
+
+        results = []
+        for key in names:
+            if key in specs:
+                image = load_image(specs[key], frame.shape[1], frame.shape[0])
+                hits = FindFeature.find_feature(task, key, **image.match_options(**options))
+            else:
+                hits = find_feature(task, key, **options)
+            results.extend(hits)
+        return sort_boxes(results) if multiple else results
+
+    return dispatch
