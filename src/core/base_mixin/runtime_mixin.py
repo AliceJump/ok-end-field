@@ -17,7 +17,6 @@ from src.core.global_config_store import KEY_CONFIG_NAME, get_global_config
 from src.data.FeatureList import FeatureList as fL
 from src.image.frame_processes import isolate_by_hsv_ranges
 from src.image.hsv_config import HSVRange as hR
-from src.image.image_feature import image_specs
 from src.interaction.EfInteraction import hold_native_ctrl, scroll_native_at_cursor
 from src.interaction.Key import move_keys as send_move_keys
 from src.interaction.KeyConfig import KeyConfigManager
@@ -635,9 +634,14 @@ class RuntimeMixin:
 
         for suffix in suffixes:
             feature_name = base_name + suffix
-            if feature_name in feature_values or feature_name in image_specs():
+            if feature_name in feature_values:
                 self._feature_cache[cache_key] = feature_name
                 return feature_name
+
+        # 独立 PNG 由框架按文件名加载，不在生成的 FeatureList 中。
+        if self.feature_exists(base_name):
+            self._feature_cache[cache_key] = base_name
+            return base_name
 
         raise AttributeError(f"未找到任何可用资源: {base_name}")
 

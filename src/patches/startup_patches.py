@@ -8,7 +8,6 @@ def install_startup_patches():
     if _PATCH_INSTALLED:
         return
 
-    from src.image.image_feature import install_image_features
     from src.localization.wgc_frame_timing import install_wgc_frame_timing
     from src.patches.capture_backend_autostart_patch import install_capture_backend_autostart_patch
     from src.patches.cascade_dropdown_patch import install_cascade_dropdown_patch
@@ -37,7 +36,6 @@ def install_startup_patches():
     from src.patches.win32_gdi_point_patch import install_win32_gdi_point_patch
 
     install_ok_qt_compat()
-    install_image_features()
     install_wgc_frame_timing()
     install_no_frame_task_patch()
     install_cascade_dropdown_patch()
