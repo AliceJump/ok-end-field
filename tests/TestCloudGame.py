@@ -11,6 +11,59 @@ def make_executor(device):
     return SimpleNamespace(device_manager=manager, interaction=Mock(), reset_scene=Mock())
 
 
+class DesktopSelectionTest(unittest.TestCase):
+    def setUp(self):
+        from ok.device.DeviceManager import DeviceManager
+
+        from src.patches.cloud_device_patch import _keep_desktop_selection
+
+        self.manager = object.__new__(DeviceManager)
+        self.manager.start = Mock()
+        self.manager.select_hwnd = Mock()
+        self.manager.windows_capture_config = {"exe": ["Endfield.exe"]}
+        self.manager.config = {"preferred": "pc_77"}
+        self.manager.device_dict = {
+            "pc": {"imei": "pc", "device": "windows", "connected": False},
+            "browser": {"imei": "browser", "device": "browser", "connected": True},
+        }
+        self.select = _keep_desktop_selection(DeviceManager.set_preferred_device)
+
+    def test_window_refresh_keeps_local_device_even_when_browser_is_connected(self):
+        for preference in ("", "pc_77"):
+            with self.subTest(preference=preference):
+                self.manager.config["preferred"] = preference
+                self.select(self.manager)
+                self.assertEqual(self.manager.config["preferred"], "pc")
+
+        self.manager.device_dict["pc_88"] = {
+            "imei": "pc_88",
+            "device": "windows",
+            "connected": True,
+            "real_hwnd": 88,
+            "exe": "Endfield.exe",
+        }
+        del self.manager.device_dict["pc"]
+        self.select(self.manager)
+        self.assertEqual(self.manager.config["preferred"], "pc_88")
+        self.manager.select_hwnd.assert_called_once_with("Endfield.exe", 88)
+
+    def test_missing_pc_waits_instead_of_opening_browser(self):
+        del self.manager.device_dict["pc"]
+        self.select(self.manager)
+        self.assertEqual(self.manager.config["preferred"], "pc_77")
+        self.manager.start.assert_not_called()
+
+    def test_explicit_browser_selection_and_saved_choice_still_work(self):
+        self.select(self.manager, index=1)
+        self.assertEqual(self.manager.config["preferred"], "browser")
+        self.select(self.manager)
+        self.manager.start.assert_called_once_with()
+        self.select(self.manager, imei="pc")
+        self.assertEqual(self.manager.config["preferred"], "pc")
+        self.select(self.manager, imei="browser")
+        self.assertEqual(self.manager.config["preferred"], "browser")
+
+
 class CloudStartupTest(unittest.TestCase):
     def test_browser_launch_requires_explicit_start(self):
         from ok.core.start_controller import StartController
@@ -1324,6 +1377,7 @@ class CloudGameTest(unittest.TestCase):
         with (
             patch("ok.core.events.communicate.adb_devices.emit"),
             patch.object(DeviceManager, "stop_hwnd", DeviceManager.stop_hwnd),
+            patch.object(DeviceManager, "set_preferred_device", DeviceManager.set_preferred_device),
             patch.object(cloud_patch, "_installed", False),
         ):
             install_cloud_device_patch()
