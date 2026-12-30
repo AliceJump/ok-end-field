@@ -4,14 +4,14 @@ import json
 import math
 import os
 from contextlib import suppress
+from pathlib import Path
 from threading import RLock
 
 from src.core.learning.policy import learning_allowed
-from src.core.paths import APP_DIR
 from src.tasks.mixin.zip_line_yaw_cache import build_zip_line_motion_route_fingerprint
 
 _CACHE_VERSION = 4
-_DEFAULT_CACHE_PATH = APP_DIR / "tmp" / "zipline_motion_cache.json"
+_DEFAULT_CACHE_PATH = Path("tmp") / "zipline_motion_cache.json"
 _CACHE_LOCK = RLock()
 _MAX_ROUTES = 128
 _MAX_SEGMENTS_PER_ROUTE = 64

@@ -14,10 +14,9 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from src.core.paths import APP_DIR
 from src.data.map_mark_query import ItemMap, extract_mark_points
 
-LOG_DIR = APP_DIR / "logs/user_map_marks"
+LOG_DIR = Path("logs") / "user_map_marks"
 
 
 def _safe_account_key(value: Any) -> str:

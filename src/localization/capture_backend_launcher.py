@@ -28,7 +28,8 @@ import time
 from pathlib import Path
 from urllib import error, request
 
-from src.core.paths import APP_DIR
+from ok import get_path_relative_to_exe
+
 from src.core.PositionConfig import (
     CONFIG_EXPERIMENTAL_AUTOSTART,
     CONFIG_EXPERIMENTAL_EXE,
@@ -79,7 +80,7 @@ PROBE_TIMEOUT = 1.0
 KEEP_RUNS = 5
 
 #: 查找本地后端时使用的应用根目录
-REPO_ROOT = APP_DIR
+REPO_ROOT = Path(get_path_relative_to_exe())
 
 #: 默认传给后端的子命令与参数。
 #:
@@ -162,7 +163,7 @@ class BackendLauncher:
         self.serve_args = tuple(serve_args)
         self._log_info = log_info
         self._log_warning = log_warning
-        self._log_directory = Path(log_directory) if log_directory else APP_DIR / "logs/capture_backend"
+        self._log_directory = Path(log_directory) if log_directory else Path("logs") / "capture_backend"
 
         self._process: subprocess.Popen | None = None
         #: 由本应用拉起的进程才会被 :meth:`stop` 终止

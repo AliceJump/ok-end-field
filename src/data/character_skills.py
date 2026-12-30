@@ -6,7 +6,8 @@ import contextlib
 import json
 from pathlib import Path
 
-from src.core.paths import ASSETS
+from ok import get_path_relative_to_exe
+
 from src.data.effects import EffectType, match_effect_terms
 from src.data.skill_types import (
     Character,
@@ -177,7 +178,7 @@ def load_all_characters() -> dict[str, Character]:
     """加载所有角色数据。"""
     characters: dict[str, Character] = {}
     # JSON 文件位于 assets/data/character_skills/ 目录
-    characters_dir = ASSETS / "data" / "character_skills"
+    characters_dir = Path(get_path_relative_to_exe("assets", "data", "character_skills"))
 
     for json_file in sorted(characters_dir.glob("*.json")):
         character = _load_character_from_json(json_file)

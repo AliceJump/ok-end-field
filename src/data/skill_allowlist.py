@@ -13,11 +13,11 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from src.core.paths import ASSETS
+from ok import get_path_relative_to_exe
 
 # ── 路径 ──────────────────────────────────────────────────────────────────────
 
-_DATA_DIR = ASSETS / "data" / "character_skills"
+_DATA_DIR = Path(get_path_relative_to_exe("assets", "data", "character_skills"))
 
 _SHRED_STACK_PRODUCERS = {
     "STATUS_SHRED",

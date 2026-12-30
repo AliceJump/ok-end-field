@@ -21,11 +21,12 @@ BattleMixin
 import json
 import time
 from dataclasses import replace
+from pathlib import Path
 from typing import ClassVar
 
 import cv2
 import numpy as np
-from ok import Box, FinishedException, TaskDisabledException
+from ok import Box, FinishedException, TaskDisabledException, get_path_relative_to_exe
 
 from src.core.BaseEfTask import BaseEfTask
 from src.core.BattleConfig import (
@@ -60,7 +61,6 @@ from src.core.BattleConfig import (
 from src.core.config_migration import legacy_battle_mode_to_bool, legacy_skill_release_to_list
 from src.core.global_config_store import get_global_config
 from src.core.learning.policy import without_learning
-from src.core.paths import ASSETS
 from src.core.sequence_parser import parse_sequence
 from src.data.combat_observation import ActionBlockReason, EnemyPresence
 from src.data.FeatureList import FeatureList as fL
@@ -74,7 +74,7 @@ from src.tasks.onetime.AutoCombatLogic import AutoCombatLogic
 
 # ── 编队识别：模块级常量与工具函数 ─────────────────────────────────────────
 
-_CHARACTERS_JSON = ASSETS / "data" / "characters.json"
+_CHARACTERS_JSON = Path(get_path_relative_to_exe("assets", "data", "characters.json"))
 
 _char_name_map: dict[str, str] | None = None  # en → zh
 

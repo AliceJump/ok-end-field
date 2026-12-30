@@ -35,7 +35,7 @@ from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-from src.core.paths import APP_DIR
+from ok import get_path_relative_to_exe
 
 __all__ = [
     "ASSET_NAME",
@@ -94,7 +94,7 @@ def managed_install_dir() -> Path:
     必须稳定——它同时是 exe 的家和后端 ``runs/`` 产物的家。
     """
 
-    return APP_DIR / "downloads" / "capture_backend"
+    return Path(get_path_relative_to_exe()) / "downloads" / "capture_backend"
 
 
 def installed_executable() -> Path:

@@ -9,7 +9,6 @@ from threading import RLock
 
 from src.core.learning.models import LearningRecord, canonical_fingerprint
 from src.core.learning.policy import learning_allowed
-from src.core.paths import APP_DIR
 
 SCHEMA_VERSION = 2
 _STORE_LOCK = RLock()
@@ -23,7 +22,7 @@ class LearningStore:
     def __init__(self, path=None, *, max_records=4096):
         if type(max_records) is not int or max_records <= 0:
             raise ValueError("Learning store capacity must be positive")
-        self.path = Path(os.path.abspath(path)) if path is not None else APP_DIR / "tmp/context_learning_cache.json"
+        self.path = Path(os.path.abspath(path if path is not None else "tmp/context_learning_cache.json"))
         self._path_key = os.path.normcase(str(self.path))
         self.max_records = max_records
         self._signature = None

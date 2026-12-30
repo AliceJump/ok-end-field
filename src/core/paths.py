@@ -11,15 +11,9 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
-from ok import get_path_relative_to_exe
 from ok.util.config import Config
 from ok.util.file import get_relative_path
 
-# 新文件可能尚不存在，先定位程序目录，避免上游将写入位置回退到工作目录。
-APP_DIR = Path(get_path_relative_to_exe())
-ASSETS = Path(get_path_relative_to_exe("assets"))
 DEFAULT_CONFIG_FOLDER = "configs"
 
 

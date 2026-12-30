@@ -1,10 +1,11 @@
 import re
 from functools import lru_cache
+from pathlib import Path
 from typing import Any
 
 import json5
+from ok import get_path_relative_to_exe
 
-from src.core.paths import ASSETS
 from src.data.lang import get_lang_module_value
 from src.data.world_map import goods_dict, outpost_dict, stages_dict
 
@@ -47,7 +48,7 @@ def get_stage_category(stage_name):
 @lru_cache(maxsize=1)
 def _world_map_zh_key_map() -> dict[str, str]:
     """Build and cache a reverse index from world_map zh text values to lang keys."""
-    path = ASSETS / "lang" / "world_map.json"
+    path = Path(get_path_relative_to_exe("assets", "lang", "world_map.json"))
     if not path.exists():
         return {}
     try:

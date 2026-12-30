@@ -13,10 +13,11 @@ import re
 from dataclasses import dataclass
 from enum import Enum
 from functools import lru_cache
+from pathlib import Path
 
-from src.core.paths import ASSETS
+from ok import get_path_relative_to_exe
 
-_SKILLS_DIR = ASSETS / "data" / "character_skills"
+_SKILLS_DIR = Path(get_path_relative_to_exe("assets", "data", "character_skills"))
 
 
 @dataclass(frozen=True)

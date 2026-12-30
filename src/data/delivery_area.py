@@ -5,10 +5,11 @@
 """
 
 import json
+from pathlib import Path
 
-from src.core.paths import ASSETS
+from ok import get_path_relative_to_exe
 
-_DATA = json.loads((ASSETS / "data" / "delivery_area.json").read_text(encoding="utf-8"))
+_DATA = json.loads(Path(get_path_relative_to_exe("assets", "data", "delivery_area.json")).read_text(encoding="utf-8"))
 
 # 当前默认启用的送货地区；新地区未显式选择时会回退到这里。
 DEFAULT_DELIVERY_AREA = _DATA["default_delivery_area"]
