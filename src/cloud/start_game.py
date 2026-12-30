@@ -83,6 +83,7 @@ class CloudLaunchState:
         self.previous = None
         self.samples = 0
 
+
 _LIVE_STREAM = """() => {
   const live = t => t && t.kind === 'video' && t.readyState === 'live' && !t.muted;
   if ([...document.querySelectorAll('video')].some(v =>
@@ -97,7 +98,9 @@ _LIVE_STREAM = """() => {
 def _same_page(current, target):
     current, target = urlsplit(current or ""), urlsplit(target or "")
     return (current.scheme, current.netloc, current.path.rstrip("/")) == (
-        target.scheme, target.netloc, target.path.rstrip("/")
+        target.scheme,
+        target.netloc,
+        target.path.rstrip("/"),
     ) and bool(target.netloc)
 
 

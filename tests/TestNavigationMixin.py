@@ -39,6 +39,22 @@ class _Detection:
 
 
 class TestNavigationMixin(unittest.TestCase):
+    def test_do_scroll_scales_each_iteration(self):
+        for scale, expected in ((2 / 3, 266), (5 / 6, 333), (1, 400)):
+            for sign in (1, -1):
+                with self.subTest(scale=scale, sign=sign):
+                    calls = []
+                    stub = SimpleNamespace(resolution_scale=lambda: scale, scroll_at_cursor=calls.append)
+                    NavigationMixin.do_scroll(stub, 0, sign * 400)
+                    self.assertEqual(calls, [])
+                    NavigationMixin.do_scroll(stub, 3, sign * 400)
+                    self.assertEqual(calls, [sign * expected] * 3)
+        scales = iter((2 / 3, 5 / 6, 1))
+        calls = []
+        stub = SimpleNamespace(resolution_scale=lambda: next(scales), scroll_at_cursor=calls.append)
+        NavigationMixin.do_scroll(stub, 3, -400)
+        self.assertEqual(calls, [-266, -333, -400])
+
     def test_walk_key_released_on_exit_even_when_down_result_unavailable(self):
         """Task.send_key_down 不透传底层结果（恒返回 None），退出时仍必须释放 W。"""
         events = []

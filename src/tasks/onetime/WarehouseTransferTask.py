@@ -1,5 +1,3 @@
-import win32api
-import win32con
 from qfluentwidgets import FluentIcon
 
 from src.core.BaseEfTask import BaseEfTask
@@ -136,18 +134,6 @@ class WarehouseTransferTask(BaseEfTask):
             return
         raise RuntimeError(f"切换仓库失败：未检测到目标仓库已连接：{target_text}")
 
-    def _ctrl_click(self, box):
-        win32api.keybd_event(
-            win32con.VK_CONTROL, 0, 0, 0
-        )  # 确认使用send_key：ctrl为系统修饰键，用于ctrl+点击多选，非游戏可配置热键
-        try:
-            self.sleep(0.03)
-            self.click(box, down_time=0.03, after_sleep=0, key="left")
-            self.sleep(0.03)
-        finally:
-            win32api.keybd_event(win32con.VK_CONTROL, 0, win32con.KEYEVENTF_KEYUP, 0)
-        self.sleep(0.15)
-
     def run(self):
         if not self.active_and_send_mouse_delta(0, 0, activate=True, only_activate=True):
             raise RuntimeError("无法激活游戏窗口")
@@ -199,7 +185,7 @@ class WarehouseTransferTask(BaseEfTask):
 
             if not icon:
                 raise RuntimeError(f"未找到物品图标（滚动{ROUND}轮后仍失败）：{item_key}")
-            self._ctrl_click(icon)
+            self.click_with_ctrl(icon)
             self.sleep(0.35)
             icon_after = self.find_feature(feature=item_key_en, box=search_box, threshold=0.8)
             if not icon_after:

@@ -4,7 +4,11 @@ import asyncio
 from functools import wraps
 
 from src.cloud.resolution import (
-    RESOLUTIONS, VIEWPORT_TIMEOUT_MESSAGE, apply_cloud_resolution, load_resolution, saved_resolution,
+    RESOLUTIONS,
+    VIEWPORT_TIMEOUT_MESSAGE,
+    apply_cloud_resolution,
+    load_resolution,
+    saved_resolution,
 )
 
 _installed = False
@@ -58,16 +62,16 @@ def install_cloud_resolution_settings():
     if _installed:
         return
 
-    from src.config import config
-    from ok.ui.qt.shell.connection import ConnectionPopover
     from ok.task.TaskExecutor import TaskExecutor
-    from src.cloud.device import browser_selected
-    from src.gui.EndfieldPrimitives import ui_tr
     from ok.ui.qt.kit.inputs import ComboBox
     from ok.ui.qt.kit.labels import Label
+    from ok.ui.qt.shell.connection import ConnectionPopover
     from PySide6.QtCore import QObject, Signal, Slot
-    from PySide6.QtWidgets import QMessageBox
-    from PySide6.QtWidgets import QHBoxLayout, QWidget
+    from PySide6.QtWidgets import QHBoxLayout, QMessageBox, QWidget
+
+    from src.cloud.device import browser_selected
+    from src.config import config
+    from src.gui.EndfieldPrimitives import ui_tr
 
     saved = load_resolution()
     config["browser"]["resolution"] = saved_resolution(saved)
@@ -135,7 +139,9 @@ def install_cloud_resolution_settings():
             manager = og.device_manager
             connected = browser_selected(manager) and cloud_browser_open(manager)
             capture = manager.capture_method if connected else None
-            viewport_unknown = capture is not None and getattr(capture, "_ef_viewport_unknown_page", None) is capture.page
+            viewport_unknown = (
+                capture is not None and getattr(capture, "_ef_viewport_unknown_page", None) is capture.page
+            )
             if connected and (capture._size != size or viewport_unknown):
                 page = manager.capture_method.page
                 self._cloud_resize_pending = (size, page)

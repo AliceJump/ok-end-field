@@ -232,8 +232,7 @@ class GameFlowMixin:
                 self._logged_in = True
                 return True
             elif (
-                self.find_one(fL.monthly_card)
-                or self.find_one(fL.monthly_card2)
+                self.find_one([fL.monthly_card, fL.monthly_card2, fL.monthly_card3])
                 or self.find_one(fL.logout)
                 or self.find_one(fL.login_reward_icon)
                 or self.find_one(fL.login_in)

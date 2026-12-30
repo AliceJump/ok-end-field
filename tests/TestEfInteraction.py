@@ -1,12 +1,45 @@
 import unittest
+from types import SimpleNamespace
 from unittest.mock import MagicMock, call, patch
 
 import win32con
 
-from src.interaction.EfInteraction import EfInteraction
+from src.interaction.EfInteraction import EfInteraction, hold_native_ctrl
 
 
 class TestEfInteraction(unittest.TestCase):
+    @patch("src.interaction.EfInteraction.win32api.keybd_event")
+    def test_native_ctrl_releases_after_normal_or_exceptional_exit(self, event):
+        for fail in (False, True):
+            with self.subTest(fail=fail):
+                event.reset_mock()
+                if fail:
+                    with self.assertRaisesRegex(ValueError, "interrupted"), hold_native_ctrl():
+                        raise ValueError("interrupted")
+                else:
+                    with hold_native_ctrl():
+                        pass
+                self.assertEqual(event.call_args_list, [
+                    call(win32con.VK_CONTROL, 0, 0, 0),
+                    call(win32con.VK_CONTROL, 0, win32con.KEYEVENTF_KEYUP, 0),
+                ])
+
+    @patch("src.interaction.EfInteraction.win32api.keybd_event", side_effect=OSError("down failed"))
+    def test_native_ctrl_failed_press_does_not_release(self, event):
+        with self.assertRaisesRegex(OSError, "down failed"), hold_native_ctrl():
+            self.fail("entered after failed press")
+        event.assert_called_once_with(win32con.VK_CONTROL, 0, 0, 0)
+
+    @patch("pyautogui.scroll")
+    def test_scroll_at_cursor_passes_native_delta(self, scroll):
+        from src.core.base_mixin.runtime_mixin import RuntimeMixin
+
+        task = RuntimeMixin()
+        task.executor = SimpleNamespace(device_manager=SimpleNamespace(
+            get_preferred_device=lambda: {"device": "windows"}), interaction=object())
+        task.scroll_at_cursor(-266)
+        scroll.assert_called_once_with(-266)
+
     @patch("src.interaction.EfInteraction.ctypes.windll.user32.mouse_event")
     @patch("src.interaction.EfInteraction.active_and_send_mouse_delta", return_value=False)
     def test_middle_click_does_not_send_mouse_events_when_activation_fails(self, activate, mouse_event):

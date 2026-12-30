@@ -6,14 +6,15 @@ from functools import wraps
 
 from ok import Logger, og
 
-from src.cloud.start_game import _has_live_stream
 from src.cloud.resolution import VIEWPORT_TIMEOUT_MESSAGE
+from src.cloud.start_game import _has_live_stream
 
 logger = Logger.get_logger(__name__)
 
 
 def suspend_cloud_launch(manager):
     from ok.device.capture_methods.browser import BrowserCaptureMethod
+
     from src.cloud.device import browser_selected
 
     capture = getattr(manager, "capture_method", None)
@@ -108,9 +109,10 @@ def wait_for_cloud_stream(controller, capture):
 
 
 def install_cloud_session_wait():
-    from ok.core.start_controller import StartController
     from ok.core.events import communicate
+    from ok.core.start_controller import StartController
     from ok.device.capture_methods.browser import BrowserCaptureMethod
+
     from src.cloud.device import browser_selected
 
     original = StartController._wait_until_device_ready
@@ -134,9 +136,7 @@ def install_cloud_session_wait():
         if browser_selected(manager) and isinstance(capture, BrowserCaptureMethod):
             if capture.page is not None and getattr(capture, "_ef_viewport_unknown_page", None) is capture.page:
                 suspend_cloud_launch(manager)
-                communicate.starting_emulator.emit(
-                    True, self.tr(VIEWPORT_TIMEOUT_MESSAGE), 0
-                )
+                communicate.starting_emulator.emit(True, self.tr(VIEWPORT_TIMEOUT_MESSAGE), 0)
                 return False
             if wait_for_cloud_stream(self, capture):
                 return True

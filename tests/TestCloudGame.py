@@ -64,10 +64,283 @@ class DesktopSelectionTest(unittest.TestCase):
         self.assertEqual(self.manager.config["preferred"], "browser")
 
 
+class CloudInputRoutingTest(unittest.TestCase):
+    def make_task(self):
+        import asyncio
+
+        from ok.device.interaction_methods.browser import BrowserInteraction
+
+        from src.core.BaseEfTask import BaseEfTask
+
+        mouse = SimpleNamespace(_x=120, _y=240, move=AsyncMock(), down=AsyncMock(),
+                                up=AsyncMock(), wheel=AsyncMock())
+        page = SimpleNamespace(mouse=mouse, keyboard=SimpleNamespace(down=AsyncMock(), up=AsyncMock()),
+                               is_closed=lambda: False, evaluate=AsyncMock(return_value=False))
+        capture = SimpleNamespace(page=page, loop=SimpleNamespace(is_running=lambda: True), run_in_loop=asyncio.run)
+        interaction = BrowserInteraction(capture)
+        task = object.__new__(BaseEfTask)
+        task._executor = make_executor("browser")
+        task._executor.interaction = interaction
+        task._executor.nullable_frame = Mock(return_value=None)
+        task.sleep = Mock()
+        task.find_danger = Mock(return_value=False)
+        task.kill_game = Mock()
+        return task, page
+
+    def test_ctrl_click_uses_bound_page_and_restores_key(self):
+        from ok import Box
+
+        task, page = self.make_task()
+        with (patch("src.core.base_mixin.runtime_mixin.hold_native_ctrl", side_effect=AssertionError("native")),
+              patch("src.cloud.input.sleep"),
+              patch("ok.core.events.communicate.emit_draw_box")):
+            task.click_with_ctrl(Box(100, 200, 20, 20, name="item"))
+        page.keyboard.down.assert_awaited_once_with("Control")
+        page.keyboard.up.assert_awaited_once_with("Control")
+        page.mouse.down.assert_awaited_once_with(button="left")
+        page.mouse.up.assert_awaited_once_with(button="left")
+        self.assertEqual(task.sleep.call_args_list, [call(0.03), call(0.1), call(0.03), call(0.15)])
+
+    def test_ctrl_click_restores_browser_cursor_before_releasing_key(self):
+        from ok import Box
+
+        task, page = self.make_task()
+        events = []
+        async def move(x, y):
+            events.append(("move", x, y))
+            page.mouse._x, page.mouse._y = x, y
+        page.mouse.move.side_effect = move
+        page.mouse.down.side_effect = lambda **_: events.append("mouse down")
+        page.mouse.up.side_effect = lambda **_: events.append("mouse up")
+        page.keyboard.down.side_effect = lambda key: events.append(("key down", key))
+        page.keyboard.up.side_effect = lambda key: events.append(("key up", key))
+        task.sleep.side_effect = lambda duration: events.append(("sleep", duration))
+        task.find_danger.side_effect = lambda: events.append("danger") or False
+        with (patch("src.cloud.input.sleep"),
+              patch("ok.core.events.communicate.emit_draw_box")):
+            task.click_with_ctrl(Box(100, 200, 20, 20))
+        self.assertEqual(events[0:4], [("key down", "Control"), ("sleep", 0.03), ("sleep", 0.1), "danger"])
+        self.assertEqual(events[4][0], "move")
+        self.assertEqual(events[5:], ["mouse down", "mouse up", ("move", 120, 240),
+                                      ("sleep", 0.03), ("key up", "Control"), ("sleep", 0.15)])
+        task.executor.reset_scene.assert_called()
+
+    def test_scroll_at_cursor_only_wheels_bound_page(self):
+        task, page = self.make_task()
+        with patch("src.core.base_mixin.runtime_mixin.scroll_native_at_cursor", side_effect=AssertionError("native")):
+            for delta in (266, -333, 1, 0, 400):
+                task.scroll_at_cursor(delta)
+        self.assertEqual(page.mouse.wheel.await_args_list, [call(0, -d / 120 * 100) for d in (266, -333, 1, 0, 400)])
+        page.mouse.move.assert_not_awaited()
+
+    def test_switch_during_danger_check_releases_original_page(self):
+        from ok import Box, TaskDisabledException
+
+        task, page = self.make_task()
+        def switch():
+            task._executor.device_manager.get_preferred_device = lambda: {"device": "windows"}
+            task._executor.interaction = Mock()
+            return False
+        task.find_danger.side_effect = switch
+        with (patch("src.core.base_mixin.runtime_mixin.hold_native_ctrl", side_effect=AssertionError("native")),
+              self.assertRaises(TaskDisabledException)):
+            task.click_with_ctrl(Box(100, 200, 20, 20))
+        page.keyboard.up.assert_awaited_once_with("Control")
+        page.mouse.down.assert_not_awaited()
+        self.assertEqual(task._executor.interaction.method_calls, [])
+
+    def test_switch_at_each_wait_never_clicks_new_target(self):
+        from ok import Box, TaskDisabledException
+
+        for switch_at in (0.03, 0.1):
+            for change in ("device", "interaction", "page"):
+                with self.subTest(switch_at=switch_at, change=change):
+                    task, page = self.make_task()
+                    original = task.executor.interaction
+                    new = Mock()
+                    def wait(duration, switch_at=switch_at, change=change, task=task, new=new, original=original):
+                        if duration != switch_at:
+                            return
+                        if change == "device":
+                            task.executor.device_manager.get_preferred_device = lambda: {"device": "windows"}
+                            task.executor.interaction = new
+                        elif change == "interaction":
+                            task.executor.interaction = new
+                        else:
+                            original.capture.page = new
+                    task.sleep.side_effect = wait
+                    with (patch("src.core.base_mixin.runtime_mixin.hold_native_ctrl", side_effect=AssertionError("native")),
+                          self.assertRaises(TaskDisabledException)):
+                        task.click_with_ctrl(Box(100, 200, 20, 20))
+                    page.keyboard.down.assert_awaited_once_with("Control")
+                    page.keyboard.up.assert_awaited_once_with("Control")
+                    page.mouse.down.assert_not_awaited()
+                    self.assertEqual(new.method_calls, [])
+
+    def test_cancel_and_release_failure_preserve_original_error(self):
+        from ok import Box, TaskDisabledException
+
+        task, page = self.make_task()
+        page.keyboard.up.side_effect = RuntimeError("release failed")
+        task.sleep.side_effect = TaskDisabledException("cancelled")
+        with self.assertLogs("src.cloud.input", level="ERROR"), self.assertRaisesRegex(TaskDisabledException, "cancelled"):
+            task.click_with_ctrl(Box(100, 200, 20, 20))
+        page.keyboard.up.assert_awaited_once_with("Control")
+        page.mouse.down.assert_not_awaited()
+
+    def test_click_failure_releases_ctrl(self):
+        from ok import Box
+
+        task, page = self.make_task()
+        page.mouse.down.side_effect = RuntimeError("click failed")
+        with (patch("ok.core.events.communicate.emit_draw_box"),
+              self.assertRaisesRegex(RuntimeError, "click failed")):
+            task.click_with_ctrl(Box(100, 200, 20, 20))
+        page.mouse.up.assert_awaited_once_with(button="left")
+        page.keyboard.up.assert_awaited_once_with("Control")
+
+    def test_failed_cdp_press_does_not_leak_into_next_wheel(self):
+        from ok import Box
+        from ok.device.browser_cdp import Keyboard, Mouse
+
+        for failed_press, expected_releases in (
+            ("rawKeyDown", ["keyUp"]),
+            ("mousePressed", ["mouseReleased", "keyUp"]),
+        ):
+            with self.subTest(failed_press=failed_press):
+                task, page = self.make_task()
+                events = []
+
+                async def send(_method, params):
+                    events.append(params)
+                    if params["type"] == failed_press:
+                        raise RuntimeError("press failed")
+
+                page._session = SimpleNamespace(send=send)
+                page.keyboard = Keyboard(page)
+                page.mouse = Mouse(page, page.keyboard)
+                with (patch("src.cloud.input.sleep"), patch("ok.core.events.communicate.emit_draw_box"),
+                      self.assertRaisesRegex(RuntimeError, "press failed")):
+                    task.click_with_ctrl(Box(100, 200, 20, 20))
+                task.scroll_at_cursor(400)
+                releases = [e["type"] for e in events if e["type"] in ("keyUp", "mouseReleased")]
+                self.assertEqual(releases, expected_releases)
+                self.assertEqual(events[-1]["type"], "mouseWheel")
+                self.assertEqual((events[-1]["modifiers"], events[-1]["buttons"]), (0, 0))
+
+    def test_failed_release_preserves_press_error(self):
+        from ok import Box
+
+        for device in ("keyboard", "mouse"):
+            with self.subTest(device=device):
+                task, page = self.make_task()
+                control = getattr(page, device)
+                error = RuntimeError("press failed")
+                control.down.side_effect = error
+                control.up.side_effect = RuntimeError("release failed")
+                with (patch("ok.core.events.communicate.emit_draw_box"),
+                      self.assertLogs("src.cloud.input", level="ERROR"),
+                      self.assertRaises(RuntimeError) as raised):
+                    task.click_with_ctrl(Box(100, 200, 20, 20))
+                self.assertIs(raised.exception, error)
+                page.keyboard.up.assert_awaited_once_with("Control")
+                if device == "keyboard":
+                    page.mouse.down.assert_not_awaited()
+                else:
+                    page.mouse.up.assert_awaited_once_with(button="left")
+
+    def test_page_switch_before_press_sends_no_release(self):
+        import asyncio
+
+        from ok import Box, TaskDisabledException
+
+        task, page = self.make_task()
+        capture = task.executor.interaction.capture
+        replacement = Mock()
+
+        def switch_before_dispatch(coro):
+            capture.page = replacement
+            return asyncio.run(coro)
+
+        capture.run_in_loop = switch_before_dispatch
+        with self.assertRaises(TaskDisabledException):
+            task.click_with_ctrl(Box(100, 200, 20, 20))
+        page.keyboard.down.assert_not_awaited()
+        page.keyboard.up.assert_not_awaited()
+        self.assertEqual(replacement.mock_calls, [])
+
+    def test_native_switch_during_danger_check_aborts(self):
+        from ok import Box, TaskDisabledException
+
+        from src.core.BaseEfTask import BaseEfTask
+
+        browser_task, page = self.make_task()
+        task = object.__new__(BaseEfTask)
+        task._executor = make_executor("windows")
+        original = task.executor.interaction
+        task.sleep = Mock()
+        task.kill_game = Mock()
+        def switch():
+            task.executor.device_manager.get_preferred_device = lambda: {"device": "browser"}
+            task.executor.interaction = browser_task.executor.interaction
+            return False
+        task.find_danger = Mock(side_effect=switch)
+        with (patch("src.core.base_mixin.runtime_mixin.hold_native_ctrl") as ctrl,
+              self.assertRaises(TaskDisabledException)):
+            task.click_with_ctrl(Box(100, 200, 20, 20))
+        ctrl.return_value.__exit__.assert_called_once()
+        self.assertEqual(original.method_calls, [])
+        page.keyboard.down.assert_not_awaited()
+        page.mouse.down.assert_not_awaited()
+
+    def test_unavailable_browser_never_uses_native(self):
+        from ok import Box, TaskDisabledException
+
+        for state in ("closed", "no_page", "loop_stopped", "wrong_interaction"):
+            with self.subTest(state=state):
+                task, page = self.make_task()
+                capture = task.executor.interaction.capture
+                if state == "closed":
+                    page.is_closed = lambda: True
+                elif state == "no_page":
+                    capture.page = None
+                elif state == "loop_stopped":
+                    capture.loop.is_running = lambda: False
+                else:
+                    task.executor.interaction = Mock()
+                with (patch("src.core.base_mixin.runtime_mixin.hold_native_ctrl", side_effect=AssertionError("native")),
+                      patch("src.core.base_mixin.runtime_mixin.scroll_native_at_cursor", side_effect=AssertionError("native"))):
+                    with self.assertRaises(TaskDisabledException):
+                        task.click_with_ctrl(Box(100, 200, 20, 20))
+                    with self.assertRaises(TaskDisabledException):
+                        task.scroll_at_cursor(400)
+
+    def test_scroll_matches_framework_units_without_moving(self):
+        task, page = self.make_task()
+        interaction = task.executor.interaction
+        with patch("ok.device.interaction_methods.browser.time.sleep"):
+            for delta in (266, -333, 1, 0, 400):
+                interaction.scroll(-1, -1, delta / 120)
+        expected = page.mouse.wheel.await_args_list[:]
+        page.mouse.wheel.reset_mock()
+        for delta in (266, -333, 1, 0, 400):
+            task.scroll_at_cursor(delta)
+        self.assertEqual(page.mouse.wheel.await_args_list, expected)
+        page.mouse.move.assert_not_awaited()
+
+    def test_scroll_failure_propagates_without_native_fallback(self):
+        task, page = self.make_task()
+        page.mouse.wheel.side_effect = RuntimeError("wheel failed")
+        with (patch("src.core.base_mixin.runtime_mixin.scroll_native_at_cursor", side_effect=AssertionError("native")),
+              self.assertRaisesRegex(RuntimeError, "wheel failed")):
+            task.scroll_at_cursor(400)
+        page.mouse.wheel.assert_awaited_once()
+
 class CloudStartupTest(unittest.TestCase):
     def test_browser_launch_requires_explicit_start(self):
         from ok.core.start_controller import StartController
         from ok.device.capture_methods.browser import BrowserCaptureMethod
+
         from src.cloud.startup import install_cloud_launch_gate
 
         launches = []
@@ -96,10 +369,9 @@ class CloudStartupTest(unittest.TestCase):
     def test_launch_permission_is_restored_on_error(self):
         from src.cloud.startup import _launch_allowed, allow_cloud_launch
 
-        with self.assertRaises(RuntimeError):
-            with allow_cloud_launch():
-                self.assertTrue(_launch_allowed.get())
-                raise RuntimeError()
+        with self.assertRaises(RuntimeError), allow_cloud_launch():
+            self.assertTrue(_launch_allowed.get())
+            raise RuntimeError()
         self.assertFalse(_launch_allowed.get())
 
 
@@ -107,6 +379,7 @@ class CloudSessionTest(unittest.TestCase):
     def test_unknown_viewport_blocks_cloud_start_until_reselected(self):
         from ok import og
         from ok.device.capture_methods.browser import BrowserCaptureMethod
+
         from src.cloud.session import install_cloud_session_wait
 
         class Controller:
@@ -145,10 +418,16 @@ class CloudSessionTest(unittest.TestCase):
 
         cancelled = [False]
         launch = CloudLaunchState()
-        controller = SimpleNamespace(start_timeout=120, exit_event=Mock(is_set=lambda: False),
-                                     _cancelled=lambda: cancelled[0])
-        capture = SimpleNamespace(connected=lambda: True, loop=SimpleNamespace(is_running=lambda: True),
-                                  page=object(), run_in_loop=asyncio.run, _ef_cloud_launch_state=launch)
+        controller = SimpleNamespace(
+            start_timeout=120, exit_event=Mock(is_set=lambda: False), _cancelled=lambda: cancelled[0]
+        )
+        capture = SimpleNamespace(
+            connected=lambda: True,
+            loop=SimpleNamespace(is_running=lambda: True),
+            page=object(),
+            run_in_loop=asyncio.run,
+            _ef_cloud_launch_state=launch,
+        )
 
         async def stream_after_cancel(_page):
             cancelled[0] = True
@@ -163,6 +442,7 @@ class CloudSessionTest(unittest.TestCase):
 
         from ok import og
         from ok.device.capture_methods.browser import BrowserCaptureMethod
+
         from src.cloud.session import install_cloud_session_wait
         from src.cloud.start_game import CloudLaunchState
 
@@ -208,8 +488,10 @@ class CloudSessionTest(unittest.TestCase):
 
         launch = CloudLaunchState()
         launch.phase = "queue"
-        manager = SimpleNamespace(get_preferred_device=lambda: {"device": "browser"},
-                                  capture_method=SimpleNamespace(_ef_cloud_launch_state=launch))
+        manager = SimpleNamespace(
+            get_preferred_device=lambda: {"device": "browser"},
+            capture_method=SimpleNamespace(_ef_cloud_launch_state=launch),
+        )
         bar = SimpleNamespace(_starting=True, elapsed_label=Mock(), message_label=Mock())
         app = SimpleNamespace(tr=lambda text: "translated:" + text)
         with (
@@ -286,8 +568,13 @@ class CloudSessionTest(unittest.TestCase):
             return "starting"
 
         controller = SimpleNamespace(start_timeout=120, exit_event=Mock(is_set=lambda: False), _cancelled=lambda: False)
-        capture = SimpleNamespace(connected=lambda: True, loop=SimpleNamespace(is_running=lambda: True),
-                                  page=object(), run_in_loop=asyncio.run, _ef_cloud_launch_state=launch)
+        capture = SimpleNamespace(
+            connected=lambda: True,
+            loop=SimpleNamespace(is_running=lambda: True),
+            page=object(),
+            run_in_loop=asyncio.run,
+            _ef_cloud_launch_state=launch,
+        )
         with (
             patch("src.cloud.session.cloud_page_state", page_state),
             patch("src.cloud.session.time.monotonic", side_effect=lambda: clock[0]),
@@ -373,8 +660,13 @@ class CloudSessionTest(unittest.TestCase):
             return "unknown"
 
         controller = SimpleNamespace(start_timeout=4, exit_event=Mock(is_set=lambda: False), _cancelled=lambda: False)
-        capture = SimpleNamespace(connected=lambda: True, loop=SimpleNamespace(is_running=lambda: True),
-                                  page=object(), run_in_loop=asyncio.run, _ef_cloud_launch_state=launch)
+        capture = SimpleNamespace(
+            connected=lambda: True,
+            loop=SimpleNamespace(is_running=lambda: True),
+            page=object(),
+            run_in_loop=asyncio.run,
+            _ef_cloud_launch_state=launch,
+        )
         with (
             patch("src.cloud.session.cloud_page_state", page_state),
             patch("src.cloud.session.time.monotonic", side_effect=lambda: clock[0]),
@@ -394,8 +686,13 @@ class CloudSessionTest(unittest.TestCase):
         launch = CloudLaunchState()
         launch.clicked(0)
         controller = SimpleNamespace(start_timeout=3, exit_event=Mock(is_set=lambda: False), _cancelled=lambda: True)
-        capture = SimpleNamespace(connected=lambda: True, loop=SimpleNamespace(is_running=lambda: True),
-                                  page=object(), run_in_loop=asyncio.run, _ef_cloud_launch_state=launch)
+        capture = SimpleNamespace(
+            connected=lambda: True,
+            loop=SimpleNamespace(is_running=lambda: True),
+            page=object(),
+            run_in_loop=asyncio.run,
+            _ef_cloud_launch_state=launch,
+        )
         self.assertFalse(wait_for_cloud_stream(controller, capture))
         self.assertTrue(launch.suspended)
         launch.resume()
@@ -416,8 +713,13 @@ class CloudSessionTest(unittest.TestCase):
         launch.observe(None)
         states = AsyncMock(side_effect=["unknown"] * 5 + ["stream"])
         controller = SimpleNamespace(start_timeout=3, exit_event=Mock(is_set=lambda: False), _cancelled=lambda: False)
-        capture = SimpleNamespace(connected=lambda: True, loop=SimpleNamespace(is_running=lambda: True),
-                                  page=object(), run_in_loop=asyncio.run, _ef_cloud_launch_state=launch)
+        capture = SimpleNamespace(
+            connected=lambda: True,
+            loop=SimpleNamespace(is_running=lambda: True),
+            page=object(),
+            run_in_loop=asyncio.run,
+            _ef_cloud_launch_state=launch,
+        )
         with (
             patch("src.cloud.session.cloud_page_state", states),
             patch("src.cloud.session.time.monotonic", side_effect=lambda: clock[0]),
@@ -445,8 +747,13 @@ class CloudSessionTest(unittest.TestCase):
             return "unknown"
 
         controller = SimpleNamespace(start_timeout=3, exit_event=Mock(is_set=lambda: False), _cancelled=lambda: False)
-        capture = SimpleNamespace(connected=lambda: True, loop=SimpleNamespace(is_running=lambda: True),
-                                  page=object(), run_in_loop=asyncio.run, _ef_cloud_launch_state=launch)
+        capture = SimpleNamespace(
+            connected=lambda: True,
+            loop=SimpleNamespace(is_running=lambda: True),
+            page=object(),
+            run_in_loop=asyncio.run,
+            _ef_cloud_launch_state=launch,
+        )
         with (
             patch("src.cloud.session.cloud_page_state", page_state),
             patch("src.cloud.session.time.monotonic", side_effect=lambda: clock[0]),
@@ -463,8 +770,12 @@ class CloudSessionTest(unittest.TestCase):
         clock = [0.0]
         states = AsyncMock(side_effect=["queue"] * 5 + ["starting", "stream"])
         controller = SimpleNamespace(start_timeout=3, exit_event=Mock(is_set=lambda: False), _cancelled=lambda: False)
-        capture = SimpleNamespace(connected=lambda: True, loop=SimpleNamespace(is_running=lambda: True),
-                                  page=object(), run_in_loop=asyncio.run)
+        capture = SimpleNamespace(
+            connected=lambda: True,
+            loop=SimpleNamespace(is_running=lambda: True),
+            page=object(),
+            run_in_loop=asyncio.run,
+        )
         with (
             patch("src.cloud.session.cloud_page_state", states),
             patch("src.cloud.session.time.monotonic", side_effect=lambda: clock[0]),
@@ -480,8 +791,12 @@ class CloudSessionTest(unittest.TestCase):
 
         clock = [0.0]
         controller = SimpleNamespace(start_timeout=3, exit_event=Mock(is_set=lambda: False), _cancelled=lambda: False)
-        capture = SimpleNamespace(connected=lambda: True, loop=SimpleNamespace(is_running=lambda: True),
-                                  page=object(), run_in_loop=asyncio.run)
+        capture = SimpleNamespace(
+            connected=lambda: True,
+            loop=SimpleNamespace(is_running=lambda: True),
+            page=object(),
+            run_in_loop=asyncio.run,
+        )
         with (
             patch("src.cloud.session.cloud_page_state", AsyncMock(return_value="unknown")),
             patch("src.cloud.session.time.monotonic", side_effect=lambda: clock[0]),
@@ -496,6 +811,7 @@ class CloudResolutionTest(unittest.TestCase):
         from pathlib import Path
 
         from ok import Config
+
         from src.cloud.resolution import save_resolution
 
         def partial_write(path, values):
@@ -509,7 +825,8 @@ class CloudResolutionTest(unittest.TestCase):
                 original = path.read_bytes()
                 failure_patch = (
                     patch("src.cloud.resolution.write_json_file", side_effect=partial_write)
-                    if failure == "write" else patch("src.cloud.resolution.os.replace", side_effect=OSError("replace"))
+                    if failure == "write"
+                    else patch("src.cloud.resolution.os.replace", side_effect=OSError("replace"))
                 )
                 with failure_patch, self.assertRaises(OSError):
                     save_resolution(saved, (1600, 900))
@@ -523,6 +840,7 @@ class CloudResolutionTest(unittest.TestCase):
         from pathlib import Path
 
         from ok import Config
+
         from src.cloud.resolution import apply_cloud_resolution
 
         with tempfile.TemporaryDirectory() as folder:
@@ -546,12 +864,15 @@ class CloudResolutionTest(unittest.TestCase):
         from pathlib import Path
 
         from ok import Config
+
         from src.cloud.resolution import apply_cloud_resolution
 
         with tempfile.TemporaryDirectory() as folder:
             saved = Config("Cloud Browser", {"resolution": "1920x1080"}, folder=folder)
             browser_config = {"resolution": (1920, 1080)}
-            manager = SimpleNamespace(browser_config={}, update_browser_device=Mock(side_effect=RuntimeError("refresh")))
+            manager = SimpleNamespace(
+                browser_config={}, update_browser_device=Mock(side_effect=RuntimeError("refresh"))
+            )
             self.assertIsNone(apply_cloud_resolution(saved, (1600, 900), browser_config, manager))
             self.assertEqual(browser_config["resolution"], (1600, 900))
             self.assertEqual(manager.browser_config["resolution"], (1600, 900))
@@ -565,8 +886,9 @@ class CloudResolutionTest(unittest.TestCase):
         from src.patches.cloud_resolution_patch import resize_cloud_browser
 
         page = SimpleNamespace(is_closed=lambda: False, set_viewport_size=AsyncMock(side_effect=[RuntimeError(), None]))
-        capture = SimpleNamespace(page=page, _size=(1920, 1080), loop=SimpleNamespace(is_running=lambda: True),
-                                  run_in_loop=asyncio.run)
+        capture = SimpleNamespace(
+            page=page, _size=(1920, 1080), loop=SimpleNamespace(is_running=lambda: True), run_in_loop=asyncio.run
+        )
         manager = SimpleNamespace(get_preferred_device=lambda: {"device": "browser"}, capture_method=capture)
         with patch("src.patches.cloud_resolution_patch.cloud_browser_open", return_value=True):
             with self.assertRaises(RuntimeError):
@@ -594,8 +916,9 @@ class CloudResolutionTest(unittest.TestCase):
                 cancelled.append(True)
 
         page = SimpleNamespace(is_closed=lambda: False, set_viewport_size=stalled_resize)
-        capture = SimpleNamespace(page=page, _size=(1920, 1080), loop=SimpleNamespace(is_running=lambda: True),
-                                  run_in_loop=asyncio.run)
+        capture = SimpleNamespace(
+            page=page, _size=(1920, 1080), loop=SimpleNamespace(is_running=lambda: True), run_in_loop=asyncio.run
+        )
         manager = SimpleNamespace(get_preferred_device=lambda: {"device": "browser"}, capture_method=capture)
         with (
             patch("src.patches.cloud_resolution_patch.cloud_browser_open", return_value=True),
@@ -617,11 +940,17 @@ class CloudResolutionTest(unittest.TestCase):
         from src.patches.cloud_resolution_patch import resize_cloud_browser
 
         page = SimpleNamespace(is_closed=lambda: False, set_viewport_size=AsyncMock())
-        capture = SimpleNamespace(page=page, _size=(1920, 1080), _next_tap_check=10,
-                                  loop=SimpleNamespace(is_running=lambda: True), run_in_loop=asyncio.run,
-                                  close=Mock())
-        manager = SimpleNamespace(get_preferred_device=lambda: {"device": "browser"},
-                                  capture_method=capture, do_start=Mock())
+        capture = SimpleNamespace(
+            page=page,
+            _size=(1920, 1080),
+            _next_tap_check=10,
+            loop=SimpleNamespace(is_running=lambda: True),
+            run_in_loop=asyncio.run,
+            close=Mock(),
+        )
+        manager = SimpleNamespace(
+            get_preferred_device=lambda: {"device": "browser"}, capture_method=capture, do_start=Mock()
+        )
         with patch("src.patches.cloud_resolution_patch.cloud_browser_open", return_value=True):
             resize_cloud_browser(manager, (1280, 720))
         page.set_viewport_size.assert_awaited_once_with({"width": 1280, "height": 720})
@@ -632,8 +961,9 @@ class CloudResolutionTest(unittest.TestCase):
     def test_closed_browser_is_never_started_by_resize(self):
         from src.patches.cloud_resolution_patch import resize_cloud_browser
 
-        manager = SimpleNamespace(get_preferred_device=lambda: {"device": "browser"},
-                                  capture_method=None, do_start=Mock())
+        manager = SimpleNamespace(
+            get_preferred_device=lambda: {"device": "browser"}, capture_method=None, do_start=Mock()
+        )
         with patch("src.patches.cloud_resolution_patch.cloud_browser_open", return_value=False):
             resize_cloud_browser(manager, (1280, 720))
         manager.do_start.assert_not_called()
@@ -682,9 +1012,9 @@ class CloudEntryTest(unittest.TestCase):
         self.assertGreater(clock[0], 3)
         self.assertLess(clock[0], 3.4)
 
+
 class BrowserInputTest(unittest.IsolatedAsyncioTestCase):
     async def test_new_browser_watcher_waits_for_readiness(self):
-        import asyncio
 
         from src.cloud.start_game import install_cloud_start_game
         from src.config import config as app_config
@@ -720,12 +1050,16 @@ class BrowserInputTest(unittest.IsolatedAsyncioTestCase):
         from src.cloud import start_game
 
         url = "https://example.com/cloud"
-        page = SimpleNamespace(url=url, is_closed=lambda: False, screenshot=AsyncMock(), mouse=SimpleNamespace(click=AsyncMock()))
+        page = SimpleNamespace(
+            url=url, is_closed=lambda: False, screenshot=AsyncMock(), mouse=SimpleNamespace(click=AsyncMock())
+        )
         launch = start_game.CloudLaunchState()
         launch.clicked(10)
         launch.observe(None)
         launch.observe(None)
-        capture = SimpleNamespace(page=page, config={"url": url}, exit_event=asyncio.Event(), _ef_cloud_launch_state=launch)
+        capture = SimpleNamespace(
+            page=page, config={"url": url}, exit_event=asyncio.Event(), _ef_cloud_launch_state=launch
+        )
         sleeps = []
 
         async def sleep(seconds):
@@ -751,11 +1085,16 @@ class BrowserInputTest(unittest.IsolatedAsyncioTestCase):
         from src.cloud import start_game
 
         url = "https://example.com/cloud"
-        page = SimpleNamespace(url=url, is_closed=lambda: False, screenshot=AsyncMock(return_value=b"png"),
-                               mouse=SimpleNamespace(click=AsyncMock()))
+        page = SimpleNamespace(
+            url=url,
+            is_closed=lambda: False,
+            screenshot=AsyncMock(return_value=b"png"),
+            mouse=SimpleNamespace(click=AsyncMock()),
+        )
         launch = start_game.CloudLaunchState()
-        capture = SimpleNamespace(page=page, config={"url": url}, exit_event=asyncio.Event(),
-                                  _ef_cloud_launch_state=launch)
+        capture = SimpleNamespace(
+            page=page, config={"url": url}, exit_event=asyncio.Event(), _ef_cloud_launch_state=launch
+        )
         features = Mock()
         features.find_one_feature.return_value = [SimpleNamespace(x=10, y=30, width=20, height=20)]
         calls = 0
@@ -790,10 +1129,18 @@ class BrowserInputTest(unittest.IsolatedAsyncioTestCase):
         features = Mock()
         features.find_one_feature.return_value = [button]
         for state in ("stream", "queue", "starting", "login", "unknown"):
-            page = SimpleNamespace(url=url, is_closed=lambda: False, screenshot=AsyncMock(return_value=b"png"),
-                                   mouse=SimpleNamespace(click=AsyncMock()))
-            capture = SimpleNamespace(page=page, config={"url": url}, exit_event=asyncio.Event(),
-                                      _ef_cloud_launch_state=start_game.CloudLaunchState())
+            page = SimpleNamespace(
+                url=url,
+                is_closed=lambda: False,
+                screenshot=AsyncMock(return_value=b"png"),
+                mouse=SimpleNamespace(click=AsyncMock()),
+            )
+            capture = SimpleNamespace(
+                page=page,
+                config={"url": url},
+                exit_event=asyncio.Event(),
+                _ef_cloud_launch_state=start_game.CloudLaunchState(),
+            )
 
             async def sleep(_, page=page, capture=capture):
                 if page.screenshot.await_count >= 2:
@@ -804,7 +1151,9 @@ class BrowserInputTest(unittest.IsolatedAsyncioTestCase):
                 patch("src.cloud.session.cloud_page_state", side_effect=["unknown", "unknown", state]),
                 patch.object(start_game, "_make_features", return_value=features),
                 patch.object(start_game.cv2, "imdecode", return_value=object()),
-                patch.object(start_game, "asyncio", SimpleNamespace(sleep=sleep, CancelledError=asyncio.CancelledError)),
+                patch.object(
+                    start_game, "asyncio", SimpleNamespace(sleep=sleep, CancelledError=asyncio.CancelledError)
+                ),
             ):
                 await start_game._watch_start_button(capture)
                 self.assertEqual(page.mouse.click.await_count, int(state == "unknown"))
@@ -890,7 +1239,9 @@ class CloudGameTest(unittest.TestCase):
         with patch.object(connection, "device_label", return_value="other"):
             install_cloud_device_label_patch()
             self.assertEqual(
-                connection.device_label({"device": "browser", "nick": "云·终末地（持续优化中）", "address": "https://example.com"}),
+                connection.device_label(
+                    {"device": "browser", "nick": "云·终末地（持续优化中）", "address": "https://example.com"}
+                ),
                 "云·终末地（持续优化中） https://example.com",
             )
             self.assertEqual(connection.device_label({"device": "windows"}), "other")
@@ -903,10 +1254,15 @@ class CloudGameTest(unittest.TestCase):
         from src.tasks.navigation.mixin.zip_line_mixin import ZipLineMixin
 
         task = SimpleNamespace(
-            _executor=make_executor("browser"), frame=np.zeros((1080, 1920, 3), dtype=np.uint8),
-            height=1080, width=1920, screen_center=lambda: (960, 540), scale_distance=lambda n: n,
+            _executor=make_executor("browser"),
+            frame=np.zeros((1080, 1920, 3), dtype=np.uint8),
+            height=1080,
+            width=1920,
+            screen_center=lambda: (960, 540),
+            scale_distance=lambda n: n,
             _zip_line_distance_pattern=ZipLineMixin._zip_line_distance_pattern,
-            make_hsv_isolator=Mock(), ocr=Mock(return_value=[]),
+            make_hsv_isolator=Mock(),
+            ocr=Mock(return_value=[]),
         )
         target = Box(940, 569, 40, 20, name="95m")
         with patch("src.cloud.vision.skill_bar_progress", return_value=2.7) as progress:
@@ -947,9 +1303,13 @@ class CloudGameTest(unittest.TestCase):
         empty = SkillBarProbe(SkillBarState.EMPTY)
         partial = SkillBarProbe(SkillBarState.PARTIAL, 0.6)
         unknown = SkillBarProbe(SkillBarState.UNKNOWN)
-        for bars, expected in (([full, full, full], 3.0), ([full, full, partial], 2.6),
-                               ([full, empty, empty], 1.0), ([full, unknown, empty], -1.0),
-                               ([full, empty, full], -1.0)):
+        for bars, expected in (
+            ([full, full, full], 3.0),
+            ([full, full, partial], 2.6),
+            ([full, empty, empty], 1.0),
+            ([full, unknown, empty], -1.0),
+            ([full, empty, full], -1.0),
+        ):
             with self.subTest(bars=bars), patch("src.cloud.vision.probe_skill_bar_slot", side_effect=bars):
                 self.assertAlmostEqual(skill_bar_progress(task), expected)
 
@@ -1128,9 +1488,14 @@ class CloudGameTest(unittest.TestCase):
         interaction.move.side_effect = cancel_on_move
         with patch("src.cloud.input.sleep"), self.assertRaises(TaskDisabledException):
             task.drag_scan_area((0.25, 0.25), (0.5, 0.5))
-        self.assertEqual(interaction.method_calls, [
-            call.mouse_down(480, 270, key="left"), call.move(480, 270), call.mouse_up(key="left"),
-        ])
+        self.assertEqual(
+            interaction.method_calls,
+            [
+                call.mouse_down(480, 270, key="left"),
+                call.move(480, 270),
+                call.mouse_up(key="left"),
+            ],
+        )
 
     def test_held_key_releases_original_interaction_after_switch(self):
         for device, target in (("browser", "windows"), ("windows", "browser")):
