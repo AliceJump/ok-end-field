@@ -1,9 +1,10 @@
+import json
 import unittest
 from pathlib import Path
 
 import cv2
 import numpy as np
-from ok.feature.FeatureSet import FeatureSet
+from ok.feature.FeatureSet import FeatureSet, crop_filename
 
 from src.config import config
 from src.data.FeatureList import FeatureList
@@ -20,6 +21,21 @@ class TestEssenceImageFeatures(unittest.TestCase):
         self.assertCountEqual(features.feature_dict.keys(), [label.value for label in FeatureList])
         self.assertEqual(len(list(folder.glob("*.png"))), len(FeatureList))
         self.assertFalse((folder.parent / "coco_annotations.json").exists())
+
+    def test_export_matches_source_annotations(self):
+        source = ROOT / "ok_templates"
+        data = json.loads((source / "coco_annotations.json").read_text(encoding="utf-8"))
+        images = {image["id"]: image for image in data["images"]}
+        names = {category["id"]: category["name"] for category in data["categories"]}
+        folder = ROOT / config["template_matching"]["template_folder"]
+        expected = []
+        for annotation in data["annotations"]:
+            name = names[annotation["category_id"]]
+            image = images[annotation["image_id"]]
+            x, y, *_ = annotation["bbox"]
+            self.assertTrue((source / image["file_name"]).is_file(), image["file_name"])
+            expected.append(crop_filename(name, image["width"], image["height"], round(x), round(y)))
+        self.assertCountEqual(expected, [path.name for path in folder.glob("*.png")])
 
     def test_release_excludes_template_sources(self):
         entries = (ROOT / "deploy.txt").read_text(encoding="utf-8").splitlines()

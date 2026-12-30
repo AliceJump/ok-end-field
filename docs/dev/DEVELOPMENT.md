@@ -32,7 +32,7 @@ flowchart TD
 | 平台    | Windows；游戏进程 `Endfield.exe`、窗口类 `UnityWndClass` |
 | 捕获    | 优先 WGC，后备 `BitBlt_RenderFull`                       |
 | OCR     | `onnxocr`，启用 OpenVINO 和 NPU 参数                     |
-| Feature | COCO 标注区域 + OpenCV 模板匹配                          |
+| Feature | 独立 PNG + OpenCV 模板匹配                          |
 | YOLO    | ONNX/OpenVINO，多模型注册和按目标路由                    |
 | UI      | ok-script GUI + qfluentwidgets 自定义页                  |
 | 打包    | PyAppify；China/Global profile                           |
@@ -167,8 +167,7 @@ ok-end-field/
 │   ├── patches/                  # 启动 monkey patches
 │   └── gui/                      # 全局/账号配置页、WebView 对话框
 ├── assets/
-│   ├── coco_annotations.json
-│   ├── images/                   # Feature 图片
+│   ├── templates/                # 独立 PNG 模板
 │   ├── items/                    # 物品和地图数据
 │   ├── lang/*.json              # 每模块一个统一多 locale JSON
 │   ├── models/yolo/              # ONNX 模型
@@ -186,7 +185,7 @@ ok-end-field/
 │   └── maintenance/              # 日志截图恢复、邮件工具
 ├── tools/                        # 脚本产出的本地数据（wiki_catalog 等，gitignored）
 ├── ok_tasks/                     # 用户自定义任务
-├── ok_templates/                 # 模板标注子模块
+├── ok_templates/                 # 原始截图和标注，仅供开发
 └── .github/workflows/            # 构建、统计、地图数据和维护 workflow
 ```
 
@@ -278,7 +277,7 @@ self.default_config_group.update({...})
 
 ### 6.4 Feature 资源
 
-`src/config.py` 的 `template_tab` 会生成 `src/data/FeatureList` 标签枚举，Feature 图像和标注以 `ok_templates/` 子仓库为准。用 Split 导出到 `assets/templates/`，原图不随安装包发布。
+`src/config.py` 的 `template_tab` 会生成 `src/data/FeatureList` 标签枚举，Feature 图像和标注以 `ok_templates/` 目录为准。用 Split 导出到 `assets/templates/`，原图不随安装包发布。
 
 ```python
 from src.data.FeatureList import FeatureList as fL
