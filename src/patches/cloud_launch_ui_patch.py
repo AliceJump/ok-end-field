@@ -6,6 +6,7 @@ from functools import wraps
 def install_cloud_launch_ui():
     from ok import og
     from ok.ui.qt.shell.run_bar import RunBar
+
     from src.cloud.device import browser_selected
 
     refresh = RunBar.refresh

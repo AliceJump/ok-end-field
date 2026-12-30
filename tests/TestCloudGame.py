@@ -15,6 +15,7 @@ class CloudStartupTest(unittest.TestCase):
     def test_browser_launch_requires_explicit_start(self):
         from ok.core.start_controller import StartController
         from ok.device.capture_methods.browser import BrowserCaptureMethod
+
         from src.cloud.startup import install_cloud_launch_gate
 
         launches = []
@@ -43,10 +44,9 @@ class CloudStartupTest(unittest.TestCase):
     def test_launch_permission_is_restored_on_error(self):
         from src.cloud.startup import _launch_allowed, allow_cloud_launch
 
-        with self.assertRaises(RuntimeError):
-            with allow_cloud_launch():
-                self.assertTrue(_launch_allowed.get())
-                raise RuntimeError()
+        with self.assertRaises(RuntimeError), allow_cloud_launch():
+            self.assertTrue(_launch_allowed.get())
+            raise RuntimeError()
         self.assertFalse(_launch_allowed.get())
 
 
@@ -54,6 +54,7 @@ class CloudSessionTest(unittest.TestCase):
     def test_unknown_viewport_blocks_cloud_start_until_reselected(self):
         from ok import og
         from ok.device.capture_methods.browser import BrowserCaptureMethod
+
         from src.cloud.session import install_cloud_session_wait
 
         class Controller:
@@ -92,10 +93,16 @@ class CloudSessionTest(unittest.TestCase):
 
         cancelled = [False]
         launch = CloudLaunchState()
-        controller = SimpleNamespace(start_timeout=120, exit_event=Mock(is_set=lambda: False),
-                                     _cancelled=lambda: cancelled[0])
-        capture = SimpleNamespace(connected=lambda: True, loop=SimpleNamespace(is_running=lambda: True),
-                                  page=object(), run_in_loop=asyncio.run, _ef_cloud_launch_state=launch)
+        controller = SimpleNamespace(
+            start_timeout=120, exit_event=Mock(is_set=lambda: False), _cancelled=lambda: cancelled[0]
+        )
+        capture = SimpleNamespace(
+            connected=lambda: True,
+            loop=SimpleNamespace(is_running=lambda: True),
+            page=object(),
+            run_in_loop=asyncio.run,
+            _ef_cloud_launch_state=launch,
+        )
 
         async def stream_after_cancel(_page):
             cancelled[0] = True
@@ -110,6 +117,7 @@ class CloudSessionTest(unittest.TestCase):
 
         from ok import og
         from ok.device.capture_methods.browser import BrowserCaptureMethod
+
         from src.cloud.session import install_cloud_session_wait
         from src.cloud.start_game import CloudLaunchState
 
@@ -155,8 +163,10 @@ class CloudSessionTest(unittest.TestCase):
 
         launch = CloudLaunchState()
         launch.phase = "queue"
-        manager = SimpleNamespace(get_preferred_device=lambda: {"device": "browser"},
-                                  capture_method=SimpleNamespace(_ef_cloud_launch_state=launch))
+        manager = SimpleNamespace(
+            get_preferred_device=lambda: {"device": "browser"},
+            capture_method=SimpleNamespace(_ef_cloud_launch_state=launch),
+        )
         bar = SimpleNamespace(_starting=True, elapsed_label=Mock(), message_label=Mock())
         app = SimpleNamespace(tr=lambda text: "translated:" + text)
         with (
@@ -233,8 +243,13 @@ class CloudSessionTest(unittest.TestCase):
             return "starting"
 
         controller = SimpleNamespace(start_timeout=120, exit_event=Mock(is_set=lambda: False), _cancelled=lambda: False)
-        capture = SimpleNamespace(connected=lambda: True, loop=SimpleNamespace(is_running=lambda: True),
-                                  page=object(), run_in_loop=asyncio.run, _ef_cloud_launch_state=launch)
+        capture = SimpleNamespace(
+            connected=lambda: True,
+            loop=SimpleNamespace(is_running=lambda: True),
+            page=object(),
+            run_in_loop=asyncio.run,
+            _ef_cloud_launch_state=launch,
+        )
         with (
             patch("src.cloud.session.cloud_page_state", page_state),
             patch("src.cloud.session.time.monotonic", side_effect=lambda: clock[0]),
@@ -320,8 +335,13 @@ class CloudSessionTest(unittest.TestCase):
             return "unknown"
 
         controller = SimpleNamespace(start_timeout=4, exit_event=Mock(is_set=lambda: False), _cancelled=lambda: False)
-        capture = SimpleNamespace(connected=lambda: True, loop=SimpleNamespace(is_running=lambda: True),
-                                  page=object(), run_in_loop=asyncio.run, _ef_cloud_launch_state=launch)
+        capture = SimpleNamespace(
+            connected=lambda: True,
+            loop=SimpleNamespace(is_running=lambda: True),
+            page=object(),
+            run_in_loop=asyncio.run,
+            _ef_cloud_launch_state=launch,
+        )
         with (
             patch("src.cloud.session.cloud_page_state", page_state),
             patch("src.cloud.session.time.monotonic", side_effect=lambda: clock[0]),
@@ -341,8 +361,13 @@ class CloudSessionTest(unittest.TestCase):
         launch = CloudLaunchState()
         launch.clicked(0)
         controller = SimpleNamespace(start_timeout=3, exit_event=Mock(is_set=lambda: False), _cancelled=lambda: True)
-        capture = SimpleNamespace(connected=lambda: True, loop=SimpleNamespace(is_running=lambda: True),
-                                  page=object(), run_in_loop=asyncio.run, _ef_cloud_launch_state=launch)
+        capture = SimpleNamespace(
+            connected=lambda: True,
+            loop=SimpleNamespace(is_running=lambda: True),
+            page=object(),
+            run_in_loop=asyncio.run,
+            _ef_cloud_launch_state=launch,
+        )
         self.assertFalse(wait_for_cloud_stream(controller, capture))
         self.assertTrue(launch.suspended)
         launch.resume()
@@ -363,8 +388,13 @@ class CloudSessionTest(unittest.TestCase):
         launch.observe(None)
         states = AsyncMock(side_effect=["unknown"] * 5 + ["stream"])
         controller = SimpleNamespace(start_timeout=3, exit_event=Mock(is_set=lambda: False), _cancelled=lambda: False)
-        capture = SimpleNamespace(connected=lambda: True, loop=SimpleNamespace(is_running=lambda: True),
-                                  page=object(), run_in_loop=asyncio.run, _ef_cloud_launch_state=launch)
+        capture = SimpleNamespace(
+            connected=lambda: True,
+            loop=SimpleNamespace(is_running=lambda: True),
+            page=object(),
+            run_in_loop=asyncio.run,
+            _ef_cloud_launch_state=launch,
+        )
         with (
             patch("src.cloud.session.cloud_page_state", states),
             patch("src.cloud.session.time.monotonic", side_effect=lambda: clock[0]),
@@ -392,8 +422,13 @@ class CloudSessionTest(unittest.TestCase):
             return "unknown"
 
         controller = SimpleNamespace(start_timeout=3, exit_event=Mock(is_set=lambda: False), _cancelled=lambda: False)
-        capture = SimpleNamespace(connected=lambda: True, loop=SimpleNamespace(is_running=lambda: True),
-                                  page=object(), run_in_loop=asyncio.run, _ef_cloud_launch_state=launch)
+        capture = SimpleNamespace(
+            connected=lambda: True,
+            loop=SimpleNamespace(is_running=lambda: True),
+            page=object(),
+            run_in_loop=asyncio.run,
+            _ef_cloud_launch_state=launch,
+        )
         with (
             patch("src.cloud.session.cloud_page_state", page_state),
             patch("src.cloud.session.time.monotonic", side_effect=lambda: clock[0]),
@@ -410,8 +445,12 @@ class CloudSessionTest(unittest.TestCase):
         clock = [0.0]
         states = AsyncMock(side_effect=["queue"] * 5 + ["starting", "stream"])
         controller = SimpleNamespace(start_timeout=3, exit_event=Mock(is_set=lambda: False), _cancelled=lambda: False)
-        capture = SimpleNamespace(connected=lambda: True, loop=SimpleNamespace(is_running=lambda: True),
-                                  page=object(), run_in_loop=asyncio.run)
+        capture = SimpleNamespace(
+            connected=lambda: True,
+            loop=SimpleNamespace(is_running=lambda: True),
+            page=object(),
+            run_in_loop=asyncio.run,
+        )
         with (
             patch("src.cloud.session.cloud_page_state", states),
             patch("src.cloud.session.time.monotonic", side_effect=lambda: clock[0]),
@@ -427,8 +466,12 @@ class CloudSessionTest(unittest.TestCase):
 
         clock = [0.0]
         controller = SimpleNamespace(start_timeout=3, exit_event=Mock(is_set=lambda: False), _cancelled=lambda: False)
-        capture = SimpleNamespace(connected=lambda: True, loop=SimpleNamespace(is_running=lambda: True),
-                                  page=object(), run_in_loop=asyncio.run)
+        capture = SimpleNamespace(
+            connected=lambda: True,
+            loop=SimpleNamespace(is_running=lambda: True),
+            page=object(),
+            run_in_loop=asyncio.run,
+        )
         with (
             patch("src.cloud.session.cloud_page_state", AsyncMock(return_value="unknown")),
             patch("src.cloud.session.time.monotonic", side_effect=lambda: clock[0]),
@@ -443,6 +486,7 @@ class CloudResolutionTest(unittest.TestCase):
         from pathlib import Path
 
         from ok import Config
+
         from src.cloud.resolution import save_resolution
 
         def partial_write(path, values):
@@ -456,7 +500,8 @@ class CloudResolutionTest(unittest.TestCase):
                 original = path.read_bytes()
                 failure_patch = (
                     patch("src.cloud.resolution.write_json_file", side_effect=partial_write)
-                    if failure == "write" else patch("src.cloud.resolution.os.replace", side_effect=OSError("replace"))
+                    if failure == "write"
+                    else patch("src.cloud.resolution.os.replace", side_effect=OSError("replace"))
                 )
                 with failure_patch, self.assertRaises(OSError):
                     save_resolution(saved, (1600, 900))
@@ -470,6 +515,7 @@ class CloudResolutionTest(unittest.TestCase):
         from pathlib import Path
 
         from ok import Config
+
         from src.cloud.resolution import apply_cloud_resolution
 
         with tempfile.TemporaryDirectory() as folder:
@@ -493,12 +539,15 @@ class CloudResolutionTest(unittest.TestCase):
         from pathlib import Path
 
         from ok import Config
+
         from src.cloud.resolution import apply_cloud_resolution
 
         with tempfile.TemporaryDirectory() as folder:
             saved = Config("Cloud Browser", {"resolution": "1920x1080"}, folder=folder)
             browser_config = {"resolution": (1920, 1080)}
-            manager = SimpleNamespace(browser_config={}, update_browser_device=Mock(side_effect=RuntimeError("refresh")))
+            manager = SimpleNamespace(
+                browser_config={}, update_browser_device=Mock(side_effect=RuntimeError("refresh"))
+            )
             self.assertIsNone(apply_cloud_resolution(saved, (1600, 900), browser_config, manager))
             self.assertEqual(browser_config["resolution"], (1600, 900))
             self.assertEqual(manager.browser_config["resolution"], (1600, 900))
@@ -512,8 +561,9 @@ class CloudResolutionTest(unittest.TestCase):
         from src.patches.cloud_resolution_patch import resize_cloud_browser
 
         page = SimpleNamespace(is_closed=lambda: False, set_viewport_size=AsyncMock(side_effect=[RuntimeError(), None]))
-        capture = SimpleNamespace(page=page, _size=(1920, 1080), loop=SimpleNamespace(is_running=lambda: True),
-                                  run_in_loop=asyncio.run)
+        capture = SimpleNamespace(
+            page=page, _size=(1920, 1080), loop=SimpleNamespace(is_running=lambda: True), run_in_loop=asyncio.run
+        )
         manager = SimpleNamespace(get_preferred_device=lambda: {"device": "browser"}, capture_method=capture)
         with patch("src.patches.cloud_resolution_patch.cloud_browser_open", return_value=True):
             with self.assertRaises(RuntimeError):
@@ -541,8 +591,9 @@ class CloudResolutionTest(unittest.TestCase):
                 cancelled.append(True)
 
         page = SimpleNamespace(is_closed=lambda: False, set_viewport_size=stalled_resize)
-        capture = SimpleNamespace(page=page, _size=(1920, 1080), loop=SimpleNamespace(is_running=lambda: True),
-                                  run_in_loop=asyncio.run)
+        capture = SimpleNamespace(
+            page=page, _size=(1920, 1080), loop=SimpleNamespace(is_running=lambda: True), run_in_loop=asyncio.run
+        )
         manager = SimpleNamespace(get_preferred_device=lambda: {"device": "browser"}, capture_method=capture)
         with (
             patch("src.patches.cloud_resolution_patch.cloud_browser_open", return_value=True),
@@ -564,11 +615,17 @@ class CloudResolutionTest(unittest.TestCase):
         from src.patches.cloud_resolution_patch import resize_cloud_browser
 
         page = SimpleNamespace(is_closed=lambda: False, set_viewport_size=AsyncMock())
-        capture = SimpleNamespace(page=page, _size=(1920, 1080), _next_tap_check=10,
-                                  loop=SimpleNamespace(is_running=lambda: True), run_in_loop=asyncio.run,
-                                  close=Mock())
-        manager = SimpleNamespace(get_preferred_device=lambda: {"device": "browser"},
-                                  capture_method=capture, do_start=Mock())
+        capture = SimpleNamespace(
+            page=page,
+            _size=(1920, 1080),
+            _next_tap_check=10,
+            loop=SimpleNamespace(is_running=lambda: True),
+            run_in_loop=asyncio.run,
+            close=Mock(),
+        )
+        manager = SimpleNamespace(
+            get_preferred_device=lambda: {"device": "browser"}, capture_method=capture, do_start=Mock()
+        )
         with patch("src.patches.cloud_resolution_patch.cloud_browser_open", return_value=True):
             resize_cloud_browser(manager, (1280, 720))
         page.set_viewport_size.assert_awaited_once_with({"width": 1280, "height": 720})
@@ -579,8 +636,9 @@ class CloudResolutionTest(unittest.TestCase):
     def test_closed_browser_is_never_started_by_resize(self):
         from src.patches.cloud_resolution_patch import resize_cloud_browser
 
-        manager = SimpleNamespace(get_preferred_device=lambda: {"device": "browser"},
-                                  capture_method=None, do_start=Mock())
+        manager = SimpleNamespace(
+            get_preferred_device=lambda: {"device": "browser"}, capture_method=None, do_start=Mock()
+        )
         with patch("src.patches.cloud_resolution_patch.cloud_browser_open", return_value=False):
             resize_cloud_browser(manager, (1280, 720))
         manager.do_start.assert_not_called()
@@ -629,9 +687,9 @@ class CloudEntryTest(unittest.TestCase):
         self.assertGreater(clock[0], 3)
         self.assertLess(clock[0], 3.4)
 
+
 class BrowserInputTest(unittest.IsolatedAsyncioTestCase):
     async def test_new_browser_watcher_waits_for_readiness(self):
-        import asyncio
 
         from src.cloud.start_game import install_cloud_start_game
         from src.config import config as app_config
@@ -667,12 +725,16 @@ class BrowserInputTest(unittest.IsolatedAsyncioTestCase):
         from src.cloud import start_game
 
         url = "https://example.com/cloud"
-        page = SimpleNamespace(url=url, is_closed=lambda: False, screenshot=AsyncMock(), mouse=SimpleNamespace(click=AsyncMock()))
+        page = SimpleNamespace(
+            url=url, is_closed=lambda: False, screenshot=AsyncMock(), mouse=SimpleNamespace(click=AsyncMock())
+        )
         launch = start_game.CloudLaunchState()
         launch.clicked(10)
         launch.observe(None)
         launch.observe(None)
-        capture = SimpleNamespace(page=page, config={"url": url}, exit_event=asyncio.Event(), _ef_cloud_launch_state=launch)
+        capture = SimpleNamespace(
+            page=page, config={"url": url}, exit_event=asyncio.Event(), _ef_cloud_launch_state=launch
+        )
         sleeps = []
 
         async def sleep(seconds):
@@ -698,11 +760,16 @@ class BrowserInputTest(unittest.IsolatedAsyncioTestCase):
         from src.cloud import start_game
 
         url = "https://example.com/cloud"
-        page = SimpleNamespace(url=url, is_closed=lambda: False, screenshot=AsyncMock(return_value=b"png"),
-                               mouse=SimpleNamespace(click=AsyncMock()))
+        page = SimpleNamespace(
+            url=url,
+            is_closed=lambda: False,
+            screenshot=AsyncMock(return_value=b"png"),
+            mouse=SimpleNamespace(click=AsyncMock()),
+        )
         launch = start_game.CloudLaunchState()
-        capture = SimpleNamespace(page=page, config={"url": url}, exit_event=asyncio.Event(),
-                                  _ef_cloud_launch_state=launch)
+        capture = SimpleNamespace(
+            page=page, config={"url": url}, exit_event=asyncio.Event(), _ef_cloud_launch_state=launch
+        )
         features = Mock()
         features.find_one_feature.return_value = [SimpleNamespace(x=10, y=30, width=20, height=20)]
         calls = 0
@@ -737,10 +804,18 @@ class BrowserInputTest(unittest.IsolatedAsyncioTestCase):
         features = Mock()
         features.find_one_feature.return_value = [button]
         for state in ("stream", "queue", "starting", "login", "unknown"):
-            page = SimpleNamespace(url=url, is_closed=lambda: False, screenshot=AsyncMock(return_value=b"png"),
-                                   mouse=SimpleNamespace(click=AsyncMock()))
-            capture = SimpleNamespace(page=page, config={"url": url}, exit_event=asyncio.Event(),
-                                      _ef_cloud_launch_state=start_game.CloudLaunchState())
+            page = SimpleNamespace(
+                url=url,
+                is_closed=lambda: False,
+                screenshot=AsyncMock(return_value=b"png"),
+                mouse=SimpleNamespace(click=AsyncMock()),
+            )
+            capture = SimpleNamespace(
+                page=page,
+                config={"url": url},
+                exit_event=asyncio.Event(),
+                _ef_cloud_launch_state=start_game.CloudLaunchState(),
+            )
 
             async def sleep(_, page=page, capture=capture):
                 if page.screenshot.await_count >= 2:
@@ -751,7 +826,9 @@ class BrowserInputTest(unittest.IsolatedAsyncioTestCase):
                 patch("src.cloud.session.cloud_page_state", side_effect=["unknown", "unknown", state]),
                 patch.object(start_game, "_make_features", return_value=features),
                 patch.object(start_game.cv2, "imdecode", return_value=object()),
-                patch.object(start_game, "asyncio", SimpleNamespace(sleep=sleep, CancelledError=asyncio.CancelledError)),
+                patch.object(
+                    start_game, "asyncio", SimpleNamespace(sleep=sleep, CancelledError=asyncio.CancelledError)
+                ),
             ):
                 await start_game._watch_start_button(capture)
                 self.assertEqual(page.mouse.click.await_count, int(state == "unknown"))
@@ -837,7 +914,9 @@ class CloudGameTest(unittest.TestCase):
         with patch.object(connection, "device_label", return_value="other"):
             install_cloud_device_label_patch()
             self.assertEqual(
-                connection.device_label({"device": "browser", "nick": "云·终末地（持续优化中）", "address": "https://example.com"}),
+                connection.device_label(
+                    {"device": "browser", "nick": "云·终末地（持续优化中）", "address": "https://example.com"}
+                ),
                 "云·终末地（持续优化中） https://example.com",
             )
             self.assertEqual(connection.device_label({"device": "windows"}), "other")
@@ -850,10 +929,15 @@ class CloudGameTest(unittest.TestCase):
         from src.tasks.navigation.mixin.zip_line_mixin import ZipLineMixin
 
         task = SimpleNamespace(
-            _executor=make_executor("browser"), frame=np.zeros((1080, 1920, 3), dtype=np.uint8),
-            height=1080, width=1920, screen_center=lambda: (960, 540), scale_distance=lambda n: n,
+            _executor=make_executor("browser"),
+            frame=np.zeros((1080, 1920, 3), dtype=np.uint8),
+            height=1080,
+            width=1920,
+            screen_center=lambda: (960, 540),
+            scale_distance=lambda n: n,
             _zip_line_distance_pattern=ZipLineMixin._zip_line_distance_pattern,
-            make_hsv_isolator=Mock(), ocr=Mock(return_value=[]),
+            make_hsv_isolator=Mock(),
+            ocr=Mock(return_value=[]),
         )
         target = Box(940, 569, 40, 20, name="95m")
         with patch("src.cloud.vision.skill_bar_progress", return_value=2.7) as progress:
@@ -894,9 +978,13 @@ class CloudGameTest(unittest.TestCase):
         empty = SkillBarProbe(SkillBarState.EMPTY)
         partial = SkillBarProbe(SkillBarState.PARTIAL, 0.6)
         unknown = SkillBarProbe(SkillBarState.UNKNOWN)
-        for bars, expected in (([full, full, full], 3.0), ([full, full, partial], 2.6),
-                               ([full, empty, empty], 1.0), ([full, unknown, empty], -1.0),
-                               ([full, empty, full], -1.0)):
+        for bars, expected in (
+            ([full, full, full], 3.0),
+            ([full, full, partial], 2.6),
+            ([full, empty, empty], 1.0),
+            ([full, unknown, empty], -1.0),
+            ([full, empty, full], -1.0),
+        ):
             with self.subTest(bars=bars), patch("src.cloud.vision.probe_skill_bar_slot", side_effect=bars):
                 self.assertAlmostEqual(skill_bar_progress(task), expected)
 
@@ -1075,9 +1163,14 @@ class CloudGameTest(unittest.TestCase):
         interaction.move.side_effect = cancel_on_move
         with patch("src.cloud.input.sleep"), self.assertRaises(TaskDisabledException):
             task.drag_scan_area((0.25, 0.25), (0.5, 0.5))
-        self.assertEqual(interaction.method_calls, [
-            call.mouse_down(480, 270, key="left"), call.move(480, 270), call.mouse_up(key="left"),
-        ])
+        self.assertEqual(
+            interaction.method_calls,
+            [
+                call.mouse_down(480, 270, key="left"),
+                call.move(480, 270),
+                call.mouse_up(key="left"),
+            ],
+        )
 
     def test_held_key_releases_original_interaction_after_switch(self):
         for device, target in (("browser", "windows"), ("windows", "browser")):

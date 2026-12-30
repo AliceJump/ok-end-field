@@ -64,7 +64,10 @@ class RuntimeMixin:
 
         if browser_selected(self.executor):
             browser_move_path(
-                self.executor.interaction, self.normalize_pos(start), self.normalize_pos(end), duration,
+                self.executor.interaction,
+                self.normalize_pos(start),
+                self.normalize_pos(end),
+                duration,
                 check_enabled=self.executor.check_enabled,
             )
             return
@@ -307,8 +310,17 @@ class RuntimeMixin:
         if browser_selected(getattr(self, "_executor", None)) and (0 < x < 1 or 0 < y < 1):
             # Let click_relative convert coordinates and call back into the pixel click.
             return super().click(
-                x, y, move_back=move_back, name=name, interval=interval, move=move,
-                down_time=down_time, after_sleep=after_sleep, key=key, hcenter=hcenter, vcenter=vcenter,
+                x,
+                y,
+                move_back=move_back,
+                name=name,
+                interval=interval,
+                move=move,
+                down_time=down_time,
+                after_sleep=after_sleep,
+                key=key,
+                hcenter=hcenter,
+                vcenter=vcenter,
             )
         if key == "left":
             self.sleep(0.1)
@@ -343,8 +355,15 @@ class RuntimeMixin:
         return result
 
     def click_box(
-        self, box=None, relative_x=0.5, relative_y=0.5, raise_if_not_found=False,
-        move_back=None, move=True, down_time=0.01, after_sleep=1,
+        self,
+        box=None,
+        relative_x=0.5,
+        relative_y=0.5,
+        raise_if_not_found=False,
+        move_back=None,
+        move=True,
+        down_time=0.01,
+        after_sleep=1,
     ):
         return super().click_box(
             box, relative_x, relative_y, raise_if_not_found, move_back, move, down_time, after_sleep
@@ -1238,8 +1257,15 @@ class RuntimeMixin:
             self.send_key_down("alt")
             self.sleep(0.5)
             self.click(
-                x=x, y=y, move_back=False if move_back is None else move_back, name=name,
-                interval=interval, move=move, down_time=down_time, after_sleep=after_sleep, key=key,
+                x=x,
+                y=y,
+                move_back=False if move_back is None else move_back,
+                name=name,
+                interval=interval,
+                move=move,
+                down_time=down_time,
+                after_sleep=after_sleep,
+                key=key,
             )
             self.send_key_up("alt")
             return
@@ -1249,8 +1275,15 @@ class RuntimeMixin:
         with held_key(self, "alt"):
             self.sleep(0.5)
             self.click(
-                x=x, y=y, move_back=move_back, name=name, interval=interval, move=move,
-                down_time=down_time, after_sleep=0, key=key,
+                x=x,
+                y=y,
+                move_back=move_back,
+                name=name,
+                interval=interval,
+                move=move,
+                down_time=down_time,
+                after_sleep=0,
+                key=key,
             )
         if after_sleep > 0:
             self.sleep(after_sleep)

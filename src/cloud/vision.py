@@ -4,7 +4,6 @@ import re
 
 import cv2
 import numpy as np
-
 from ok import Box
 
 from src.image.skill_bar_expected_probe import SkillBarState, probe_skill_bar_slot
@@ -22,7 +21,7 @@ def skill_bar_progress(task):
     if full == 3:
         return 3.0
     current = bars[full]
-    if any(bar.state != SkillBarState.EMPTY for bar in bars[full + 1:]):
+    if any(bar.state != SkillBarState.EMPTY for bar in bars[full + 1 :]):
         return -1.0
     if current.state == SkillBarState.EMPTY:
         if full == 0:
@@ -63,7 +62,7 @@ def zip_line_distance_boxes(task, frame, pattern, *, centered=False, deadline=No
             break
         if w <= 0 or h <= 0:
             continue
-        crop = frame[y:y+h, x:x+w]
+        crop = frame[y : y + h, x : x + w]
         enlarged = cv2.resize(crop, None, fx=2, fy=2, interpolation=cv2.INTER_CUBIC)
         boxes, _ = task.onnx_ocr(Box(x, y, w, h), enlarged, task.fix_match_regex(pattern), 2.0, 0.5, "default")
         for box in boxes:

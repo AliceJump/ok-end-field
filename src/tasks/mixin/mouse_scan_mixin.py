@@ -100,7 +100,10 @@ class MouseScanMixin(BaseEfTask):
         def move_scan(start, end, duration):
             if browser:
                 browser_move_path(
-                    interaction, self.normalize_pos(start), self.normalize_pos(end), duration,
+                    interaction,
+                    self.normalize_pos(start),
+                    self.normalize_pos(end),
+                    duration,
                     check_enabled=self.executor.check_enabled,
                 )
             else:

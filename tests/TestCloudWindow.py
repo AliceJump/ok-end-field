@@ -11,8 +11,13 @@ class TestCloudWindow(unittest.TestCase):
         for viewport in ((1600, 900), (1280, 720)):
             with self.subTest(viewport=viewport):
                 result = window_adjustment(
-                    (-8, 0, 1928, 1175), (0, 0), (1920, 1167), (0, 87),
-                    viewport, (0, 0, 1920, 1200), viewport,
+                    (-8, 0, 1928, 1175),
+                    (0, 0),
+                    (1920, 1167),
+                    (0, 87),
+                    viewport,
+                    (0, 0, 1920, 1200),
+                    viewport,
                 )
                 self.assertEqual(result, (0, 0, viewport[0] + 16, viewport[1] + 95))
 
@@ -20,8 +25,13 @@ class TestCloudWindow(unittest.TestCase):
         width, height = 1296, 815
         for viewport in ((1920, 1080), (1600, 900), (1280, 720)):
             result = window_adjustment(
-                (0, 0, width, height), (8, 0), (width - 16, height - 8), (8, 87),
-                viewport, (0, 0, 2560, 1440), (width - 16, height - 95),
+                (0, 0, width, height),
+                (8, 0),
+                (width - 16, height - 8),
+                (8, 87),
+                viewport,
+                (0, 0, 2560, 1440),
+                (width - 16, height - 95),
             )
             width, height = viewport[0] + 16, viewport[1] + 95
             self.assertEqual(result, (0, 0, width, height))
@@ -59,15 +69,15 @@ class TestCloudWindow(unittest.TestCase):
 
     def test_fitting_window_moves_to_monitor_top_left(self):
         self.assertEqual(
-            window_adjustment((100, 80, 1900, 1180), (108, 110), (1784, 1062), (108, 200),
-                              (1600, 900), (0, 0, 1920, 1200)),
+            window_adjustment(
+                (100, 80, 1900, 1180), (108, 110), (1784, 1062), (108, 200), (1600, 900), (0, 0, 1920, 1200)
+            ),
             (0, 0, 1800, 1100),
         )
 
     def test_oversized_viewport_still_positions_window(self):
         self.assertEqual(
-            window_adjustment((50, 60, 1330, 780), (58, 60), (1264, 712), (58, 147),
-                              (1920, 1080), (0, 0, 1366, 768)),
+            window_adjustment((50, 60, 1330, 780), (58, 60), (1264, 712), (58, 147), (1920, 1080), (0, 0, 1366, 768)),
             (0, 0, 1280, 720),
         )
 
@@ -95,7 +105,9 @@ class TestCloudWindow(unittest.TestCase):
             self.assertEqual(adjust.call_count, 2)
 
     def test_viewport_change_refits_existing_window(self):
-        capture = SimpleNamespace(hwnd=20, _size=(1920, 1080), browser=SimpleNamespace(_process=SimpleNamespace(pid=10)))
+        capture = SimpleNamespace(
+            hwnd=20, _size=(1920, 1080), browser=SimpleNamespace(_process=SimpleNamespace(pid=10))
+        )
         fitter = CloudWindowFitter()
         with (
             patch("src.cloud.window.ready_window", return_value=True),
