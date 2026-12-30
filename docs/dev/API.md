@@ -253,7 +253,7 @@ def move_to_target_once(
 
 ```text
 def is_main(self, esc=False, need_active=True) -> bool
-def ensure_main(self, esc=True, time_out=90, after_sleep=2, need_active=True)
+def ensure_main(self, esc=True, time_out=90, after_sleep=0)
 def in_world(self)
 def in_combat_world(self)
 ```
@@ -262,6 +262,7 @@ def in_combat_world(self)
 - `in_combat_world` 通过 `top_left_tab` 特征判断战斗场景；它不是“非战斗大世界”判断。
 - `is_main` 会依次尝试大世界检测、登录奖励/月卡弹窗处理、已知确认弹窗和 OCR 规则；`esc=True` 时最后按返回。
 - `ensure_main` 反复调用 `is_main`，默认超时为 90 秒，失败抛异常。
+- 浏览器设备沿用相同的主界面识别、恢复和超时逻辑，返回键及点击经浏览器交互层发送。
 
 ```text
 def ensure_map(self, addtional_feature=None, time_out=30)

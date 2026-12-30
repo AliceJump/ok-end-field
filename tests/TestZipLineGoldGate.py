@@ -351,6 +351,28 @@ class TestZipLineGoldGate(unittest.TestCase):
         stub.next_frame.assert_not_called()
         stub.make_hsv_isolator.assert_not_called()
 
+    def test_cloud_fallback_stops_before_first_or_next_tile_at_deadline(self):
+        for slow_template in (True, False):
+            with self.subTest(slow_template=slow_template):
+                stub = self._alignment_stub()
+                stub._executor = SimpleNamespace(get_preferred_device=lambda: {"device": "browser"})
+                stub._ZIP_LINE_TEMPLATE_MISS_LIMIT = 1
+                stub.next_frame.return_value = np.zeros((108, 192, 3), dtype=np.uint8)
+                stub.fix_match_regex = lambda pattern: pattern
+                if slow_template:
+                    stub._find_zip_line_template_target.side_effect = lambda *_args, sleep=stub.sleep: sleep(1)
+
+                def slow_ocr(*_args, sleep=stub.sleep):
+                    sleep(1)
+                    return [], []
+
+                stub.onnx_ocr = Mock(side_effect=slow_ocr)
+                with patch("src.cloud.vision.cv2.resize", wraps=cv2.resize) as resize:
+                    self.assertFalse(ZipLineMixin._align_zip_line_distance(stub, 64, deadline=1, raise_if_fail=False))
+                self.assertEqual(resize.call_count, 0 if slow_template else 1)
+                self.assertEqual(stub.onnx_ocr.call_count, resize.call_count)
+                stub.ocr.assert_not_called()
+
     def test_slow_fallback_cannot_move_or_report_success_after_deadline(self):
         stub = self._alignment_stub()
 

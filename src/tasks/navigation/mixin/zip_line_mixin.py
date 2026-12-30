@@ -1031,29 +1031,43 @@ class ZipLineMixin(InstructionsMixin, NavigationMixin):
 
     def _zip_line_target_is_gold_and_centered(self, zip_line, frame=None, tolerance=50, *, distance_tolerance=None):
         """判断目标距离是否处于黄色锁定态且位于屏幕中心附近。"""
+        from src.cloud.device import browser_selected
+
+        frame = frame if frame is not None else self.next_frame()
+        pattern = (
+            self._zip_line_distance_pattern(zip_line)
+            if distance_tolerance is None
+            else self._zip_line_distance_matcher(zip_line, distance_tolerance)
+        )
         result = self.ocr(
-            match=(
-                self._zip_line_distance_pattern(zip_line)
-                if distance_tolerance is None
-                else self._zip_line_distance_matcher(zip_line, distance_tolerance)
-            ),
-            frame=frame if frame is not None else self.next_frame(),
+            match=pattern,
+            frame=frame,
             frame_processor=self.make_hsv_isolator(hR.GOLD_TEXT),
         )
-        if not result:
+        if not result and not browser_selected(getattr(self, "_executor", None)):
             return False
 
         screen_center_x, screen_center_y = self.screen_center()
         scaled_tolerance = self.scale_distance(tolerance)
         numeric_y_offset = int(self.height * ((525 - 486) / 1080))
-        for target in result:
+
+        def centered(target):
             target_center_x = target.x + target.width // 2
             target_center_y = target.y - numeric_y_offset + target.height // 2
-            if (
+            return (
                 abs(target_center_x - screen_center_x) <= scaled_tolerance
                 and abs(target_center_y - screen_center_y) <= scaled_tolerance
-            ):
-                return True
+            )
+
+        if any(centered(target) for target in result or []):
+            return True
+        if browser_selected(getattr(self, "_executor", None)):
+            from src.cloud.vision import zip_line_distance_boxes, zip_line_gold_text
+
+            return any(
+                centered(target) and zip_line_gold_text(frame, target)
+                for target in zip_line_distance_boxes(self, frame, pattern, centered=True)
+            )
         return False
 
     def _align_zip_line_distance_ocr(
@@ -1196,6 +1210,16 @@ class ZipLineMixin(InstructionsMixin, NavigationMixin):
                     self.log_info(
                         f"滑索{zip_line}连续{misses}次未找到白色/黄色模板目标，本轮回退全屏OCR，后续继续尝试模板"
                     )
+                from src.cloud.device import browser_selected
+
+                if browser_selected(getattr(self, "_executor", None)):
+                    from src.cloud.vision import zip_line_distance_boxes
+
+                    targets = zip_line_distance_boxes(self, frame, pattern, deadline=deadline)
+                    if targets:
+                        target = copy(targets[0])
+                        target.y -= int(self.height * ((525 - 486) / 1080))
+                        return target
                 for processor in processors:
                     if deadline is not None and self.active_time() >= deadline:
                         return None

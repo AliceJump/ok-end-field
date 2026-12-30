@@ -7,6 +7,7 @@ from typing import ClassVar
 
 from ok import TaskDisabledException
 
+from src.cloud.device import browser_selected
 from src.core.learning.policy import without_learning
 from src.core.sequence_parser import parse_int_sequence, parse_sequence
 from src.data.FeatureList import FeatureList as fL
@@ -811,12 +812,21 @@ class BattleTask(Common, MapMixin, ZipLineMixin, BattleMixin):
                     else fL.give_gift
                 )
                 enter_match = {"box": self.box_of_screen(0.946, 0.904, 0.970, 0.943)}
-                self.click_feature(
-                    feature=enter_feature,
-                    time_out=10,
-                    boxes=[self.box_of_screen(0.946, 0.904, 0.970, 0.943)],
-                    settle_time=1,
-                )
+                if enter_feature == fL.give_gift and browser_selected(self.executor):
+                    from src.cloud.entry import wait_entry_button
+
+                    button = wait_entry_button(self, enter_feature, enter_match["box"])
+                    if button is None:
+                        self.log_info("云端编队入场按钮未稳定识别")
+                        return False
+                    self.click(button)
+                else:
+                    self.click_feature(
+                        feature=enter_feature,
+                        time_out=10,
+                        boxes=[self.box_of_screen(0.946, 0.904, 0.970, 0.943)],
+                        settle_time=1,
+                    )
                 # 如果无体力，点击放弃领奖后需要点击确认
                 if self.battle_ctx.extra_run_limit > 0 and self.battle_ctx.left_ticket < self._battle_stage_cost:
                     self.click_confirm()
@@ -824,7 +834,26 @@ class BattleTask(Common, MapMixin, ZipLineMixin, BattleMixin):
                     self.battle_ctx.is_extra_mode = True
                 enter_bool = True
 
+            cloud_retry = (
+                {"next": self.active_time() + 2, "count": 0}
+                if enter_feature == fL.give_gift and browser_selected(self.executor)
+                else None
+            )
+
             def retry_transition(feature=enter_feature, match=enter_match):
+                if cloud_retry is not None:
+                    from src.cloud.entry import wait_entry_button
+
+                    now = self.active_time()
+                    if cloud_retry["count"] >= 3 or now < cloud_retry["next"]:
+                        return
+                    cloud_retry["next"] = now + 3
+                    button = wait_entry_button(self, feature, match["box"], time_out=3)
+                    if button is not None:
+                        cloud_retry["count"] += 1
+                        self.log_info("云端入场按钮仍在，重试入场")
+                        self.click(button, after_sleep=0.5)
+                    return
                 button = self.find_one(feature=feature, **match)
                 if button:
                     self.log_info("入场按钮仍在，重试入场")

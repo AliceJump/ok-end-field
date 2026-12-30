@@ -4014,3 +4014,18 @@ msgstr "Prefer double rewards"
 
 msgid "任务已停止"
 msgstr "Task stopped"
+
+msgid "云游戏分辨率"
+msgstr "Cloud game resolution"
+
+msgid "切换后自动重启浏览器"
+msgstr "The browser restarts when you change the resolution"
+
+msgid "排队中"
+msgstr "In queue"
+
+msgid "当前分辨率已生效，但设置保存失败"
+msgstr "The current resolution was applied, but the settings could not be saved."
+
+msgid "云游戏分辨率调整超时，请重新选择分辨率"
+msgstr "Cloud game resolution adjustment timed out. Select the resolution again."

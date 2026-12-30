@@ -73,6 +73,7 @@ class FeatureList(StrEnum):
     climb_the_zip_line = "climb_the_zip_line"
     close = "close"
     close_white = "close_white"
+    cloud_start_game = "cloud_start_game"
     clue_1_icon = "clue_1_icon"
     clue_2_icon = "clue_2_icon"
     clue_3_icon = "clue_3_icon"

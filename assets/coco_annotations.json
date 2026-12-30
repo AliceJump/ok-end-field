@@ -1247,6 +1247,12 @@
             "file_name": "images/4.png",
             "width": 1920,
             "height": 1080
+        },
+        {
+            "id": 254,
+            "file_name": "images/4.png",
+            "width": 1920,
+            "height": 1080
         }
     ],
     "annotations": [
@@ -4448,6 +4454,19 @@
             "iscrowd": 0
         },
         {
+            "id": 235,
+            "image_id": 254,
+            "category_id": 308,
+            "bbox": [
+                1778,
+                761,
+                28,
+                28
+            ],
+            "area": 784,
+            "iscrowd": 0
+        },
+        {
             "id": 240,
             "image_id": 140,
             "category_id": 48,
@@ -6970,6 +6989,11 @@
         {
             "id": 307,
             "name": "battle_claim_checked",
+            "supercategory": ""
+        },
+        {
+            "id": 308,
+            "name": "cloud_start_game",
             "supercategory": ""
         }
     ]

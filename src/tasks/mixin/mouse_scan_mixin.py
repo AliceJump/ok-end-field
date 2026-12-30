@@ -1,3 +1,5 @@
+from src.cloud.device import browser_selected
+from src.cloud.input import browser_move_path
 from src.core.BaseEfTask import BaseEfTask
 from src.interaction.Mouse import click_down, click_up
 
@@ -86,12 +88,23 @@ class MouseScanMixin(BaseEfTask):
                 duration=0.05,
             )
 
-        click_down(
-            self.get_game_hwnd(),
-            int(scan_start[0] * self.width),
-            int(scan_start[1] * self.height),
-            key,
-        )
+        browser = browser_selected(self.executor)
+        position = (int(scan_start[0] * self.width), int(scan_start[1] * self.height))
+        if browser:
+            interaction = self.executor.interaction
+            self.executor.check_enabled(check_pause=False)
+            interaction.mouse_down(*position, key=key)
+        else:
+            click_down(self.get_game_hwnd(), *position, key)
+
+        def move_scan(start, end, duration):
+            if browser:
+                browser_move_path(
+                    interaction, self.normalize_pos(start), self.normalize_pos(end), duration,
+                    check_enabled=self.executor.check_enabled,
+                )
+            else:
+                self.smooth_drag(start, end, duration=duration)
 
         line = 0
 
@@ -112,7 +125,7 @@ class MouseScanMixin(BaseEfTask):
                 if debug_lines:
                     self.log_info(f"扫描第 {line} 行: {line_start} -> {line_end}")
 
-                self.smooth_drag(
+                move_scan(
                     line_start,
                     line_end,
                     duration=drag_duration,
@@ -130,7 +143,7 @@ class MouseScanMixin(BaseEfTask):
                     connect_start = (right, y)
                     connect_end = (right, next_y)
 
-                self.smooth_drag(
+                move_scan(
                     connect_start,
                     connect_end,
                     duration=0.03,
@@ -140,6 +153,9 @@ class MouseScanMixin(BaseEfTask):
                 y = next_y
 
         finally:
-            click_up(self.get_game_hwnd(), key)
+            if browser:
+                interaction.mouse_up(key=key)
+            else:
+                click_up(self.get_game_hwnd(), key)
 
             self.log_info(f"区域扫描完成，共扫描 {line} 行。")

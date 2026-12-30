@@ -5,6 +5,8 @@ from collections.abc import Callable, Iterable, Mapping
 
 from ok import TaskDisabledException
 
+from src.cloud.device import browser_selected, close_cloud_browser
+
 TaskItem = tuple[str, Callable[[], object]]
 # 可选的第三元素：开关谓词。提供时替代默认的 config.get(key) 判断（例如多开关 OR 逻辑）。
 TaskItemWithSwitch = tuple[str, Callable[[], object], Callable[[], bool]]
@@ -316,7 +318,10 @@ class DailyTaskRunner:
 
             if self.task.config.get("仅退出游戏", False):
                 self.final_summary["status"] = "完成后退出"
-                self.task.kill_game()
+                if browser_selected(getattr(self.task, "executor", None)):
+                    close_cloud_browser(self.task.executor.device_manager)
+                else:
+                    self.task.kill_game()
                 raise Exception("任务完成，仅退出游戏, 终止其他过程")
         except Exception as e:
             self.handle_exception(e)
