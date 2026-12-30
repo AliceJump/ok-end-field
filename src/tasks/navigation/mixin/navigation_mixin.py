@@ -1,8 +1,6 @@
 import random
 from copy import copy
 
-import pyautogui
-
 from src.data.FeatureList import FeatureList as fL
 from src.interaction.target_movement import ellipse_geometry, hud_direction_step, resolve_move_profile
 from src.tasks.mixin.navigation_detection_mode import ParallelNavigationDetection
@@ -867,4 +865,4 @@ class NavigationMixin(SearchMixin):
 
     def do_scroll(self, times, delta):
         for _ in range(times):
-            pyautogui.scroll(int(self.resolution_scale() * delta))
+            self.scroll_at_cursor(int(self.resolution_scale() * delta))
