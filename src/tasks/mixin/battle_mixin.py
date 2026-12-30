@@ -1333,6 +1333,10 @@ class BattleMixin(BaseEfTask):
 
         if prefix == "skill":
             max_width = round(max_width * 1.25)
+        elif prefix == "ult":
+            # Allow one pixel per side for rounding when scaling the HUD.
+            max_width += 2
+            max_height += 2
 
         boxes = []
         for initial_box in sorted(initial_boxes, key=lambda box: box.x):
