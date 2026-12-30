@@ -2,6 +2,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 import numpy as np
+import win32con
 from ok import Box
 
 from src.core.base_mixin.runtime_mixin import RuntimeMixin
@@ -75,6 +76,47 @@ class _RuntimeClickHarness(RuntimeMixin, _ClickBase):
 
 
 class TestRuntimeMixinFeatureClick(unittest.TestCase):
+    def test_ctrl_click_order_and_danger_cleanup(self):
+        box = Box(10, 20, 30, 40)
+        for danger in (False, True):
+            with self.subTest(danger=danger):
+                task = _RuntimeClickHarness(danger=danger)
+                events = []
+                task.sleep = lambda duration: events.append(("sleep", duration))
+                task.click = lambda *args, **kwargs: RuntimeMixin.click(task, *args, **kwargs)
+                with patch("src.interaction.EfInteraction.win32api.keybd_event", side_effect=lambda *args: events.append(("key", *args))):
+                    if danger:
+                        with self.assertRaisesRegex(Exception, "dangerous"):
+                            task.click_with_ctrl(box)
+                    else:
+                        task.click_with_ctrl(box)
+                down = ("key", win32con.VK_CONTROL, 0, 0, 0)
+                up = ("key", win32con.VK_CONTROL, 0, win32con.KEYEVENTF_KEYUP, 0)
+                expected = [down, ("sleep", 0.03), ("sleep", 0.1)]
+                if not danger:
+                    expected.append(("sleep", 0.03))
+                    self.assertEqual(task.clicks, [((box, -1), dict(move_back=False, name=None, interval=-1,
+                        move=True, down_time=0.03, after_sleep=0, key="left", hcenter=False, vcenter=False))])
+                else:
+                    self.assertEqual(task.clicks, [])
+                expected.append(up)
+                if not danger:
+                    expected.append(("sleep", 0.15))
+                self.assertEqual(events, expected)
+
+    def test_ctrl_click_releases_on_click_or_sleep_failure(self):
+        for failure in ("click", "sleep"):
+            with self.subTest(failure=failure):
+                task = _RuntimeClickHarness()
+                task.click = Mock(side_effect=RuntimeError("click failed"))
+                task.sleep = Mock(side_effect=RuntimeError("sleep failed") if failure == "sleep" else None)
+                with patch("src.interaction.EfInteraction.win32api.keybd_event") as event:
+                    with self.assertRaisesRegex(RuntimeError, f"{failure} failed"):
+                        task.click_with_ctrl(object())
+                self.assertEqual(event.call_count, 2)
+                self.assertEqual(event.call_args.args, (win32con.VK_CONTROL, 0, win32con.KEYEVENTF_KEYUP, 0))
+                task.sleep.assert_called_once_with(0.03)
+
     def test_default_and_explicit_left_click_keep_danger_check(self):
         for kwargs in ({}, {"key": "left"}):
             with self.subTest(kwargs=kwargs):

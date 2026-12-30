@@ -15,6 +15,7 @@ from src.core.global_config_store import KEY_CONFIG_NAME, get_global_config
 from src.data.FeatureList import FeatureList as fL
 from src.image.frame_processes import isolate_by_hsv_ranges
 from src.image.hsv_config import HSVRange as hR
+from src.interaction.EfInteraction import hold_native_ctrl, scroll_native_at_cursor
 from src.interaction.Key import move_keys as send_move_keys
 from src.interaction.KeyConfig import KeyConfigManager
 from src.interaction.Mouse import (
@@ -533,6 +534,9 @@ class RuntimeMixin:
             limit,
             target_height,
         )
+
+    def scroll_at_cursor(self, delta: int) -> None:
+        scroll_native_at_cursor(delta)
 
     def scroll(self, x: int, y: int, count: int) -> None:
         """按屏幕绝对像素坐标滚轮。
@@ -1240,6 +1244,13 @@ class RuntimeMixin:
 
             return send_browser_mouse_delta(self.executor.interaction, dx, dy, delay, steps)
         return send_mouse_delta(self.get_game_hwnd(), dx, dy, activate, only_activate, delay, steps)
+
+    def click_with_ctrl(self, box: Box) -> None:
+        with hold_native_ctrl():
+            self.sleep(0.03)
+            self.click(box, down_time=0.03, after_sleep=0, key="left")
+            self.sleep(0.03)
+        self.sleep(0.15)
 
     def click_with_alt(
         self,

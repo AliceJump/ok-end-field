@@ -1,5 +1,6 @@
 import ctypes
 import time
+from contextlib import contextmanager
 
 import win32api
 import win32con
@@ -17,6 +18,21 @@ logger = Logger.get_logger(__name__)
 # 真实鼠标事件标志（pywin32 未提供常量）
 MOUSEEVENTF_MIDDLEDOWN = 0x0020
 MOUSEEVENTF_MIDDLEUP = 0x0040
+
+
+@contextmanager
+def hold_native_ctrl():
+    win32api.keybd_event(win32con.VK_CONTROL, 0, 0, 0)
+    try:
+        yield
+    finally:
+        win32api.keybd_event(win32con.VK_CONTROL, 0, win32con.KEYEVENTF_KEYUP, 0)
+
+
+def scroll_native_at_cursor(delta: int) -> None:
+    import pyautogui
+
+    pyautogui.scroll(delta)
 
 
 class RECT(ctypes.Structure):
