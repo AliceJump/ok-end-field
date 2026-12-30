@@ -16,9 +16,10 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from src.image.assets import ASSETS
 from src.image.combo_order import ComboOrder
 
-PORTRAITS = Path(__file__).resolve().parents[2] / "assets/data/combo_portraits"
+PORTRAITS = ASSETS / "data/combo_portraits"
 _SLOT_BOXES = ((1134, 450, 1223, 539), (1228, 470, 1294, 536), (1299, 470, 1365, 536))
 _SMALL_PITCH = _SLOT_BOXES[2][0] - _SLOT_BOXES[1][0]
 _SLOT_BOXES += (tuple(v + (_SMALL_PITCH if i % 2 == 0 else 0) for i, v in enumerate(_SLOT_BOXES[2])),)

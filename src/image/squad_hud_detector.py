@@ -6,13 +6,14 @@ the fixed bar container; the length/centre of the fill never positions a slot.
 
 from dataclasses import dataclass, field
 from functools import lru_cache
-from pathlib import Path
 from weakref import ReferenceType, ref
 
 import cv2
 import numpy as np
 
-_DEATH_TEMPLATE = Path(__file__).resolve().parents[2] / "assets/data/squad/dead_marker.png"
+from src.image.assets import ASSETS
+
+_DEATH_TEMPLATE = ASSETS / "data/squad/dead_marker.png"
 DEATH_THRESHOLD = 0.68
 SLOT_PITCH = 350 / 3
 _MIN_GAP = 0.03
