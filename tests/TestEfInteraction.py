@@ -1,4 +1,5 @@
 import unittest
+from types import SimpleNamespace
 from unittest.mock import MagicMock, call, patch
 
 import win32con
@@ -33,7 +34,10 @@ class TestEfInteraction(unittest.TestCase):
     def test_scroll_at_cursor_passes_native_delta(self, scroll):
         from src.core.base_mixin.runtime_mixin import RuntimeMixin
 
-        RuntimeMixin().scroll_at_cursor(-266)
+        task = RuntimeMixin()
+        task.executor = SimpleNamespace(device_manager=SimpleNamespace(
+            get_preferred_device=lambda: {"device": "windows"}), interaction=object())
+        task.scroll_at_cursor(-266)
         scroll.assert_called_once_with(-266)
 
     @patch("src.interaction.EfInteraction.ctypes.windll.user32.mouse_event")

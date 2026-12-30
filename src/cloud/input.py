@@ -3,9 +3,12 @@
 import asyncio
 import logging
 from contextlib import contextmanager
+from dataclasses import dataclass
 from functools import partial
 from math import ceil, hypot
 from time import sleep
+
+from ok import TaskDisabledException
 
 logger = logging.getLogger(__name__)
 
@@ -29,14 +32,103 @@ _INSTALL_WARP = """([x, y]) => {
 _REMOVE_WARP = "() => { window.__efCloudWarp?.(); }"
 
 
+@dataclass(frozen=True)
+class InputTarget:
+    executor: object
+    interaction: object
+    device: str
+    page: object = None
+
+    @classmethod
+    def bind(cls, executor):
+        from ok.device.interaction_methods.browser import BrowserInteraction
+
+        preferred = executor.device_manager.get_preferred_device()
+        device = (preferred or {}).get("device")
+        interaction = executor.interaction
+        if interaction is None:
+            raise TaskDisabledException("Input interaction unavailable")
+        if device == "browser":
+            if not isinstance(interaction, BrowserInteraction):
+                raise TaskDisabledException("Browser interaction unavailable")
+            capture = interaction.capture
+            page = capture.page
+            if page is None or page.is_closed() or not capture.loop.is_running():
+                raise TaskDisabledException("Browser page unavailable")
+        elif device == "windows" and not isinstance(interaction, BrowserInteraction):
+            page = None
+        else:
+            raise TaskDisabledException("Input device unavailable")
+        return cls(executor, interaction, device, page)
+
+    def check(self):
+        preferred = self.executor.device_manager.get_preferred_device()
+        if (not preferred or preferred.get("device") != self.device
+                or self.executor.interaction is not self.interaction):
+            raise TaskDisabledException("Input device changed")
+        if self.page is not None:
+            capture = self.interaction.capture
+            if capture.page is not self.page or self.page.is_closed() or not capture.loop.is_running():
+                raise TaskDisabledException("Browser page changed or closed")
+
+    def run(self, action, *, cleanup=False):
+        """Run on the captured page and propagate errors swallowed by the framework runner."""
+        capture = self.interaction.capture
+        if not capture.loop.is_running() or self.page.is_closed():
+            raise TaskDisabledException("Browser page unavailable")
+
+        async def execute():
+            try:
+                if not cleanup:
+                    self.check()
+                return True, await action(self.page)
+            except Exception as exc:
+                return False, exc
+
+        result = capture.run_in_loop(execute())
+        if result is None:
+            raise TaskDisabledException("Browser event loop unavailable")
+        success, value = result
+        if not success:
+            raise value
+        return value
+
+
+def browser_scroll_at_cursor(target, delta):
+    # Windows wheel data uses 120 units per detent. BrowserInteraction uses 100 pixels per unit.
+    amount = delta / 120.0
+    target.run(lambda page: page.mouse.wheel(0, -100 * amount))
+
+
+def browser_click_bound(target, x, y, down_time):
+    async def click(page):
+        await page.mouse.move(x, y)
+        target.check()
+        await page.mouse.down(button="left")
+        try:
+            await asyncio.sleep(down_time)
+        finally:
+            await page.mouse.up(button="left")
+
+    target.run(click)
+
+
 @contextmanager
-def held_key(task, key):
+def held_key(task, key, *, target=None):
     executor = task.executor
-    interaction = executor.interaction
+    interaction = target.interaction if target is not None else executor.interaction
     key = task.validate_key(key)
     executor.reset_scene()
-    interaction.send_key_down(key)
-    release = partial(interaction.send_key_up, key)
+    if target is None:
+        interaction.send_key_down(key)
+        release = partial(interaction.send_key_up, key)
+    else:
+        target.check()
+        mapped = interaction._map_key(key)
+        target.run(lambda page: page.keyboard.down(mapped))
+
+        def release():
+            target.run(lambda page: page.keyboard.up(mapped), cleanup=True)
     try:
         yield
     except BaseException:

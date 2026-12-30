@@ -1,4 +1,5 @@
 import unittest
+from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import numpy as np
@@ -81,10 +82,12 @@ class TestRuntimeMixinFeatureClick(unittest.TestCase):
         for danger in (False, True):
             with self.subTest(danger=danger):
                 task = _RuntimeClickHarness(danger=danger)
+                task.executor = SimpleNamespace(device_manager=SimpleNamespace(
+                    get_preferred_device=lambda: {"device": "windows"}), interaction=Mock(), reset_scene=Mock())
                 events = []
-                task.sleep = lambda duration: events.append(("sleep", duration))
-                task.click = lambda *args, **kwargs: RuntimeMixin.click(task, *args, **kwargs)
-                with patch("src.interaction.EfInteraction.win32api.keybd_event", side_effect=lambda *args: events.append(("key", *args))):
+                task.sleep = lambda duration, events=events: events.append(("sleep", duration))
+                with patch("src.interaction.EfInteraction.win32api.keybd_event",
+                           side_effect=lambda *args, events=events: events.append(("key", *args))):
                     if danger:
                         with self.assertRaisesRegex(Exception, "dangerous"):
                             task.click_with_ctrl(box)
@@ -95,10 +98,12 @@ class TestRuntimeMixinFeatureClick(unittest.TestCase):
                 expected = [down, ("sleep", 0.03), ("sleep", 0.1)]
                 if not danger:
                     expected.append(("sleep", 0.03))
-                    self.assertEqual(task.clicks, [((box, -1), dict(move_back=False, name=None, interval=-1,
-                        move=True, down_time=0.03, after_sleep=0, key="left", hcenter=False, vcenter=False))])
+                    x, y = task.executor.interaction.click.call_args.args
+                    self.assertTrue(10 <= x <= 40 and 20 <= y <= 60)
+                    task.executor.interaction.click.assert_called_once_with(
+                        x, y, move_back=False, name=box.name, move=True, down_time=0.03, key="left")
                 else:
-                    self.assertEqual(task.clicks, [])
+                    task.executor.interaction.click.assert_not_called()
                 expected.append(up)
                 if not danger:
                     expected.append(("sleep", 0.15))
@@ -108,11 +113,13 @@ class TestRuntimeMixinFeatureClick(unittest.TestCase):
         for failure in ("click", "sleep"):
             with self.subTest(failure=failure):
                 task = _RuntimeClickHarness()
+                task.executor = SimpleNamespace(device_manager=SimpleNamespace(
+                    get_preferred_device=lambda: {"device": "windows"}), interaction=Mock())
                 task.click = Mock(side_effect=RuntimeError("click failed"))
                 task.sleep = Mock(side_effect=RuntimeError("sleep failed") if failure == "sleep" else None)
-                with patch("src.interaction.EfInteraction.win32api.keybd_event") as event:
-                    with self.assertRaisesRegex(RuntimeError, f"{failure} failed"):
-                        task.click_with_ctrl(object())
+                with (patch("src.interaction.EfInteraction.win32api.keybd_event") as event,
+                      self.assertRaisesRegex(RuntimeError, f"{failure} failed")):
+                    task.click_with_ctrl(object())
                 self.assertEqual(event.call_count, 2)
                 self.assertEqual(event.call_args.args, (win32con.VK_CONTROL, 0, win32con.KEYEVENTF_KEYUP, 0))
                 task.sleep.assert_called_once_with(0.03)

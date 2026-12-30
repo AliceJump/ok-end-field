@@ -11,6 +11,207 @@ def make_executor(device):
     return SimpleNamespace(device_manager=manager, interaction=Mock(), reset_scene=Mock())
 
 
+class CloudInputRoutingTest(unittest.TestCase):
+    def make_task(self):
+        import asyncio
+
+        from ok.device.interaction_methods.browser import BrowserInteraction
+
+        from src.core.BaseEfTask import BaseEfTask
+
+        mouse = SimpleNamespace(_x=120, _y=240, move=AsyncMock(), down=AsyncMock(),
+                                up=AsyncMock(), wheel=AsyncMock())
+        page = SimpleNamespace(mouse=mouse, keyboard=SimpleNamespace(down=AsyncMock(), up=AsyncMock()),
+                               is_closed=lambda: False, evaluate=AsyncMock(return_value=False))
+        capture = SimpleNamespace(page=page, loop=SimpleNamespace(is_running=lambda: True), run_in_loop=asyncio.run)
+        interaction = BrowserInteraction(capture)
+        task = object.__new__(BaseEfTask)
+        task._executor = make_executor("browser")
+        task._executor.interaction = interaction
+        task._executor.nullable_frame = Mock(return_value=None)
+        task.sleep = Mock()
+        task.find_danger = Mock(return_value=False)
+        task.kill_game = Mock()
+        return task, page
+
+    def test_ctrl_click_uses_bound_page_and_restores_key(self):
+        from ok import Box
+
+        task, page = self.make_task()
+        with (patch("src.core.base_mixin.runtime_mixin.hold_native_ctrl", side_effect=AssertionError("native")),
+              patch("src.cloud.input.sleep"),
+              patch("ok.core.events.communicate.emit_draw_box")):
+            task.click_with_ctrl(Box(100, 200, 20, 20, name="item"))
+        page.keyboard.down.assert_awaited_once_with("Control")
+        page.keyboard.up.assert_awaited_once_with("Control")
+        page.mouse.down.assert_awaited_once_with(button="left")
+        page.mouse.up.assert_awaited_once_with(button="left")
+        self.assertEqual(task.sleep.call_args_list, [call(0.03), call(0.1), call(0.03), call(0.15)])
+
+    def test_ctrl_click_restores_browser_cursor_before_releasing_key(self):
+        from ok import Box
+
+        task, page = self.make_task()
+        events = []
+        async def move(x, y):
+            events.append(("move", x, y))
+            page.mouse._x, page.mouse._y = x, y
+        page.mouse.move.side_effect = move
+        page.mouse.down.side_effect = lambda **_: events.append("mouse down")
+        page.mouse.up.side_effect = lambda **_: events.append("mouse up")
+        page.keyboard.down.side_effect = lambda key: events.append(("key down", key))
+        page.keyboard.up.side_effect = lambda key: events.append(("key up", key))
+        task.sleep.side_effect = lambda duration: events.append(("sleep", duration))
+        task.find_danger.side_effect = lambda: events.append("danger") or False
+        with (patch("src.cloud.input.sleep"),
+              patch("ok.core.events.communicate.emit_draw_box")):
+            task.click_with_ctrl(Box(100, 200, 20, 20))
+        self.assertEqual(events[0:4], [("key down", "Control"), ("sleep", 0.03), ("sleep", 0.1), "danger"])
+        self.assertEqual(events[4][0], "move")
+        self.assertEqual(events[5:], ["mouse down", "mouse up", ("move", 120, 240),
+                                      ("sleep", 0.03), ("key up", "Control"), ("sleep", 0.15)])
+        task.executor.reset_scene.assert_called()
+
+    def test_scroll_at_cursor_only_wheels_bound_page(self):
+        task, page = self.make_task()
+        with patch("src.core.base_mixin.runtime_mixin.scroll_native_at_cursor", side_effect=AssertionError("native")):
+            for delta in (266, -333, 1, 0, 400):
+                task.scroll_at_cursor(delta)
+        self.assertEqual(page.mouse.wheel.await_args_list, [call(0, -d / 120 * 100) for d in (266, -333, 1, 0, 400)])
+        page.mouse.move.assert_not_awaited()
+
+    def test_switch_during_danger_check_releases_original_page(self):
+        from ok import Box, TaskDisabledException
+
+        task, page = self.make_task()
+        def switch():
+            task._executor.device_manager.get_preferred_device = lambda: {"device": "windows"}
+            task._executor.interaction = Mock()
+            return False
+        task.find_danger.side_effect = switch
+        with (patch("src.core.base_mixin.runtime_mixin.hold_native_ctrl", side_effect=AssertionError("native")),
+              self.assertRaises(TaskDisabledException)):
+            task.click_with_ctrl(Box(100, 200, 20, 20))
+        page.keyboard.up.assert_awaited_once_with("Control")
+        page.mouse.down.assert_not_awaited()
+        self.assertEqual(task._executor.interaction.method_calls, [])
+
+    def test_switch_at_each_wait_never_clicks_new_target(self):
+        from ok import Box, TaskDisabledException
+
+        for switch_at in (0.03, 0.1):
+            for change in ("device", "interaction", "page"):
+                with self.subTest(switch_at=switch_at, change=change):
+                    task, page = self.make_task()
+                    original = task.executor.interaction
+                    new = Mock()
+                    def wait(duration, switch_at=switch_at, change=change, task=task, new=new, original=original):
+                        if duration != switch_at:
+                            return
+                        if change == "device":
+                            task.executor.device_manager.get_preferred_device = lambda: {"device": "windows"}
+                            task.executor.interaction = new
+                        elif change == "interaction":
+                            task.executor.interaction = new
+                        else:
+                            original.capture.page = new
+                    task.sleep.side_effect = wait
+                    with (patch("src.core.base_mixin.runtime_mixin.hold_native_ctrl", side_effect=AssertionError("native")),
+                          self.assertRaises(TaskDisabledException)):
+                        task.click_with_ctrl(Box(100, 200, 20, 20))
+                    page.keyboard.down.assert_awaited_once_with("Control")
+                    page.keyboard.up.assert_awaited_once_with("Control")
+                    page.mouse.down.assert_not_awaited()
+                    self.assertEqual(new.method_calls, [])
+
+    def test_cancel_and_release_failure_preserve_original_error(self):
+        from ok import Box, TaskDisabledException
+
+        task, page = self.make_task()
+        page.keyboard.up.side_effect = RuntimeError("release failed")
+        task.sleep.side_effect = TaskDisabledException("cancelled")
+        with self.assertLogs("src.cloud.input", level="ERROR"), self.assertRaisesRegex(TaskDisabledException, "cancelled"):
+            task.click_with_ctrl(Box(100, 200, 20, 20))
+        page.keyboard.up.assert_awaited_once_with("Control")
+        page.mouse.down.assert_not_awaited()
+
+    def test_click_failure_releases_ctrl(self):
+        from ok import Box
+
+        task, page = self.make_task()
+        page.mouse.down.side_effect = RuntimeError("click failed")
+        with (patch("ok.core.events.communicate.emit_draw_box"),
+              self.assertRaisesRegex(RuntimeError, "click failed")):
+            task.click_with_ctrl(Box(100, 200, 20, 20))
+        page.keyboard.up.assert_awaited_once_with("Control")
+
+    def test_native_switch_during_danger_check_aborts(self):
+        from ok import Box, TaskDisabledException
+
+        from src.core.BaseEfTask import BaseEfTask
+
+        browser_task, page = self.make_task()
+        task = object.__new__(BaseEfTask)
+        task._executor = make_executor("windows")
+        original = task.executor.interaction
+        task.sleep = Mock()
+        task.kill_game = Mock()
+        def switch():
+            task.executor.device_manager.get_preferred_device = lambda: {"device": "browser"}
+            task.executor.interaction = browser_task.executor.interaction
+            return False
+        task.find_danger = Mock(side_effect=switch)
+        with (patch("src.core.base_mixin.runtime_mixin.hold_native_ctrl") as ctrl,
+              self.assertRaises(TaskDisabledException)):
+            task.click_with_ctrl(Box(100, 200, 20, 20))
+        ctrl.return_value.__exit__.assert_called_once()
+        self.assertEqual(original.method_calls, [])
+        page.keyboard.down.assert_not_awaited()
+        page.mouse.down.assert_not_awaited()
+
+    def test_unavailable_browser_never_uses_native(self):
+        from ok import Box, TaskDisabledException
+
+        for state in ("closed", "no_page", "loop_stopped", "wrong_interaction"):
+            with self.subTest(state=state):
+                task, page = self.make_task()
+                capture = task.executor.interaction.capture
+                if state == "closed":
+                    page.is_closed = lambda: True
+                elif state == "no_page":
+                    capture.page = None
+                elif state == "loop_stopped":
+                    capture.loop.is_running = lambda: False
+                else:
+                    task.executor.interaction = Mock()
+                with (patch("src.core.base_mixin.runtime_mixin.hold_native_ctrl", side_effect=AssertionError("native")),
+                      patch("src.core.base_mixin.runtime_mixin.scroll_native_at_cursor", side_effect=AssertionError("native"))):
+                    with self.assertRaises(TaskDisabledException):
+                        task.click_with_ctrl(Box(100, 200, 20, 20))
+                    with self.assertRaises(TaskDisabledException):
+                        task.scroll_at_cursor(400)
+
+    def test_scroll_matches_framework_units_without_moving(self):
+        task, page = self.make_task()
+        interaction = task.executor.interaction
+        with patch("ok.device.interaction_methods.browser.time.sleep"):
+            for delta in (266, -333, 1, 0, 400):
+                interaction.scroll(-1, -1, delta / 120)
+        expected = page.mouse.wheel.await_args_list[:]
+        page.mouse.wheel.reset_mock()
+        for delta in (266, -333, 1, 0, 400):
+            task.scroll_at_cursor(delta)
+        self.assertEqual(page.mouse.wheel.await_args_list, expected)
+        page.mouse.move.assert_not_awaited()
+
+    def test_scroll_failure_propagates_without_native_fallback(self):
+        task, page = self.make_task()
+        page.mouse.wheel.side_effect = RuntimeError("wheel failed")
+        with (patch("src.core.base_mixin.runtime_mixin.scroll_native_at_cursor", side_effect=AssertionError("native")),
+              self.assertRaisesRegex(RuntimeError, "wheel failed")):
+            task.scroll_at_cursor(400)
+        page.mouse.wheel.assert_awaited_once()
+
 class CloudStartupTest(unittest.TestCase):
     def test_browser_launch_requires_explicit_start(self):
         from ok.core.start_controller import StartController
