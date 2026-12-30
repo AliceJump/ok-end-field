@@ -104,10 +104,17 @@ def browser_click_bound(target, x, y, down_time):
     async def click(page):
         await page.mouse.move(x, y)
         target.check()
-        await page.mouse.down(button="left")
+        # The CDP client records the button before dispatching the press.
         try:
+            await page.mouse.down(button="left")
             await asyncio.sleep(down_time)
-        finally:
+        except BaseException:
+            try:
+                await page.mouse.up(button="left")
+            except (Exception, asyncio.CancelledError):
+                logger.exception("Failed to release left mouse button")
+            raise
+        else:
             await page.mouse.up(button="left")
 
     target.run(click)
@@ -125,16 +132,26 @@ def held_key(task, key, *, target=None):
     else:
         target.check()
         mapped = interaction._map_key(key)
-        target.run(lambda page: page.keyboard.down(mapped))
+        press_started = False
+
+        async def press(page):
+            nonlocal press_started
+            # Only arm cleanup after the in-loop target check, before CDP mutates its modifiers.
+            press_started = True
+            await page.keyboard.down(mapped)
 
         def release():
-            target.run(lambda page: page.keyboard.up(mapped), cleanup=True)
+            if press_started:
+                target.run(lambda page: page.keyboard.up(mapped), cleanup=True)
+
     try:
+        if target is not None:
+            target.run(press)
         yield
     except BaseException:
         try:
             release()
-        except Exception:
+        except (Exception, asyncio.CancelledError):
             logger.exception("Failed to release held key")
         raise
     else:

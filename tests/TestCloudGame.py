@@ -143,7 +143,78 @@ class CloudInputRoutingTest(unittest.TestCase):
         with (patch("ok.core.events.communicate.emit_draw_box"),
               self.assertRaisesRegex(RuntimeError, "click failed")):
             task.click_with_ctrl(Box(100, 200, 20, 20))
+        page.mouse.up.assert_awaited_once_with(button="left")
         page.keyboard.up.assert_awaited_once_with("Control")
+
+    def test_failed_cdp_press_does_not_leak_into_next_wheel(self):
+        from ok import Box
+        from ok.device.browser_cdp import Keyboard, Mouse
+
+        for failed_press, expected_releases in (
+            ("rawKeyDown", ["keyUp"]),
+            ("mousePressed", ["mouseReleased", "keyUp"]),
+        ):
+            with self.subTest(failed_press=failed_press):
+                task, page = self.make_task()
+                events = []
+
+                async def send(_method, params):
+                    events.append(params)
+                    if params["type"] == failed_press:
+                        raise RuntimeError("press failed")
+
+                page._session = SimpleNamespace(send=send)
+                page.keyboard = Keyboard(page)
+                page.mouse = Mouse(page, page.keyboard)
+                with (patch("src.cloud.input.sleep"), patch("ok.core.events.communicate.emit_draw_box"),
+                      self.assertRaisesRegex(RuntimeError, "press failed")):
+                    task.click_with_ctrl(Box(100, 200, 20, 20))
+                task.scroll_at_cursor(400)
+                releases = [e["type"] for e in events if e["type"] in ("keyUp", "mouseReleased")]
+                self.assertEqual(releases, expected_releases)
+                self.assertEqual(events[-1]["type"], "mouseWheel")
+                self.assertEqual((events[-1]["modifiers"], events[-1]["buttons"]), (0, 0))
+
+    def test_failed_release_preserves_press_error(self):
+        from ok import Box
+
+        for device in ("keyboard", "mouse"):
+            with self.subTest(device=device):
+                task, page = self.make_task()
+                control = getattr(page, device)
+                error = RuntimeError("press failed")
+                control.down.side_effect = error
+                control.up.side_effect = RuntimeError("release failed")
+                with (patch("ok.core.events.communicate.emit_draw_box"),
+                      self.assertLogs("src.cloud.input", level="ERROR"),
+                      self.assertRaises(RuntimeError) as raised):
+                    task.click_with_ctrl(Box(100, 200, 20, 20))
+                self.assertIs(raised.exception, error)
+                page.keyboard.up.assert_awaited_once_with("Control")
+                if device == "keyboard":
+                    page.mouse.down.assert_not_awaited()
+                else:
+                    page.mouse.up.assert_awaited_once_with(button="left")
+
+    def test_page_switch_before_press_sends_no_release(self):
+        import asyncio
+
+        from ok import Box, TaskDisabledException
+
+        task, page = self.make_task()
+        capture = task.executor.interaction.capture
+        replacement = Mock()
+
+        def switch_before_dispatch(coro):
+            capture.page = replacement
+            return asyncio.run(coro)
+
+        capture.run_in_loop = switch_before_dispatch
+        with self.assertRaises(TaskDisabledException):
+            task.click_with_ctrl(Box(100, 200, 20, 20))
+        page.keyboard.down.assert_not_awaited()
+        page.keyboard.up.assert_not_awaited()
+        self.assertEqual(replacement.mock_calls, [])
 
     def test_native_switch_during_danger_check_aborts(self):
         from ok import Box, TaskDisabledException
