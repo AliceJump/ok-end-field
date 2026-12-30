@@ -30,8 +30,9 @@ def install_cloud_device_patch():
         return
 
     from ok.device.DeviceManager import DeviceManager
-    from src.cloud.start_game import install_cloud_start_game
+
     from src.cloud.session import install_cloud_session_wait
+    from src.cloud.start_game import install_cloud_start_game
     from src.cloud.startup import install_cloud_launch_gate
     from src.patches.cloud_launch_ui_patch import install_cloud_launch_ui
     from src.patches.cloud_resolution_patch import install_cloud_resolution_settings

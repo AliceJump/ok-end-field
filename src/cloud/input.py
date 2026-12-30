@@ -100,7 +100,9 @@ def browser_mouse_return(interaction):
         yield
     finally:
         try:
-            should_restore = capture.page is page and capture.loop.is_running() and (page.mouse._x, page.mouse._y) != position
+            should_restore = (
+                capture.page is page and capture.loop.is_running() and (page.mouse._x, page.mouse._y) != position
+            )
             if should_restore:
                 # Let the streamed game process the release before moving away.
                 sleep(_MOUSE_RETURN_DELAY)

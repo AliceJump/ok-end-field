@@ -380,7 +380,9 @@ class TestOkScript3SkinAdaptation(unittest.TestCase):
             patch.dict(config["browser"], resolution=RESOLUTIONS[0]),
             patch.object(ConnectionPopover, "_refresh_device_state"),
             patch("src.patches.cloud_resolution_patch.cloud_browser_open", return_value=True),
-            patch("src.patches.cloud_resolution_patch.resize_cloud_browser", side_effect=[True, RuntimeError("resize")]),
+            patch(
+                "src.patches.cloud_resolution_patch.resize_cloud_browser", side_effect=[True, RuntimeError("resize")]
+            ),
             patch("src.patches.cloud_resolution_patch.apply_cloud_resolution", side_effect=apply),
             patch("PySide6.QtWidgets.QMessageBox.warning"),
         ):
@@ -419,7 +421,10 @@ class TestOkScript3SkinAdaptation(unittest.TestCase):
             patch.object(popover, "_refresh_device_state"),
             patch("src.patches.cloud_resolution_patch.cloud_browser_open", return_value=True),
             patch("src.patches.cloud_resolution_patch.resize_cloud_browser", return_value=True) as resize,
-            patch("src.patches.cloud_resolution_patch.apply_cloud_resolution", side_effect=lambda *args: next(save_results)) as save,
+            patch(
+                "src.patches.cloud_resolution_patch.apply_cloud_resolution",
+                side_effect=lambda *args: next(save_results),
+            ) as save,
             patch("PySide6.QtWidgets.QMessageBox.warning") as warning,
         ):
             combo.setCurrentIndex(target)
