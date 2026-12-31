@@ -4167,3 +4167,9 @@ msgstr "La resolución actual se ha aplicado, pero no se pudo guardar la configu
 
 msgid "云游戏分辨率调整超时，请重新选择分辨率"
 msgstr "Se agotó el tiempo para ajustar la resolución del juego en la nube. Vuelve a seleccionarla."
+
+msgid "清理百科红点"
+msgstr "Leer entradas pendientes de la enciclopedia"
+
+msgid "自动阅读终末地百科中的未读词条。"
+msgstr "Lee automáticamente las entradas pendientes de la enciclopedia de Endfield."

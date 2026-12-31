@@ -1259,6 +1259,12 @@
       "file_name": "77.png",
       "width": 2560,
       "height": 1440
+    },
+    {
+      "id": 256,
+      "file_name": "wiki_home.png",
+      "width": 1920,
+      "height": 1080
     }
   ],
   "annotations": [
@@ -5472,6 +5478,19 @@
       ],
       "area": 8568,
       "iscrowd": 0
+    },
+    {
+      "id": 332,
+      "image_id": 256,
+      "category_id": 310,
+      "bbox": [
+        1827,
+        21,
+        45,
+        45
+      ],
+      "area": 2025,
+      "iscrowd": 0
     }
   ],
   "categories": [
@@ -7018,6 +7037,11 @@
     {
       "id": 309,
       "name": "monthly_card3",
+      "supercategory": ""
+    },
+    {
+      "id": 310,
+      "name": "wiki_exit",
       "supercategory": ""
     }
   ]

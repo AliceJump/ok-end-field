@@ -170,6 +170,7 @@ config = {
         ["src.tasks.onetime.TakeDeliveryTask", "TakeDeliveryTask"],
         ["src.tasks.onetime.WarehouseTransferTask", "WarehouseTransferTask"],
         ["src.tasks.onetime.MatrixCleanTask", "MatrixCleanOnceTask"],
+        ["src.tasks.onetime.ReadWikiTask", "ReadWikiTask"],
         ["src.tasks.onetime.DeliveryTask", "DeliveryTask"],
         ["src.tasks.onetime.BattleTask", "BattleTask"],
         ["src.tasks.onetime.DemoDrawTask", "DemoDrawTask"],

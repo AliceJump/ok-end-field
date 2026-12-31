@@ -4029,3 +4029,9 @@ msgstr "The current resolution was applied, but the settings could not be saved.
 
 msgid "云游戏分辨率调整超时，请重新选择分辨率"
 msgstr "Cloud game resolution adjustment timed out. Select the resolution again."
+
+msgid "清理百科红点"
+msgstr "Mark Database entries as read"
+
+msgid "自动阅读终末地百科中的未读词条。"
+msgstr "Automatically read unread entries in the Endfield Database."

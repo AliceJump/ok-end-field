@@ -1,0 +1,31 @@
+{
+    "SceneEnterMenuWiki": {
+        "desc": "从大世界打开菜单总列表",
+        "recognition": {
+            "type": "TemplateMatch",
+            "param": {
+                "roi": [-200, 0, 200, 200],
+                "template": "terminal_enter"
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": {"custom_action": "AutoAltClickAction"}
+        },
+        "next": ["MenuListEnterMenuWiki"]
+    },
+    "MenuListEnterMenuWiki": {
+        "desc": "从菜单列表进入百科菜单",
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [-400, 0, 400, 720],
+                "expected": ["百科", "(?i)Database", "Wiki", "백과"]
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": {"custom_action": "SceneManagerMenuListClickItemAction"}
+        }
+    }
+}

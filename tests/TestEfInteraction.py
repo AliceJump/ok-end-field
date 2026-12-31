@@ -2,12 +2,34 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import MagicMock, call, patch
 
+import win32api
 import win32con
 
 from src.interaction.EfInteraction import EfInteraction, hold_native_ctrl
 
 
 class TestEfInteraction(unittest.TestCase):
+    @patch("src.interaction.EfInteraction.win32api.SetCursorPos")
+    @patch("src.interaction.EfInteraction.SetCursorPos")
+    @patch("src.interaction.EfInteraction.GetCursorPos", return_value=(10, 20))
+    def test_swipe_holds_left_button_and_releases_at_destination(self, _cursor, restore, move):
+        interaction = EfInteraction.__new__(EfInteraction)
+        interaction.try_activate = MagicMock()
+        interaction.capture = MagicMock()
+        interaction.capture.get_abs_cords.side_effect = lambda x, y: (x + 10, y + 20)
+        interaction.update_mouse_pos = MagicMock(side_effect=lambda x, y, *_: win32api.MAKELONG(x, y))
+        interaction.post = MagicMock()
+
+        interaction.swipe(700, 400, 700, 200, duration=0.05)
+
+        messages = interaction.post.call_args_list
+        self.assertIn(call(win32con.WM_LBUTTONDOWN, win32con.MK_LBUTTON, win32api.MAKELONG(700, 400)), messages)
+        end_pos = win32api.MAKELONG(700, 200)
+        self.assertIn(call(win32con.WM_MOUSEMOVE, win32con.MK_LBUTTON, end_pos), messages)
+        self.assertEqual(messages[-1], call(win32con.WM_LBUTTONUP, 0, end_pos))
+        move.assert_called_with((710, 220))
+        restore.assert_called_once_with((10, 20))
+
     @patch("src.interaction.EfInteraction.win32api.keybd_event")
     def test_native_ctrl_releases_after_normal_or_exceptional_exit(self, event):
         for fail in (False, True):
