@@ -13,7 +13,7 @@ from ok.feature.FeatureSet import FeatureSet
 
 from src.image.stability import perceptual_hash
 
-RESOURCE_DIR = Path(__file__).resolve().parents[3] / "assets/maaend"
+RESOURCE_DIR = Path(__file__).resolve().parents[3] / "assets/maalike"
 HEIGHT = 720
 
 
@@ -86,7 +86,7 @@ def _connected_colors(frame, roi, params):
     ]
 
 
-class MaaEndMixin:
+class MaaLikeMixin:
     """仅解释受信任的本地资源，截图、OCR、动作和暂停均由宿主任务管理。"""
 
     @cached_property
@@ -278,10 +278,9 @@ class MaaEndMixin:
         self.sleep(node["post_delay"] / 1000)
         return ActionDetail(entry, kind, Rect(*box), success)
 
-    def run_task(self, entry, pipeline_override=None, *, timeout=300):
+    def run_task(self, entry, pipeline_override=None):
         """按 next 顺序在同一帧上选择分支，JumpBack 子流程结束后重新识别父节点的 next。"""
         nodes = self._pipeline(pipeline_override)
-        deadline = self.active_time() + timeout
         parent = {"next": [entry]}
         parents, results = [], []
         last_match, repeats = None, 0
@@ -295,15 +294,15 @@ class MaaEndMixin:
                     return ref, recognition, perceptual_hash(frame, hash_size=16)
             return None
 
-        while (remaining := deadline - self.active_time()) > 0:
+        while True:
             interval = parent.get("rate_limit", self._maa_defaults["rate_limit"]) / 1000
             choice = self.wait_until(
                 choose,
-                time_out=min(remaining, parent.get("timeout", 10000) / 1000),
+                time_out=parent.get("timeout", 10000) / 1000,
                 settle_time=0,
                 post_action=lambda delay=interval: self.sleep(delay),
             )
-            if not choice or self.active_time() >= deadline:
+            if not choice:
                 break
             ref, recognition, frame_hash = choice
             name = recognition.name
@@ -315,7 +314,7 @@ class MaaEndMixin:
             last_match = current
             if ref.startswith("[JumpBack]"):
                 parents.append(parent)
-            self.logger.info(f"MaaEnd {name} {recognition.box}")
+            self.logger.info(f"MaaLike {name} {recognition.box}")
             action = self.run_action(name, recognition.box, pipeline_override=pipeline_override)
             if not action.success:
                 raise RuntimeError(f"{name} 执行动作失败")

@@ -1,10 +1,10 @@
 from qfluentwidgets import FluentIcon
 
 from src.core.BaseEfTask import BaseEfTask
-from src.tasks.mixin.MaaEndMixin import MaaEndMixin
+from src.tasks.mixin.MaaLikeMixin import MaaLikeMixin
 
 
-class ReadWikiTask(MaaEndMixin, BaseEfTask):
+class ReadWikiTask(MaaLikeMixin, BaseEfTask):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.name = "清理百科红点"

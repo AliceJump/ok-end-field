@@ -6,7 +6,7 @@ import numpy as np
 from ok.feature.Box import Box
 from ok.task.exceptions import TaskDisabledException
 
-from src.tasks.mixin.MaaEndMixin import RESOURCE_DIR, MaaEndMixin
+from src.tasks.mixin.MaaLikeMixin import RESOURCE_DIR, MaaLikeMixin
 
 
 def screen(icon=None, x=1210, y=6):
@@ -27,7 +27,7 @@ def badge(frame, x, y):
     cv2.circle(frame, (x, y), 6, (0, 119, 255), -1)
 
 
-class ReplayTask(MaaEndMixin, Mock):
+class ReplayTask(MaaLikeMixin, Mock):
     """用模拟的宿主输入回放百科页面。"""
 
 
@@ -51,6 +51,8 @@ class TestReadWikiTask(unittest.TestCase):
         remaining = iter(frames)
 
         def advance(*args, **kwargs):
+            # 模拟连续阅读超过五分钟，每个节点仍能及时命中。
+            self.host.active_time.return_value += 60
             self.host.frame = next(remaining, None)
 
         advance()
