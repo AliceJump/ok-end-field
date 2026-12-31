@@ -19,10 +19,13 @@ class TestEfInteraction(unittest.TestCase):
                 else:
                     with hold_native_ctrl():
                         pass
-                self.assertEqual(event.call_args_list, [
-                    call(win32con.VK_CONTROL, 0, 0, 0),
-                    call(win32con.VK_CONTROL, 0, win32con.KEYEVENTF_KEYUP, 0),
-                ])
+                self.assertEqual(
+                    event.call_args_list,
+                    [
+                        call(win32con.VK_CONTROL, 0, 0, 0),
+                        call(win32con.VK_CONTROL, 0, win32con.KEYEVENTF_KEYUP, 0),
+                    ],
+                )
 
     @patch("src.interaction.EfInteraction.win32api.keybd_event", side_effect=OSError("down failed"))
     def test_native_ctrl_failed_press_does_not_release(self, event):
@@ -35,8 +38,9 @@ class TestEfInteraction(unittest.TestCase):
         from src.core.base_mixin.runtime_mixin import RuntimeMixin
 
         task = RuntimeMixin()
-        task.executor = SimpleNamespace(device_manager=SimpleNamespace(
-            get_preferred_device=lambda: {"device": "windows"}), interaction=object())
+        task.executor = SimpleNamespace(
+            device_manager=SimpleNamespace(get_preferred_device=lambda: {"device": "windows"}), interaction=object()
+        )
         task.scroll_at_cursor(-266)
         scroll.assert_called_once_with(-266)
 
