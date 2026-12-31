@@ -209,7 +209,7 @@ class EndfieldCombatTab(Tab):
         data = load_overrides()
         return data.get("accounts", {}).get(target.account_key, {}).get(task_storage_name(target.task), {})
 
-    def _select_target(self, index: int, *, refresh: bool = False):
+    def _select_target(self, index: int, refresh: bool = False):
         if not 0 <= index < len(self._targets):
             return
         # A running invocation may block persistence, so keep its pending buffer intact.
