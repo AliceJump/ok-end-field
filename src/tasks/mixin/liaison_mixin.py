@@ -171,7 +171,9 @@ class LiaisonMixin(NavigationMixin):
             self.sleep(0.5)
         self.log_info("舰桥提示已经消失，等待信赖弹窗并消失")
         start_time = self.active_time()
-        if self.wait_ocr(match=self.lang.daily_liaison_mixin.k_933056f0, box=self.box.left, time_out=5):
+        if self.wait_ocr(
+            match=self.lang.daily_liaison_mixin.k_933056f0, box=self.box.left, time_out=5, fresh_region=False
+        ):
             while self.ocr(match=self.lang.daily_liaison_mixin.k_933056f0, box=self.box.left):
                 if self.active_time() - start_time > 10:
                     self.log_info("等待 '信赖' 弹窗超时，本轮准备失败")

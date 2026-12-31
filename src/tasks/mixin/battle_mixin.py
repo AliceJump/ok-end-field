@@ -1684,7 +1684,11 @@ class BattleMixin(BaseEfTask):
 
         def challenge_state():  # 每步移动后同时检查触碰提示和战斗状态
             prompt = self.wait_ocr(  # 等待提示并刷新画面
-                match=self.lang.daily_battle_mixin.k_4cc61900, time_out=1, box=self.box.bottom_right, log=True
+                match=self.lang.daily_battle_mixin.k_4cc61900,
+                time_out=1,
+                box=self.box.bottom_right,
+                log=True,
+                fresh_region=False,
             )
             if self.in_combat():  # 使用 OCR 等待后的画面，已开战时不重复交互
                 return "combat"  # 区分战斗和触碰提示

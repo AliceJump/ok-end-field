@@ -36,6 +36,7 @@ class DailyRewardTask(Common):
             match=self.lang.daily_routine_mixin.k_39d12e73_1,
             box=self.box.right,
             time_out=5,
+            fresh_region=False,  # 未命中时在同帧检查额外奖励
         )
 
         if result := self.find_one(feature=fL.claim_gift, box=self.box.left, threshold=0.8):

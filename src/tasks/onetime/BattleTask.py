@@ -408,7 +408,10 @@ class BattleTask(Common, MapMixin, ZipLineMixin, BattleMixin):
         unit_day = self.lang.daily_battle_mixin.k_unit_day
         unit_hour = self.lang.daily_battle_mixin.k_unit_hour
         validity_pattern = re.compile(rf"\d+({re.escape(unit_day)}|{re.escape(unit_hour)})")
-        box_list = self.wait_ocr(x=0.20, y=0.45, to_x=0.88, to_y=0.66, match=validity_pattern, log=True)
+        # 有效期和下方数量要从同一帧读取。
+        box_list = self.wait_ocr(
+            x=0.20, y=0.45, to_x=0.88, to_y=0.66, match=validity_pattern, log=True, fresh_region=False
+        )
         if not box_list:
             self.log_warning("未找到应急理智加强剂，剩余时效未识别")
         else:

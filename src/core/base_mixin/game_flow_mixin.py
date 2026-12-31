@@ -610,7 +610,8 @@ class GameFlowMixin:
             if expected_text in current[0].name or target_area in current[0].name:  # 已确认目标地区
                 self.log_info(f"[delivery-area] 已确认当前地区={current[0].name}，目标={target_area}")
                 return True  # 切换完成
-            if self.wait_click_ocr(match=target_matcher, box=menu_box, time_out=1, after_sleep=5):  # 等待并选择目标地区
+            # 目标未命中时，下一步用同帧检查菜单是否仍展开。
+            if self.wait_click_ocr(match=target_matcher, box=menu_box, time_out=1, after_sleep=5, fresh_region=False):
                 self.log_info(f"[delivery-area] 已点击目标={target_area}，等待底部地区确认")
                 return False  # 下一帧确认切换结果
             if self.ocr(match=area_matchers, box=menu_box):  # 菜单仍展开但目标未识别
