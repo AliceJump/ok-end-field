@@ -13,6 +13,9 @@ class ReadWikiTask(MaaEndMixin, BaseEfTask):
         self.description = "从大世界或终末地百科首页开始，自动阅读未读词条并退出百科。"
 
     def run(self):
+        if not self.active_and_send_mouse_delta(0, 0, activate=True, only_activate=True):
+            self.mark_task_failure("无法激活游戏窗口", self.name)
+            return False
         self.log_info("开始清理百科红点")
         try:
             self.run_task("WikiReadAll")
