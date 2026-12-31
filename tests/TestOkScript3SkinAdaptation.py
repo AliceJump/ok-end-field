@@ -1605,6 +1605,15 @@ class TestOkScript3SkinAdaptation(unittest.TestCase):
         b_max.setText("Run")
         self.assertEqual(b_max.maximumWidth(), h)
 
+    def test_trigger_run_does_not_broadcast_global_task_events(self):
+        with patch.object(qt_communicate.task, "emit") as emit:
+            task = _SampleTriggerTask()
+            task._executor.current_task = task
+            task.running = True
+            emit.reset_mock()
+            task.run()
+            emit.assert_not_called()
+
     def test_task_card_recovers_after_pending_is_silently_cleared(self):
         from ok.ui.qt.tasks.TaskCard import TaskCard
 
