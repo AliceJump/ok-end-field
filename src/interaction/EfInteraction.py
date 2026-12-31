@@ -144,7 +144,7 @@ class EfInteraction(PostMessageInteraction):
         self._mouse_button_down = False
 
     def swipe(self, x1, y1, x2, y2, duration=500, settle_time=0):
-        """沿用 ok-script 的拖动轨迹，显式按住左键，在最后一次移动的位置松开。"""
+        """左键拖动到终点。按 ok-script 交互层约定，duration 用毫秒，settle_time 用秒。"""
 
         def move_held(x, y):
             win32api.SetCursorPos(self.capture.get_abs_cords(x, y))

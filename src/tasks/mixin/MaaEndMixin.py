@@ -237,6 +237,34 @@ class MaaEndMixin:
                 raise
         raise NotImplementedError(f"不支持的动作 {params.get('custom_action', kind)}")
 
+    def _wait_freezes(self, wait):
+        """按 Pipeline 的毫秒参数比较目标区域，超时只结束等待。"""
+        duration = wait["time"] / 1000
+        if duration <= 0:
+            return
+        interval = min(duration, wait.get("rate_limit", 1000) / 1000)
+        timeout = wait.get("timeout", 20000) / 1000
+        threshold = wait.get("threshold", 0.95)
+        x, y, w, h = wait["target"]
+
+        def capture():
+            return self._frame(self.next_frame())[y : y + h, x : x + w].copy()
+
+        reference = capture()
+        start = stable_since = self.active_time()
+        while self.active_time() - start < timeout:
+            self.sleep(interval)
+            current = capture()
+            if not current.size or current.shape != reference.shape:
+                return
+            score = cv2.matchTemplate(current, reference, cv2.TM_CCOEFF_NORMED)[0, 0]
+            if score < threshold:
+                reference = current
+                stable_since = self.active_time()
+            elif self.active_time() - stable_since >= duration:
+                return
+        self.log_info("等待画面稳定超时，继续识别")
+
     def run_action(self, entry, box=(0, 0, 0, 0), reco_detail="", pipeline_override=None):
         """执行单个节点的动作，box 与 run_recognition 的返回值使用同一坐标系。"""
         if reco_detail:
@@ -246,10 +274,7 @@ class MaaEndMixin:
         self.sleep(node["pre_delay"] / 1000)
         success = self._act(kind, params, box) is not False
         if wait := node.get("post_wait_freezes"):
-            scale = self.height / HEIGHT
-            region = Box(*(round(v * scale) for v in wait["target"]))
-            if not self.wait_ui_stable(box=region, stable_time=wait["time"] / 1000, refresh_interval=0.04):
-                raise TimeoutError(f"{entry} 等待画面稳定超时")
+            self._wait_freezes(wait)
         self.sleep(node["post_delay"] / 1000)
         return ActionDetail(entry, kind, Rect(*box), success)
 

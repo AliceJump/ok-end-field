@@ -47,6 +47,7 @@ class TestReadWikiTask(unittest.TestCase):
 
     def replay(self, *frames):
         # 每次输入后才切换画面。同一轮所有候选识别都必须使用同一帧。
+        self.host._wait_freezes = Mock()
         remaining = iter(frames)
 
         def advance(*args, **kwargs):
@@ -59,6 +60,15 @@ class TestReadWikiTask(unittest.TestCase):
         detail = self.host.run_task("WikiReadAll")
         self.assertIsNone(self.host.frame)
         return [step.name for step in detail.nodes]
+
+    def test_wait_timeout_does_not_fail_swipe(self):
+        self.host.active_time.side_effect = [0, 0, 0.05, 0.06]
+        self.host.next_frame.side_effect = [screen("ReadWiki/WikiNextPage", 756, 675), screen()]
+        wait = {"time": 50, "target": [756, 675, 30, 11], "timeout": 60, "threshold": 0.95}
+        result = self.host.run_action("WikiNextPage", pipeline_override={"WikiNextPage": {"post_wait_freezes": wait}})
+        self.assertTrue(result.success)
+        self.host.log_info.assert_called_once()
+        self.host.swipe.assert_called_once_with(700, 400, 700, 200, duration=0.5, settle_time=0.2, after_sleep=0)
 
     def test_world_menu_and_no_unread_at_1080p(self):
         world = self.feature_screen("terminal_enter", 1215, 19)
