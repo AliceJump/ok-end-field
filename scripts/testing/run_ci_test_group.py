@@ -21,6 +21,7 @@ TEST_GROUPS: dict[str, tuple[str, tuple[str, ...]]] = {
             "TestAccountOverrideMixin.py",
             "TestAccountScopeStore.py",
             "TestLoginMixin.py",
+            "TestSwitchOtherAccountTask.py",
         ),
     ),
     "config-task-ui": (
@@ -258,6 +259,7 @@ TEST_GROUPS: dict[str, tuple[str, tuple[str, ...]]] = {
             "TestNoFrameTaskPatch.py",
             "TestOkWin32GdiPointPatch.py",
             "TestProcessExecutePatch.py",
+            "TestScreenRatios.py",
             "TestScreenshotSidecar.py",
         ),
     ),
