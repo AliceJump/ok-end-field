@@ -34,6 +34,7 @@ from src.core.global_config_store import (
     get_global_config,
 )
 from src.icons import Icons
+from src.patches.task_config_lock_patch import watch_trigger_lock
 from src.tasks.account.account_scope_store import (
     get_account_map_content,
     load_overrides,
@@ -764,13 +765,14 @@ class AccountConfigTab(CustomTab):
         self.clear_task_override_button.setEnabled(enabled)
         self.clear_account_override_button.setEnabled(enabled)
 
-    def _on_task_state_changed(self, _):
+    def _on_task_state_changed(self, _=None):
         task = self.current_task
         self._set_current_task_editor_enabled(not bool(task and task.running))
 
     def render_task_editor(self):
         """Render the task configuration editor for the currently selected account and task."""
         self._hide_task_editor()
+        watch_trigger_lock(self, None, AccountConfigTab._on_task_state_changed)
         self.current_virtual_config = None
         self.current_task = None
         self.current_account_key = ""
@@ -857,6 +859,7 @@ class AccountConfigTab(CustomTab):
         self.current_editable_keys = editable_keys
         self.current_original_values = copy.deepcopy(dict(card.config))
         self.current_editor_card = card
+        watch_trigger_lock(self, task, AccountConfigTab._on_task_state_changed)
         self._set_current_task_editor_enabled(not bool(task.running))
 
     def _apply_current_task_override(self, cleanup_blacklist: bool = False) -> bool:
