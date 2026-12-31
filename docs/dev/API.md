@@ -129,7 +129,7 @@ def find_one(
 - `feature=` 是 `feature_name=` 的别名。
 - `find_feature` 接受单个特征或 `list/tuple`；每个名称都会先经过分辨率适配。
 - 返回语义沿用框架：`find_feature` 返回结果列表，`find_one` 返回首个结果或空值。
-- 未显式传 `box` 时，框架可使用 `assets/coco_annotations.json` 的标注区域及 `src/config.py` 中的默认 variance/threshold。
+- 未显式传 `box` 时，框架可使用 `assets/templates/` 文件名中的位置和切图尺寸及 `src/config.py` 中的默认 variance/threshold。
 
 ```python
 from src.data.FeatureList import FeatureList as fL

@@ -110,7 +110,7 @@ def _make_features():
     settings = config["template_matching"]
     return FeatureSet(
         False,
-        settings["coco_feature_json"],
+        settings.get("coco_feature_json"),
         settings.get("default_horizontal_variance", 0.002),
         settings.get("default_vertical_variance", 0.002),
         settings.get("default_threshold", 0.8),

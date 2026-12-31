@@ -93,7 +93,7 @@ _ADMIN_COMBO_VARIANTS = {
 _COMBO_TEAM_PROBE_MAX_AGE = 2.5
 
 # ── 切人图标（main_char 箭头）搜索框组：判定当前是第几个角色 ──────────────
-# 数据来源：ok_templates 子模块标注（基准分辨率 1920x1080）。
+# 数据来源：ok_templates 目录中的标注（基准分辨率 1920x1080）。
 # main_char 箭头标注框为 (80, 898, 8, 16)，指向编队槽位上方的当前角色；
 # 出现位置与 battle_icon 槽位一一平行（battle_icon 标注框 y=927、
 # w=37、h=46，x 槽位 57/173/290/407），x 公差 = (407-57)/3 ≈ 116.67px，

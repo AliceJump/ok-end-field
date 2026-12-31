@@ -16,6 +16,7 @@ from src.tasks.mixin.parallel_navigation_detection import (
     NavigationDetection,
     NavigationFrame,
     _clone_ocr,
+    create_navigation_detectors,
 )
 from src.tasks.mixin.search_mixin import SearchMixin
 from tests.TestNavigationMixin import NavigationMixin
@@ -23,6 +24,28 @@ from tests.TestNavigationMixin import NavigationMixin
 
 def detection(x=7):
     return SimpleNamespace(x=x, y=5, width=2, height=2)
+
+
+class TestNavigationTemplates(unittest.TestCase):
+    def test_marker_uses_split_templates_without_coco(self):
+        from ok.feature.FeatureSet import FeatureSet
+
+        from src.config import config
+
+        features = FeatureSet(False, None, **config["template_matching"])
+        task = Mock()
+        task.executor.feature_set = features
+        task.executor.config = {}
+        task.executor.text_fix = {}
+        task.get_feature_by_resolution.side_effect = str
+        name = "gather_icon_out_map"
+        with patch("src.tasks.mixin.parallel_navigation_detection._clone_ocr", return_value=(None, [])):
+            _, marker = create_navigation_detectors(task, "", [name], None, None)
+
+        frame = np.zeros((1080, 1920, 3), np.uint8)
+        icon = features.get_feature_by_name(frame, name)
+        frame[icon.y : icon.y + icon.height, icon.x : icon.x + icon.width] = icon.mat
+        self.assertEqual(marker._detect(frame)[0].name, name)
 
 
 class _Task:

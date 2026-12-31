@@ -179,6 +179,7 @@ def create_navigation_detectors(task, target, nav, target_box, nav_box):
         feature_processor=deepcopy(original.feature_processor),
         hcenter_features=list(original.hcenter_features),
         vcenter_features=list(original.vcenter_features),
+        template_folder=original.template_folder,
     )
     names = [task.get_feature_by_resolution(name) for name in (nav if isinstance(nav, (list, tuple)) else [nav])]
 

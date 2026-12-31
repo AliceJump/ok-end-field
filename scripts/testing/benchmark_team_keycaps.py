@@ -80,7 +80,9 @@ def main():
     logging.disable(logging.CRITICAL)
     cv2.setNumThreads(1)
     baseline = load_baseline(args.baseline)
-    features = FeatureSet(False, str(ROOT / "assets/coco_annotations.json"), 0.002, 0.002, default_threshold=0.8)
+    features = FeatureSet(
+        False, None, 0.002, 0.002, default_threshold=0.8, template_folder=str(ROOT / "assets/templates")
+    )
     paths = sorted(args.assets.glob("*.png"))
     if not paths:
         parser.error("--assets contains no PNG screenshots")

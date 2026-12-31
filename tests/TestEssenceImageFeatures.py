@@ -3,86 +3,75 @@ import unittest
 from pathlib import Path
 
 import cv2
-from ok.feature.FeatureSet import FeatureSet
+import numpy as np
+from ok.feature.FeatureSet import FeatureSet, crop_filename
+
+from src.config import config
+from src.data.FeatureList import FeatureList
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
 class TestEssenceImageFeatures(unittest.TestCase):
-    def test_essence_features_can_be_found_in_assets_images(self):
-        repo_root = Path(__file__).resolve().parents[1]
-        coco_path = repo_root / "assets" / "coco_annotations.json"
-        self.assertTrue(coco_path.exists(), f"Missing {coco_path}")
+    def test_split_templates_cover_feature_list(self):
+        settings = config["template_matching"]
+        folder = ROOT / settings["template_folder"]
+        features = FeatureSet(False, None, **settings)
+        self.assertTrue(features.process_data())
+        self.assertCountEqual(features.feature_dict.keys(), [label.value for label in FeatureList])
+        self.assertEqual(len(list(folder.glob("*.png"))), len(FeatureList))
+        self.assertFalse((folder.parent / "coco_annotations.json").exists())
 
-        coco = json.loads(coco_path.read_text(encoding="utf-8"))
-        categories = coco.get("categories", [])
-        images = {img["id"]: img for img in coco.get("images", [])}
-        annotations = coco.get("annotations", [])
+    def test_export_matches_source_annotations(self):
+        source = ROOT / "ok_templates"
+        data = json.loads((source / "coco_annotations.json").read_text(encoding="utf-8"))
+        images = {image["id"]: image for image in data["images"]}
+        names = {category["id"]: category["name"] for category in data["categories"]}
+        folder = ROOT / config["template_matching"]["template_folder"]
+        expected = []
+        annotations = {}
+        for annotation in data["annotations"]:
+            annotations.setdefault(annotation["image_id"], []).append(annotation)
+        for image_id, boxes in annotations.items():
+            image = images[image_id]
+            frame = cv2.imdecode(np.fromfile(source / image["file_name"], np.uint8), cv2.IMREAD_COLOR)
+            height, width = frame.shape[:2]
+            self.assertEqual((width, height), (image["width"], image["height"]), image["file_name"])
+            for annotation in boxes:
+                name = names[annotation["category_id"]]
+                x, y, w, h = annotation["bbox"]
+                filename = crop_filename(name, width, height, round(x), round(y))
+                expected.append(filename)
+                crop = frame[round(y) : round(y + h), round(x) : round(x + w)]
+                if name.startswith("box_"):
+                    crop = np.full_like(crop, 255)
+                exported = cv2.imdecode(np.fromfile(folder / filename, np.uint8), cv2.IMREAD_COLOR)
+                np.testing.assert_array_equal(exported, crop, err_msg=filename)
+        self.assertCountEqual(expected, [path.name for path in folder.glob("*.png")])
 
-        id_by_name = {c["name"]: c["id"] for c in categories}
+    def test_release_excludes_template_sources(self):
+        entries = (ROOT / "deploy.txt").read_text(encoding="utf-8").splitlines()
+        paths = {Path(line.strip()) for line in entries if line.strip() and not line.lstrip().startswith("#")}
+        self.assertIn(Path("assets"), paths)
+        self.assertNotIn(Path("."), paths)
+        self.assertFalse(any(path.is_relative_to("ok_templates") for path in paths))
 
-        required = {"essence_ui_marker", "essence_locked", "essence_unlocked"}
-        for name in required:
-            self.assertIn(name, id_by_name, f"Missing category {name} in assets/coco_annotations.json")
-
-        gold_names = sorted(n for n in id_by_name if n.startswith("essence_quality_gold"))
-        self.assertGreaterEqual(
-            len(gold_names), 1, "Missing any essence_quality_gold* category in assets/coco_annotations.json"
-        )
-
-        # compress_copy_coco() requires exactly 1 box per category (global unique)
-        for name in sorted(required) + gold_names:
-            cid = id_by_name[name]
-            boxes = [a for a in annotations if a.get("category_id") == cid]
-            self.assertEqual(
-                len(boxes),
-                1,
-                f"Category {name} must have exactly 1 annotation box, got {len(boxes)}",
-            )
-
-        fs = FeatureSet(str(repo_root / "assets"), str(coco_path), 1, 1)
-        threshold = 0.75
-
-        def load_image_for_category(category_name: str):
-            cid = id_by_name[category_name]
-            ann = next(a for a in annotations if a.get("category_id") == cid)
-            image_id = ann["image_id"]
-            self.assertIn(image_id, images, f"Missing image_id={image_id} for category {category_name}")
-            rel = images[image_id]["file_name"]
-            img_path = repo_root / "assets" / rel
-            self.assertTrue(img_path.exists(), f"Missing image file {img_path} for category {category_name}")
-            mat = cv2.imread(str(img_path), cv2.IMREAD_COLOR)
-            self.assertIsNotNone(mat, f"Failed to read {img_path}")
-            return mat
-
-        for name in sorted(required) + gold_names:
-            mat = load_image_for_category(name)
-            h, w = mat.shape[:2]
-            matches = fs.find_one_feature(
-                mat,
-                name,
-                threshold=threshold,
-                x=0,
-                y=0,
-                to_x=w,
-                to_y=h,
-            )
-            self.assertIsNotNone(matches, f"find_one_feature returned None for {name}")
-            if isinstance(matches, list):
-                box = max(
-                    matches,
-                    key=lambda b: float(getattr(b, "confidence", 0.0)),
-                    default=None,
-                )
-            else:
-                box = matches
-            self.assertIsNotNone(box, f"find_one_feature returned empty list for {name}")
-            self.assertGreater(getattr(box, "width", 0), 0, f"Invalid width for {name}: {box}")
-            self.assertGreater(getattr(box, "height", 0), 0, f"Invalid height for {name}: {box}")
-            self.assertGreaterEqual(
-                float(getattr(box, "confidence", 0.0)),
-                threshold,
-                f"Low confidence for {name}: {getattr(box, 'confidence', None)}",
-            )
-
-
-if __name__ == "__main__":
-    unittest.main()
+    def test_essence_features_match_at_exported_positions(self):
+        settings = config["template_matching"]
+        folder = ROOT / settings["template_folder"]
+        features = FeatureSet(False, None, **settings)
+        gold = [label.value for label in FeatureList if label.value.startswith("essence_quality_gold")]
+        self.assertTrue(gold)
+        for name in ["essence_ui_marker", "essence_locked", "essence_unlocked", *gold]:
+            with self.subTest(name=name):
+                (path,) = folder.glob(f"{name}_[0-9]*x[0-9]*_*.png")
+                _, size, left, top = path.stem.rsplit("_", 3)
+                width, height = map(int, size.split("x"))
+                x, y = int(left), int(top)
+                crop = cv2.imdecode(np.fromfile(path, np.uint8), cv2.IMREAD_COLOR)
+                frame = np.zeros((height, width, 3), np.uint8)
+                frame[y : y + crop.shape[0], x : x + crop.shape[1]] = crop
+                hits = features.find_one_feature(frame, name, threshold=0.75)
+                self.assertTrue(hits)
+                hit = max(hits, key=lambda box: box.confidence)
+                self.assertEqual((hit.x, hit.y), (x, y))
