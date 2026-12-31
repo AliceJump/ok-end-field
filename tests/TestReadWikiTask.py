@@ -75,7 +75,7 @@ class TestReadWikiTask(unittest.TestCase):
     def test_world_menu_and_no_unread_at_1080p(self):
         world = self.feature_screen("terminal_enter", 1215, 19)
         menu = screen()
-        home = self.feature_screen("close_white")
+        home = self.feature_screen("wiki_exit")
         self.host.width, self.host.height = 1920, 1080
 
         def ocr(*, frame, box, match):
@@ -100,7 +100,7 @@ class TestReadWikiTask(unittest.TestCase):
 
     def test_open_wiki_skips_selected_row_reads_pages_and_scrolls(self):
         self.host.ocr.return_value = [Box(35, 16, 110, 20)]
-        home = self.feature_screen("close_white")
+        home = self.feature_screen("wiki_exit")
         unread = home.copy()
         badge(unread, 600, 310)
         back = screen("ReadWiki/WikiBackButton")
@@ -147,7 +147,7 @@ class TestReadWikiTask(unittest.TestCase):
         self.assertEqual(self.host.click.call_count, 3)
 
     def test_unknown_page_with_close_button_does_not_click(self):
-        self.host.frame = self.feature_screen("close_white")
+        self.host.frame = self.feature_screen("wiki_exit")
         with self.assertRaisesRegex(TimeoutError, "WikiOnHomePage"):
             self.host.run_task("WikiReadAll")
         self.host.click.assert_not_called()

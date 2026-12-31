@@ -4,7 +4,7 @@
 
 **已有模板不要重复放进 `assets/patterns/`。** 接入或更新流程时，先检查 `assets/templates/` 和 `assets/patterns/`。框架模板直接在 Pipeline 的 `template` 字段填写特征名，已有独立模板填写相对路径。只有现有模板无法复用时，才按任务目录添加缺少的图片，并注明来源。
 
-- `pipeline/ReadWiki.json` 改用现有的 `close_white`，菜单入口复用 `terminal_enter`。列表底部提示和翻页共用 `WikiNextPage.png`。保留 JSONC 注释和 720p 坐标。
+- `pipeline/ReadWiki.json` 使用百科首页标注的 `wiki_exit`，菜单入口复用 `terminal_enter`。列表底部提示和翻页共用 `WikiNextPage.png`。保留 JSONC 注释和 720p 坐标。
 - `default_pipeline.json` 和 [三张百科模板](../patterns/ReadWiki) 来自上述版本的同名文件，图片原目录为 `image/ReadWiki/`。
 - `pipeline/SceneMenu.json` 由 ok-ef 改编自上游 `pipeline/SceneManager/SceneMenu.json` 中的 `__ScenePrivateWorldEnterMenuList` 和 `__ScenePrivateMenuListEnterMenuWiki`。任务先调用 `ensure_main()` 回到大世界，再打开百科。清理结束后由 Pipeline 的 `WikiExitButton` 点击关闭按钮。
 

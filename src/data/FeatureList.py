@@ -285,6 +285,7 @@ class FeatureList(StrEnum):
     weapon_quota = "weapon_quota"
     week_reward_collect = "week_reward_collect"
     week_task_collect = "week_task_collect"
+    wiki_exit = "wiki_exit"
     wuling_11_9w = "wuling_11_9w"
     wuling_11_9w_2k = "wuling_11_9w_2k"
     wuling_11_9w_4k = "wuling_11_9w_4k"
