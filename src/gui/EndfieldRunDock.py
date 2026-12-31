@@ -114,12 +114,12 @@ class EndfieldRunDock(ThemeRepaint, NavigationWidget):
     def mouseReleaseEvent(self, event):
         event.ignore()
 
-    def sync(self, *event_args):
+    def sync(self, *_args):
         connected = game_connected()
         task = self.workspace.run_task()
         state = run_state(task) if task is not None else None
         # 触发任务每轮都会发通知。启动和折叠状态变化时直接调用 sync()，仍需刷新。
-        if event_args and self._displayed == (connected, state):
+        if _args and self._displayed == (connected, state):
             return
 
         self.launch_button.setEnabled(not self._launching)
