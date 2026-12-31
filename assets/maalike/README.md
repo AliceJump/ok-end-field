@@ -14,6 +14,8 @@
 
 ## 武器升级和干员升级
 
+两项都在「日常一条龙」的「其他」分组中，默认关闭，可分别勾选。升级会消耗对应的游戏内材料。
+
 流程和模板来自 [MaaEnd/MaaEnd 的 031e1211](https://github.com/MaaEnd/MaaEnd/tree/031e121128b7c86fe51cebd21a38c08d5f3d57dc/assets/resource)，由 MaaEnd 贡献者按 [AGPL-3.0](../../LICENSE) 授权。
 
 - `WeaponUpgradeTask` 运行 `WeaponUpgradeStart`。沿用上游 `pipeline/Weapon.json`，结束时用已有的 `terminal_enter` 判断是否回到大世界。
@@ -23,6 +25,6 @@
 
 ## 验证
 
-截图、OCR、模板匹配和输入使用 OK-EF 的任务环境，无需安装 MaaFramework 或单独下载 MaaEnd。`MaaLikeMixin` 仅支持已接入流程需要的节点。数值表达式目前仅支持 `{单行 OCR 节点}>=整数`，识别不到数字时停止，避免误用材料。
+截图、OCR、模板匹配和输入使用 OK-EF 的任务环境，无需安装 MaaFramework 或单独下载 MaaEnd。`MaaLikeMixin` 仅支持已接入流程需要的节点。数值表达式目前仅支持 `{单行 OCR 节点}>=整数`，读不到数字时按 MaaEnd 的未命中处理，继续检查同一帧的下一个候选节点。
 
 更新后运行 `uv run --locked python -m unittest tests.TestReadWikiTask tests.TestUpgradeTask`。

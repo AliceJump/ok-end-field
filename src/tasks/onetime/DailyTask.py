@@ -36,6 +36,7 @@ from src.tasks.onetime.LiaisonGiftTask import LiaisonGiftTask
 from src.tasks.onetime.MailTask import MailTask
 from src.tasks.onetime.MatrixCleanTask import MatrixCleanTask
 from src.tasks.onetime.RegionalBuildTask import RegionalBuildTask
+from src.tasks.onetime.UpgradeTask import LevelUpOperatorTask, WeaponUpgradeTask
 
 
 def _legacy_daily_task_list(entries, defaults):
@@ -75,6 +76,8 @@ class DailyTask(Common, EndCommandMixin, AccountMixin):
         "地区建设",
         "环境监测",
         "造装备",
+        "武器升级",
+        "干员升级",
         "收信用",
         "买信用商店",
     ]
@@ -109,6 +112,9 @@ class DailyTask(Common, EndCommandMixin, AccountMixin):
         # 清理基质会分解库存，默认关闭，仅用户主动勾选后执行
         "清理基质": False,
         "环境监测": False,
+        # 升级会消耗材料，分别由用户手动开启
+        "武器升级": False,
+        "干员升级": False,
         "自动送货": False,
         "传送到帝江号右侧传送点": True,
     }
@@ -271,6 +277,18 @@ class DailyTask(Common, EndCommandMixin, AccountMixin):
             run_method="make_weapon",
             predicate=lambda: self._task_selected(self.CFG_OTHER_TASKS, "造装备"),
         )
+        self.weapon_upgrade_feature = DailyFeature(
+            self,
+            WeaponUpgradeTask,
+            switch_key="⭐武器升级",
+            predicate=lambda: self._task_selected(self.CFG_OTHER_TASKS, "武器升级"),
+        )
+        self.operator_upgrade_feature = DailyFeature(
+            self,
+            LevelUpOperatorTask,
+            switch_key="⭐干员升级",
+            predicate=lambda: self._task_selected(self.CFG_OTHER_TASKS, "干员升级"),
+        )
         self.credit_feature = DailyFeature(
             self,
             CreditCollectTask,
@@ -383,8 +401,7 @@ class DailyTask(Common, EndCommandMixin, AccountMixin):
         self.default_config.update(
             {
                 self.CFG_BOAT_TASKS: list(self.BOAT_TASKS),
-                # 清理基质默认不勾选：分解不可回滚，须用户主动开启
-                self.CFG_OTHER_TASKS: [task for task in self.OTHER_TASKS if task != "清理基质" and task != "环境监测"],
+                self.CFG_OTHER_TASKS: [task for task in self.OTHER_TASKS if self._LEGACY_DEFAULTS[task]],
                 self.CFG_BATTLE_TASKS: list(self.BATTLE_TASKS),
                 self.CFG_REWARD_TASKS: list(self.REWARD_TASKS),
                 self.CFG_FARM_TASKS: list(self.FARM_TASKS),
@@ -464,6 +481,8 @@ class DailyTask(Common, EndCommandMixin, AccountMixin):
             self.delivery_send_feature.plan_item(),
             self.regional_feature.plan_item(),
             self.craft_feature.plan_item(),
+            self.weapon_upgrade_feature.plan_item(),
+            self.operator_upgrade_feature.plan_item(),
             self.credit_feature.plan_item(),
             self.shop_feature.plan_item(),
             self.battle_feature.plan_item(),

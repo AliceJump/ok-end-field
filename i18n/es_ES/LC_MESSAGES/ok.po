@@ -4185,3 +4185,9 @@ msgstr "Subir de nivel un operador"
 
 msgid "选择一名低于80级且可升级的干员，消耗材料升级一次。"
 msgstr "Usa materiales una vez para subir de nivel a un operador que pueda mejorar y tenga un nivel inferior a 80."
+
+msgid "⭐武器升级"
+msgstr "⭐Subir de nivel un arma"
+
+msgid "⭐干员升级"
+msgstr "⭐Subir de nivel un operador"

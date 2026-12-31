@@ -179,7 +179,7 @@ class MaaLikeMixin:
         return Rect(hit.x, hit.y, hit.width, hit.height) if hit else None
 
     def _number_at_least(self, params, frame, nodes):
-        """仅支持 {OCR节点}>=整数，读不到有效数字时禁止落入后续点击分支。"""
+        """仅支持 {OCR节点}>=整数，读不到数值时按 MaaEnd 的未命中处理。"""
         expr = params["custom_recognition_param"]["expression"]
         match = re.fullmatch(r"\{(\w+)\}>=(\d+)", expr)
         if not match:
@@ -191,7 +191,7 @@ class MaaLikeMixin:
         roi = _region(ocr, {}, frame)
         hits = self._ocr_hits(ocr, roi, frame, nodes) if roi else []
         if len(hits) != 1 or not hits[0].name.isdecimal():
-            raise TimeoutError(f"{name} 未能识别数值")
+            return None
         return Rect(roi.x, roi.y, roi.width, roi.height) if int(hits[0].name) >= int(minimum) else None
 
     def _match(self, ref, frame, boxes, nodes):

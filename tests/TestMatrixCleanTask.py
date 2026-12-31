@@ -4,12 +4,15 @@
 mock UI 交互，只驱动状态机逻辑。
 """
 
+import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import MagicMock
+from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
 
 import numpy as np
 from ok import Box
+from ok.util.config import Config
 
 from src.core.base_mixin.runtime_mixin import RuntimeMixin
 from src.data.FeatureList import FeatureList as fL
@@ -429,9 +432,10 @@ class TestDailyWiring(unittest.TestCase):
         # 分解不可回滚：旧配置迁移与全新默认两条路径都不勾选清理基质
         from src.tasks.onetime.DailyTask import DailyTask
 
-        daily_text = (_REPO_ROOT / "src" / "tasks" / "onetime" / "DailyTask.py").read_text(encoding="utf-8")
+        with tempfile.TemporaryDirectory() as directory, patch.object(Config, "config_folder", directory):
+            daily = DailyTask(SimpleNamespace(scene=None, pause_start=None, debug=False), SimpleNamespace())
         self.assertIs(DailyTask._LEGACY_DEFAULTS.get("清理基质"), False)
-        self.assertIn('if task != "清理基质"', daily_text)
+        self.assertNotIn("清理基质", daily.default_config[daily.CFG_OTHER_TASKS])
 
     def test_once_task_is_standalone_entry(self):
         from src.tasks.onetime.MatrixCleanTask import MatrixCleanOnceTask, MatrixCleanTask

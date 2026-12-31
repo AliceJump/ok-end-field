@@ -1,8 +1,13 @@
+import tempfile
 import unittest
-from unittest.mock import Mock, call
+from types import SimpleNamespace
+from unittest.mock import Mock, call, patch
 
 from ok.feature.Box import Box
+from ok.util.config import Config
 
+from src.tasks.onetime.DailyTask import DailyTask
+from src.tasks.onetime.UpgradeTask import LevelUpOperatorTask, WeaponUpgradeTask
 from tests.TestReadWikiTask import ReplayTask, screen, stamp
 
 
@@ -25,6 +30,25 @@ class TestUpgradeTask(unittest.TestCase):
         self.host.ensure_main.side_effect = advance
         self.host.swipe.side_effect = advance
         return [node.name for node in self.host.run_task(entry).nodes]
+
+    def test_daily_upgrades_are_independent_and_opt_in(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(Config, "config_folder", directory):
+            daily = DailyTask(SimpleNamespace(scene=None, pause_start=None, debug=False), SimpleNamespace())
+        group = daily.CFG_OTHER_TASKS
+        options = daily.config_type[group]["options"]
+        plan = {item[0]: item for item in daily.build_task_plan()}
+        migrated = daily.config_value_migrations[group]({"⭐造装备": True}, group)
+        daily._account_override_for = Mock(return_value={})
+        for name, task in (("武器升级", WeaponUpgradeTask), ("干员升级", LevelUpOperatorTask)):
+            with self.subTest(name=name):
+                self.assertIn(name, options)
+                self.assertNotIn(name, daily.default_config[group])
+                self.assertNotIn(name, migrated)
+                _, run, selected = plan["⭐" + name]
+                self.assertIs(run.__self__.task_class, task)
+                for choices in ([], ["造装备"], ["武器升级"], ["干员升级"], ["武器升级", "干员升级"]):
+                    daily.config = {group: choices}
+                    self.assertEqual(selected(), name in choices)
 
     def test_weapon_sort_add_confirm_and_return(self):
         # 模拟品质降序 → 武器等级降序 → 武器等级升序，排序文字决定下拉菜单的相对识别区域。
@@ -109,9 +133,13 @@ class TestUpgradeTask(unittest.TestCase):
         self.assertEqual(trace.count("LevelUpOperatorConfirmLevelUp"), 1)
         self.assertEqual(trace[-1], "LevelUpOperatorFinished")
 
-    def test_unreadable_level_does_not_open_upgrade(self):
+    def test_unreadable_level_falls_through_to_next_candidate(self):
         self.host.frame = screen("SceneManager/MenuInOperator", 26, 8)
         stamp(self.host.frame, "LevelUpOperator/LevelUpWhitePlus", 1091, 246)
-        with self.assertRaisesRegex(TimeoutError, "SelectedOperatorCurrentLevel"):
-            self.host.run_task("LevelUpOperatorSearchAvailableOperator")
-        self.host.click.assert_not_called()
+        self.assertFalse(self.host.run_recognition("LevelUpOperatorLevelThresholdCheck", self.host.frame).hit)
+        trace = self.host.run_task(
+            "LevelUpOperatorSearchAvailableOperator",
+            pipeline_override={"LevelUpOperatorEnterLevelUpMenu": {"next": []}},
+        )
+        self.assertEqual(trace.nodes[-1].name, "LevelUpOperatorEnterLevelUpMenu")
+        self.host.click.assert_called_once()

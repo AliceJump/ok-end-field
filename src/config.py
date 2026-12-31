@@ -157,6 +157,8 @@ config = {
             "EnvironmentMonitoringPhotoTask",
         ],  # 环境监测日常拍照，可在一键日常手动启用
         ["src.tasks.onetime.CraftWeaponTask", "CraftWeaponTask"],
+        ["src.tasks.onetime.UpgradeTask", "WeaponUpgradeTask"],
+        ["src.tasks.onetime.UpgradeTask", "LevelUpOperatorTask"],
         ["src.tasks.onetime.CreditCollectTask", "CreditCollectTask"],
         ["src.tasks.onetime.CreditShopTask", "CreditShopTask"],
         ["src.tasks.onetime.DailyBattleTask", "DailyBattleTask"],
@@ -171,8 +173,6 @@ config = {
         ["src.tasks.onetime.WarehouseTransferTask", "WarehouseTransferTask"],
         ["src.tasks.onetime.MatrixCleanTask", "MatrixCleanOnceTask"],
         ["src.tasks.onetime.ReadWikiTask", "ReadWikiTask"],
-        ["src.tasks.onetime.UpgradeTask", "WeaponUpgradeTask"],
-        ["src.tasks.onetime.UpgradeTask", "LevelUpOperatorTask"],
         ["src.tasks.onetime.DeliveryTask", "DeliveryTask"],
         ["src.tasks.onetime.BattleTask", "BattleTask"],
         ["src.tasks.onetime.DemoDrawTask", "DemoDrawTask"],
