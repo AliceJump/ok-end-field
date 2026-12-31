@@ -4035,3 +4035,15 @@ msgstr "Mark Database entries as read"
 
 msgid "自动阅读终末地百科中的未读词条。"
 msgstr "Automatically read unread entries in the Endfield Database."
+
+msgid "武器升级"
+msgstr "Level up a weapon"
+
+msgid "按等级升序选择武器，消耗材料升级一次。"
+msgstr "Sort weapons by level from lowest to highest and use materials to upgrade one weapon once."
+
+msgid "干员升级"
+msgstr "Level up an operator"
+
+msgid "选择一名低于80级且可升级的干员，消耗材料升级一次。"
+msgstr "Use materials once to level up an eligible operator below level 80."

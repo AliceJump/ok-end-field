@@ -1,4 +1,4 @@
-"""用当前 ok-ef 任务执行 MaaEnd 的百科 Pipeline 子集。所有识别框均使用 720p 坐标。"""
+"""用当前 ok-ef 任务执行 MaaEnd 的 Pipeline 子集。所有识别框均使用 720p 坐标。"""
 
 import re
 from functools import cached_property
@@ -75,6 +75,10 @@ def _region(params, boxes, frame):
     return Box(x, y, w, h)
 
 
+def _green_mask(template):
+    return cv2.bitwise_not(cv2.inRange(template, (0, 255, 0), (0, 255, 0)))
+
+
 def _connected_colors(frame, roi, params):
     if not params.get("connected") or params["method"] != cv2.COLOR_BGR2HSV:
         raise NotImplementedError("ColorMatch 仅支持 HSV 连通区域")
@@ -132,10 +136,24 @@ class MaaLikeMixin:
             return image
         return cv2.resize(image, (round(width * HEIGHT / height), HEIGHT), interpolation=cv2.INTER_AREA)
 
-    def _find(self, kind, params, roi, frame):
+    def _ocr_hits(self, params, roi, frame, nodes):
+        patterns = [re.compile(text) for text in params.get("expected", [])]
+        options = {}
+        if params.get("only_rec"):
+            options["det"] = False
+        if color_filter := params.get("color_filter"):
+            _, colors = _parts(nodes[color_filter], "recognition", "ColorMatch")
+
+            def filter_text(image):
+                converted = cv2.cvtColor(image, colors["method"])
+                return cv2.bitwise_not(cv2.inRange(converted, tuple(colors["lower"]), tuple(colors["upper"])))
+
+            options["frame_processor"] = filter_text
+        return self.ocr(frame=frame, box=roi, match=patterns or None, **options)
+
+    def _find(self, kind, params, roi, frame, nodes):
         if kind == "OCR":
-            patterns = [re.compile(text) for text in params["expected"]]
-            hits = self.ocr(frame=frame, box=roi, match=patterns)
+            hits = self._ocr_hits(params, roi, frame, nodes)
         elif kind == "ColorMatch":
             hits = _connected_colors(frame, roi, params)
         elif kind == "TemplateMatch":
@@ -152,6 +170,7 @@ class MaaLikeMixin:
                         template=template,
                         box=roi,
                         threshold=params.get("threshold", 0.7),
+                        mask_function=_green_mask if params.get("green_mask") else None,
                     )
                 )
         else:
@@ -159,11 +178,29 @@ class MaaLikeMixin:
         hit = min(hits, key=lambda b: (b.y, b.x), default=None)
         return Rect(hit.x, hit.y, hit.width, hit.height) if hit else None
 
+    def _number_at_least(self, params, frame, nodes):
+        """仅支持 {OCR节点}>=整数，读不到有效数字时禁止落入后续点击分支。"""
+        expr = params["custom_recognition_param"]["expression"]
+        match = re.fullmatch(r"\{(\w+)\}>=(\d+)", expr)
+        if not match:
+            raise NotImplementedError(f"不支持的数值比较 {expr}")
+        name, minimum = match.groups()
+        kind, ocr = _parts(nodes[name], "recognition", "DirectHit")
+        if kind != "OCR" or not ocr.get("only_rec"):
+            raise NotImplementedError(f"数值比较需要单行 OCR 节点 {name}")
+        roi = _region(ocr, {}, frame)
+        hits = self._ocr_hits(ocr, roi, frame, nodes) if roi else []
+        if len(hits) != 1 or not hits[0].name.isdecimal():
+            raise TimeoutError(f"{name} 未能识别数值")
+        return Rect(roi.x, roi.y, roi.width, roi.height) if int(hits[0].name) >= int(minimum) else None
+
     def _match(self, ref, frame, boxes, nodes):
         node = nodes[ref] if isinstance(ref, str) else ref
         kind, params = _parts(node, "recognition", "DirectHit")
         if kind == "DirectHit":
             return Rect(0, 0, 0, 0)
+        if kind == "Custom" and params["custom_recognition"] == "ExpressionRecognition":
+            return self._number_at_least(params, frame, nodes)
         if kind == "And":
             hits = []
             for child in params["all_of"]:
@@ -181,9 +218,10 @@ class MaaLikeMixin:
                 return None
         else:
             roi = _region(params, boxes, frame)
-            hit = self._find(kind, params, roi, frame) if roi else None
-        if isinstance(ref, str) and hit is not None:
-            boxes[ref] = hit
+            hit = self._find(kind, params, roi, frame, nodes) if roi else None
+        name = ref if isinstance(ref, str) else node.get("sub_name")
+        if name and hit is not None:
+            boxes[name] = hit
         return hit
 
     def _pipeline(self, overrides):
@@ -210,6 +248,13 @@ class MaaLikeMixin:
     def _act(self, kind, params, box):
         if kind == "DoNothing":
             return
+        if kind == "ClickKey":
+            return self.press_key(chr(params["key"]).lower())
+        if kind == "Custom" and params["custom_action"] == "EnsureMain":
+            return self.ensure_main()
+        if kind == "Custom" and params["custom_action"] == "ClearHitCount":
+            # 计数由 run_task 按本次运行管理，独立调用动作时没有历史计数。
+            return
         if kind == "Swipe":
             start, end = self._point(*params["begin"]), self._point(*params["end"])
             return self.swipe(
@@ -219,11 +264,15 @@ class MaaLikeMixin:
                 settle_time=params.get("end_hold", 0) / 1000,
                 after_sleep=0,
             )
+        if "target" in params:
+            x, y, w, h = params["target"]
+            box = Rect(x + round(self.width * HEIGHT / self.height) if x < 0 else x, y + HEIGHT if y < 0 else y, w, h)
         if not box or min(box[2:]) <= 0:
             raise ValueError(f"{kind} 缺少有效的识别框")
         x, y, w, h = (v + d for v, d in zip(box, params.get("target_offset", (0, 0, 0, 0)), strict=True))
-        if kind == "Click":
-            return self.click(*self._point(x + w / 2, y + h / 2))
+        if kind in ("Click", "TouchMove"):
+            action = self.click if kind == "Click" else self.move
+            return action(*self._point(x + w / 2, y + h / 2))
         if kind == "Custom" and params["custom_action"] == "SceneManagerMenuListClickItemAction":
             # MaaEnd 的菜单点位取文字上边中点再上移 15px，点到图标上。
             return self.click(*self._point(x + w / 2, y - 15))
@@ -239,16 +288,21 @@ class MaaLikeMixin:
 
     def _wait_freezes(self, wait):
         """按 Pipeline 的毫秒参数比较目标区域，超时只结束等待。"""
+        if isinstance(wait, int):
+            wait = {"time": wait}
         duration = wait["time"] / 1000
         if duration <= 0:
             return
         interval = min(duration, wait.get("rate_limit", 1000) / 1000)
         timeout = wait.get("timeout", 20000) / 1000
         threshold = wait.get("threshold", 0.95)
-        x, y, w, h = wait["target"]
+        x, y, w, h = wait.get("target", (0, 0, 0, 0))
 
         def capture():
-            return self._frame(self.next_frame())[y : y + h, x : x + w].copy()
+            frame = self._frame(self.next_frame())
+            left = x + frame.shape[1] if x < 0 else x
+            top = y + frame.shape[0] if y < 0 else y
+            return frame[top : top + (h or HEIGHT), left : left + (w or frame.shape[1])].copy()
 
         reference = capture()
         start = stable_since = self.active_time()
@@ -271,6 +325,8 @@ class MaaLikeMixin:
             raise NotImplementedError("不支持依赖序列化识别结果的动作")
         node = self._maa_defaults | self._pipeline(pipeline_override)[entry]
         kind, params = _parts(node, "action", "DoNothing")
+        if wait := node.get("pre_wait_freezes"):
+            self._wait_freezes(wait)
         self.sleep(node["pre_delay"] / 1000)
         success = self._act(kind, params, box) is not False
         if wait := node.get("post_wait_freezes"):
@@ -283,12 +339,17 @@ class MaaLikeMixin:
         nodes = self._pipeline(pipeline_override)
         parent = {"next": [entry]}
         parents, results = [], []
+        counts, anchors = {}, {}
         last_match, repeats = None, 0
 
         def choose():
             frame = self._frame(self.frame)
             for ref in parent["next"]:
                 name = ref.removeprefix("[JumpBack]")
+                if name.startswith("[Anchor]"):
+                    name = anchors.get(name.removeprefix("[Anchor]"))
+                if not name or counts.get(name, 0) >= nodes[name].get("max_hit", float("inf")):
+                    continue
                 recognition = self._recognize(name, frame, nodes)
                 if recognition.hit:
                     return ref, recognition, perceptual_hash(frame, hash_size=16)
@@ -303,21 +364,33 @@ class MaaLikeMixin:
                 post_action=lambda delay=interval: self.sleep(delay),
             )
             if not choice:
+                if parent.get("on_error"):
+                    parent = {"next": parent["on_error"]}
+                    continue
                 break
             ref, recognition, frame_hash = choice
             name = recognition.name
-            # 连续翻页允许反复命中相同坐标，只在整幅画面也没有变化时停止重试。
-            current = (recognition, frame_hash)
-            repeats = repeats + 1 if current == last_match else 0
-            if repeats >= 3:
-                raise TimeoutError(f"{name} 重试后画面仍未变化")
-            last_match = current
+            # 无动作节点和鼠标复位可能夹在两次点击之间，不能打断对重复点击的检查。
+            kind, _ = _parts(nodes[name], "action", "DoNothing")
+            if kind not in ("DoNothing", "TouchMove"):
+                current = (recognition, frame_hash)
+                repeats = repeats + 1 if current == last_match else 0
+                if repeats >= 3 and "max_hit" not in nodes[name]:
+                    raise TimeoutError(f"{name} 重试后画面仍未变化")
+                last_match = current
             if ref.startswith("[JumpBack]"):
                 parents.append(parent)
             self.logger.info(f"MaaLike {name} {recognition.box}")
             action = self.run_action(name, recognition.box, pipeline_override=pipeline_override)
             if not action.success:
                 raise RuntimeError(f"{name} 执行动作失败")
+            counts[name] = counts.get(name, 0) + 1
+            anchors.update(nodes[name].get("anchor", {}))
+            if action.action == "Custom":
+                _, params = _parts(nodes[name], "action", "DoNothing")
+                if params["custom_action"] == "ClearHitCount":
+                    for target in params["custom_action_param"]["nodes"]:
+                        counts.pop(target, None)
             results.append(NodeDetail(name, recognition, action))
             if nodes[name].get("next"):
                 parent = nodes[name]

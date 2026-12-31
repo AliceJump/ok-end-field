@@ -4173,3 +4173,15 @@ msgstr "Leer entradas pendientes de la enciclopedia"
 
 msgid "自动阅读终末地百科中的未读词条。"
 msgstr "Lee automáticamente las entradas pendientes de la enciclopedia de Endfield."
+
+msgid "武器升级"
+msgstr "Subir de nivel un arma"
+
+msgid "按等级升序选择武器，消耗材料升级一次。"
+msgstr "Ordena las armas de menor a mayor nivel y usa materiales para mejorar un arma una vez."
+
+msgid "干员升级"
+msgstr "Subir de nivel un operador"
+
+msgid "选择一名低于80级且可升级的干员，消耗材料升级一次。"
+msgstr "Usa materiales una vez para subir de nivel a un operador que pueda mejorar y tenga un nivel inferior a 80."
