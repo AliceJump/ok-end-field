@@ -320,15 +320,17 @@ class RuntimeMixin:
                 x, y = x.relative_with_variance(0.5, 0.5)
             self._check_left_click_danger()
             _input_target.check()
-            communicate.emit_draw_box("left_click", [Box(max(0, x - 10), max(0, y - 10), 20, 20,
-                                                         name="click", confidence=-1)], "green")
+            communicate.emit_draw_box(
+                "left_click", [Box(max(0, x - 10), max(0, y - 10), 20, 20, name="click", confidence=-1)], "green"
+            )
             if _input_target.page is not None:
                 with cloud_input.browser_mouse_return(_input_target.interaction):
                     cloud_input.browser_click_bound(_input_target, x, y, down_time)
             else:
                 _input_target.check()
-                _input_target.interaction.click(x, y, move_back=False, name=name, move=move,
-                                                down_time=down_time, key="left")
+                _input_target.interaction.click(
+                    x, y, move_back=False, name=name, move=move, down_time=down_time, key="left"
+                )
             self.executor.reset_scene()
             return True
         if isinstance(x, (Box, list)) and browser_selected(getattr(self, "_executor", None)):

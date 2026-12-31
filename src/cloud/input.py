@@ -63,8 +63,7 @@ class InputTarget:
 
     def check(self):
         preferred = self.executor.device_manager.get_preferred_device()
-        if (not preferred or preferred.get("device") != self.device
-                or self.executor.interaction is not self.interaction):
+        if not preferred or preferred.get("device") != self.device or self.executor.interaction is not self.interaction:
             raise TaskDisabledException("Input device changed")
         if self.page is not None:
             capture = self.interaction.capture

@@ -19,10 +19,13 @@ class CloudInputRoutingTest(unittest.TestCase):
 
         from src.core.BaseEfTask import BaseEfTask
 
-        mouse = SimpleNamespace(_x=120, _y=240, move=AsyncMock(), down=AsyncMock(),
-                                up=AsyncMock(), wheel=AsyncMock())
-        page = SimpleNamespace(mouse=mouse, keyboard=SimpleNamespace(down=AsyncMock(), up=AsyncMock()),
-                               is_closed=lambda: False, evaluate=AsyncMock(return_value=False))
+        mouse = SimpleNamespace(_x=120, _y=240, move=AsyncMock(), down=AsyncMock(), up=AsyncMock(), wheel=AsyncMock())
+        page = SimpleNamespace(
+            mouse=mouse,
+            keyboard=SimpleNamespace(down=AsyncMock(), up=AsyncMock()),
+            is_closed=lambda: False,
+            evaluate=AsyncMock(return_value=False),
+        )
         capture = SimpleNamespace(page=page, loop=SimpleNamespace(is_running=lambda: True), run_in_loop=asyncio.run)
         interaction = BrowserInteraction(capture)
         task = object.__new__(BaseEfTask)
@@ -38,9 +41,11 @@ class CloudInputRoutingTest(unittest.TestCase):
         from ok import Box
 
         task, page = self.make_task()
-        with (patch("src.core.base_mixin.runtime_mixin.hold_native_ctrl", side_effect=AssertionError("native")),
-              patch("src.cloud.input.sleep"),
-              patch("ok.core.events.communicate.emit_draw_box")):
+        with (
+            patch("src.core.base_mixin.runtime_mixin.hold_native_ctrl", side_effect=AssertionError("native")),
+            patch("src.cloud.input.sleep"),
+            patch("ok.core.events.communicate.emit_draw_box"),
+        ):
             task.click_with_ctrl(Box(100, 200, 20, 20, name="item"))
         page.keyboard.down.assert_awaited_once_with("Control")
         page.keyboard.up.assert_awaited_once_with("Control")
@@ -53,9 +58,11 @@ class CloudInputRoutingTest(unittest.TestCase):
 
         task, page = self.make_task()
         events = []
+
         async def move(x, y):
             events.append(("move", x, y))
             page.mouse._x, page.mouse._y = x, y
+
         page.mouse.move.side_effect = move
         page.mouse.down.side_effect = lambda **_: events.append("mouse down")
         page.mouse.up.side_effect = lambda **_: events.append("mouse up")
@@ -63,13 +70,14 @@ class CloudInputRoutingTest(unittest.TestCase):
         page.keyboard.up.side_effect = lambda key: events.append(("key up", key))
         task.sleep.side_effect = lambda duration: events.append(("sleep", duration))
         task.find_danger.side_effect = lambda: events.append("danger") or False
-        with (patch("src.cloud.input.sleep"),
-              patch("ok.core.events.communicate.emit_draw_box")):
+        with patch("src.cloud.input.sleep"), patch("ok.core.events.communicate.emit_draw_box"):
             task.click_with_ctrl(Box(100, 200, 20, 20))
         self.assertEqual(events[0:4], [("key down", "Control"), ("sleep", 0.03), ("sleep", 0.1), "danger"])
         self.assertEqual(events[4][0], "move")
-        self.assertEqual(events[5:], ["mouse down", "mouse up", ("move", 120, 240),
-                                      ("sleep", 0.03), ("key up", "Control"), ("sleep", 0.15)])
+        self.assertEqual(
+            events[5:],
+            ["mouse down", "mouse up", ("move", 120, 240), ("sleep", 0.03), ("key up", "Control"), ("sleep", 0.15)],
+        )
         task.executor.reset_scene.assert_called()
 
     def test_scroll_at_cursor_only_wheels_bound_page(self):
@@ -84,13 +92,17 @@ class CloudInputRoutingTest(unittest.TestCase):
         from ok import Box, TaskDisabledException
 
         task, page = self.make_task()
+
         def switch():
             task._executor.device_manager.get_preferred_device = lambda: {"device": "windows"}
             task._executor.interaction = Mock()
             return False
+
         task.find_danger.side_effect = switch
-        with (patch("src.core.base_mixin.runtime_mixin.hold_native_ctrl", side_effect=AssertionError("native")),
-              self.assertRaises(TaskDisabledException)):
+        with (
+            patch("src.core.base_mixin.runtime_mixin.hold_native_ctrl", side_effect=AssertionError("native")),
+            self.assertRaises(TaskDisabledException),
+        ):
             task.click_with_ctrl(Box(100, 200, 20, 20))
         page.keyboard.up.assert_awaited_once_with("Control")
         page.mouse.down.assert_not_awaited()
@@ -105,6 +117,7 @@ class CloudInputRoutingTest(unittest.TestCase):
                     task, page = self.make_task()
                     original = task.executor.interaction
                     new = Mock()
+
                     def wait(duration, switch_at=switch_at, change=change, task=task, new=new, original=original):
                         if duration != switch_at:
                             return
@@ -115,9 +128,14 @@ class CloudInputRoutingTest(unittest.TestCase):
                             task.executor.interaction = new
                         else:
                             original.capture.page = new
+
                     task.sleep.side_effect = wait
-                    with (patch("src.core.base_mixin.runtime_mixin.hold_native_ctrl", side_effect=AssertionError("native")),
-                          self.assertRaises(TaskDisabledException)):
+                    with (
+                        patch(
+                            "src.core.base_mixin.runtime_mixin.hold_native_ctrl", side_effect=AssertionError("native")
+                        ),
+                        self.assertRaises(TaskDisabledException),
+                    ):
                         task.click_with_ctrl(Box(100, 200, 20, 20))
                     page.keyboard.down.assert_awaited_once_with("Control")
                     page.keyboard.up.assert_awaited_once_with("Control")
@@ -130,7 +148,10 @@ class CloudInputRoutingTest(unittest.TestCase):
         task, page = self.make_task()
         page.keyboard.up.side_effect = RuntimeError("release failed")
         task.sleep.side_effect = TaskDisabledException("cancelled")
-        with self.assertLogs("src.cloud.input", level="ERROR"), self.assertRaisesRegex(TaskDisabledException, "cancelled"):
+        with (
+            self.assertLogs("src.cloud.input", level="ERROR"),
+            self.assertRaisesRegex(TaskDisabledException, "cancelled"),
+        ):
             task.click_with_ctrl(Box(100, 200, 20, 20))
         page.keyboard.up.assert_awaited_once_with("Control")
         page.mouse.down.assert_not_awaited()
@@ -140,8 +161,7 @@ class CloudInputRoutingTest(unittest.TestCase):
 
         task, page = self.make_task()
         page.mouse.down.side_effect = RuntimeError("click failed")
-        with (patch("ok.core.events.communicate.emit_draw_box"),
-              self.assertRaisesRegex(RuntimeError, "click failed")):
+        with patch("ok.core.events.communicate.emit_draw_box"), self.assertRaisesRegex(RuntimeError, "click failed"):
             task.click_with_ctrl(Box(100, 200, 20, 20))
         page.mouse.up.assert_awaited_once_with(button="left")
         page.keyboard.up.assert_awaited_once_with("Control")
@@ -166,8 +186,11 @@ class CloudInputRoutingTest(unittest.TestCase):
                 page._session = SimpleNamespace(send=send)
                 page.keyboard = Keyboard(page)
                 page.mouse = Mouse(page, page.keyboard)
-                with (patch("src.cloud.input.sleep"), patch("ok.core.events.communicate.emit_draw_box"),
-                      self.assertRaisesRegex(RuntimeError, "press failed")):
+                with (
+                    patch("src.cloud.input.sleep"),
+                    patch("ok.core.events.communicate.emit_draw_box"),
+                    self.assertRaisesRegex(RuntimeError, "press failed"),
+                ):
                     task.click_with_ctrl(Box(100, 200, 20, 20))
                 task.scroll_at_cursor(400)
                 releases = [e["type"] for e in events if e["type"] in ("keyUp", "mouseReleased")]
@@ -185,9 +208,11 @@ class CloudInputRoutingTest(unittest.TestCase):
                 error = RuntimeError("press failed")
                 control.down.side_effect = error
                 control.up.side_effect = RuntimeError("release failed")
-                with (patch("ok.core.events.communicate.emit_draw_box"),
-                      self.assertLogs("src.cloud.input", level="ERROR"),
-                      self.assertRaises(RuntimeError) as raised):
+                with (
+                    patch("ok.core.events.communicate.emit_draw_box"),
+                    self.assertLogs("src.cloud.input", level="ERROR"),
+                    self.assertRaises(RuntimeError) as raised,
+                ):
                     task.click_with_ctrl(Box(100, 200, 20, 20))
                 self.assertIs(raised.exception, error)
                 page.keyboard.up.assert_awaited_once_with("Control")
@@ -227,13 +252,17 @@ class CloudInputRoutingTest(unittest.TestCase):
         original = task.executor.interaction
         task.sleep = Mock()
         task.kill_game = Mock()
+
         def switch():
             task.executor.device_manager.get_preferred_device = lambda: {"device": "browser"}
             task.executor.interaction = browser_task.executor.interaction
             return False
+
         task.find_danger = Mock(side_effect=switch)
-        with (patch("src.core.base_mixin.runtime_mixin.hold_native_ctrl") as ctrl,
-              self.assertRaises(TaskDisabledException)):
+        with (
+            patch("src.core.base_mixin.runtime_mixin.hold_native_ctrl") as ctrl,
+            self.assertRaises(TaskDisabledException),
+        ):
             task.click_with_ctrl(Box(100, 200, 20, 20))
         ctrl.return_value.__exit__.assert_called_once()
         self.assertEqual(original.method_calls, [])
@@ -255,8 +284,13 @@ class CloudInputRoutingTest(unittest.TestCase):
                     capture.loop.is_running = lambda: False
                 else:
                     task.executor.interaction = Mock()
-                with (patch("src.core.base_mixin.runtime_mixin.hold_native_ctrl", side_effect=AssertionError("native")),
-                      patch("src.core.base_mixin.runtime_mixin.scroll_native_at_cursor", side_effect=AssertionError("native"))):
+                with (
+                    patch("src.core.base_mixin.runtime_mixin.hold_native_ctrl", side_effect=AssertionError("native")),
+                    patch(
+                        "src.core.base_mixin.runtime_mixin.scroll_native_at_cursor",
+                        side_effect=AssertionError("native"),
+                    ),
+                ):
                     with self.assertRaises(TaskDisabledException):
                         task.click_with_ctrl(Box(100, 200, 20, 20))
                     with self.assertRaises(TaskDisabledException):
@@ -278,10 +312,13 @@ class CloudInputRoutingTest(unittest.TestCase):
     def test_scroll_failure_propagates_without_native_fallback(self):
         task, page = self.make_task()
         page.mouse.wheel.side_effect = RuntimeError("wheel failed")
-        with (patch("src.core.base_mixin.runtime_mixin.scroll_native_at_cursor", side_effect=AssertionError("native")),
-              self.assertRaisesRegex(RuntimeError, "wheel failed")):
+        with (
+            patch("src.core.base_mixin.runtime_mixin.scroll_native_at_cursor", side_effect=AssertionError("native")),
+            self.assertRaisesRegex(RuntimeError, "wheel failed"),
+        ):
             task.scroll_at_cursor(400)
         page.mouse.wheel.assert_awaited_once()
+
 
 class CloudStartupTest(unittest.TestCase):
     def test_browser_launch_requires_explicit_start(self):
