@@ -46,6 +46,7 @@ DEFAULT_CANDIDATE_MERGE_DISTANCE_M = 4.0
 DEFAULT_ROBUST_TRIM_RATIO = 0.30
 DEFAULT_PROMOTE_HITS = 2
 DEFAULT_PROMOTE_WINDOW_S = 1.0
+DEFAULT_PREDICTION_GRACE_S = 1.5
 DEFAULT_CONSISTENCY_DISTANCE_M = 5.0
 DEFAULT_STALE_AFTER_S = 2.0
 MIN_ACCEPT_NCC = 0.70
@@ -1421,6 +1422,9 @@ class MinimapTracker:
       ``ambiguous``;
     * a candidate far from ``convinced`` must be seen consistently for ``promote_hits``
       frames, or for ``promote_window_s`` seconds, before it is promoted;
+    * a strong local prediction that remains ambiguous in wide competition can wait
+      for ``prediction_grace_s`` while keeping the existing anchor, without publishing
+      the unresolved candidate;
     * fresh poses use a radius bounded by elapsed time and maximum speed; weak
       local evidence retries the full configured radius, then rejection triggers global search;
     * pending observations separated by more than ``pending_max_gap_s`` restart confirmation;
@@ -1440,6 +1444,7 @@ class MinimapTracker:
         min_search_radius_m: float = 8.0,
         max_speed_m_s: float = 20.0,
         pending_max_gap_s: float = 0.5,
+        prediction_grace_s: float = DEFAULT_PREDICTION_GRACE_S,
         initial_min_ncc: float | None = None,
         initial_min_full_ncc: float | None = None,
         initial_min_margin: float | None = None,
@@ -1457,6 +1462,8 @@ class MinimapTracker:
             )
         ):
             raise ValueError("adaptive search and pending thresholds must be finite and positive")
+        if not math.isfinite(prediction_grace_s) or prediction_grace_s < 0:
+            raise ValueError("prediction_grace_s must be finite and non-negative")
         if not all(
             v is None or (math.isfinite(v) and 0 <= v <= 1)
             for v in (
@@ -1481,6 +1488,7 @@ class MinimapTracker:
         self.consistency_distance_m = float(consistency_distance_m)
         self.stale_after_s = float(stale_after_s)
         self.search_radius_m = float(search_radius_m)
+        self.prediction_grace_s = float(prediction_grace_s)
         self._convinced: MapCandidate | None = None
         self._convinced_t: float | None = None
         self._pending: MapCandidate | None = None
@@ -1492,6 +1500,9 @@ class MinimapTracker:
         self._prediction_verified: MapCandidate | None = None
         self._prediction_margin = 0.0
         self._prediction_scope = None
+        self._prediction_unresolved: MapCandidate | None = None
+        self._prediction_unresolved_since: float | None = None
+        self._prediction_unresolved_observed_at: float | None = None
         self._navigation_scope_identity = None
 
     @property
@@ -1524,6 +1535,9 @@ class MinimapTracker:
         self._prediction_verified = None
         self._prediction_margin = 0.0
         self._prediction_scope = None
+        self._prediction_unresolved = None
+        self._prediction_unresolved_since = None
+        self._prediction_unresolved_observed_at = None
 
     def reset(self) -> None:
         self._convinced = None
@@ -1554,6 +1568,7 @@ class MinimapTracker:
             "visual_map_resources_pending",
             "visual_coarse_resources_pending",
             "layer_scan_pending",
+            "prediction_competition_pending",
         } or reason.startswith("visual_map_resources_pending:")
 
     def confirm_visual_continuity(
@@ -1799,6 +1814,9 @@ class MinimapTracker:
             geometry,
             search_radius_m=self.search_radius_m,
         )
+        previous_pending = self._prediction_unresolved
+        previous_pending_since = self._prediction_unresolved_since
+        previous_pending_observed_at = self._prediction_unresolved_observed_at
         self._clear_prediction_verification()
         wait_reason = getattr(self.locator, "last_failure_reason", "") if wide is None else wide.reason
         if self._is_waiting_reason(wait_reason or ""):
@@ -1806,6 +1824,34 @@ class MinimapTracker:
         if wide is None:
             return replace(result, status="rejected", reason="prediction_competition_unavailable", spatial_margin=0.0)
         if wide.status != "accepted":
+            if wide.status == "ambiguous" and self._distance(wide.best, best) <= self.consistency_distance_m:
+                if previous_pending is None:
+                    pending_since = now
+                elif (
+                    previous_pending_since is not None
+                    and previous_pending_observed_at is not None
+                    and 0 < now - previous_pending_observed_at <= self.pending_max_gap_s
+                    and self._distance(previous_pending, best)
+                    <= self.consistency_distance_m + self.max_speed_m_s * (now - previous_pending_observed_at)
+                ):
+                    pending_since = previous_pending_since
+                else:
+                    return replace(
+                        result,
+                        status="rejected",
+                        reason=f"prediction_{wide.reason}_unconfirmed",
+                        spatial_margin=0.0,
+                    )
+                if self.prediction_grace_s > 0 and now - pending_since <= self.prediction_grace_s:
+                    self._prediction_unresolved = best
+                    self._prediction_unresolved_since = pending_since
+                    self._prediction_unresolved_observed_at = now
+                    return replace(
+                        result,
+                        status="rejected",
+                        reason="prediction_competition_pending",
+                        spatial_margin=0.0,
+                    )
             # An ambiguous/incomplete search cannot prove absence of competitors.
             # Keep the local observation for visual propagation, never promotion.
             return replace(result, status="rejected", reason=f"prediction_{wide.reason}", spatial_margin=0.0)
@@ -1942,6 +1988,7 @@ class MinimapTracker:
 __all__ = [
     "DEFAULT_CANDIDATE_MERGE_DISTANCE_M",
     "DEFAULT_CONSISTENCY_DISTANCE_M",
+    "DEFAULT_PREDICTION_GRACE_S",
     "DEFAULT_PROMOTE_HITS",
     "DEFAULT_PROMOTE_WINDOW_S",
     "DEFAULT_REFINE_RADIUS_MAP_PX",

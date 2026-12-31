@@ -22,22 +22,28 @@ class VisualCaptureCoordinator:
         self._foreground_requests = 0
         self._cancelled = False
         self._foreground_timeout = foreground_timeout
-        self._original = capture.get_frame
+        self._original = getattr(capture, "get_frame", None)
+        self._probe_getter = getattr(capture, "get_frame_for_probe", None)
         self._had_override = "get_frame" in vars(capture)
         self._override = vars(capture).get("get_frame")
         self._wrapper = self.get_frame
+        self._installed = False
 
     def install(self):
         """Wrap only this capture instance for the navigation sampling scope."""
+        if not callable(self._original):
+            return
         self.capture.get_frame = self._wrapper
+        self._installed = True
 
     def close(self):
         """Restore the original method once the worker no longer uses capture."""
-        if self.capture.get_frame is self._wrapper:
+        if self._installed and self.capture.get_frame is self._wrapper:
             if self._had_override:
                 self.capture.get_frame = self._override
             else:
                 del self.capture.get_frame
+        self._installed = False
 
     def get_frame(self, *args, **kwargs):
         """Wait out an active probe before starting the normal capture request."""
@@ -72,7 +78,14 @@ class VisualCaptureCoordinator:
                 raise CaptureBusyException("foreground capture has priority")
             self._probe_active = True
         try:
-            return self.capture.get_frame_for_probe(timeout)
+            if callable(self._probe_getter):
+                return self._probe_getter(timeout)
+            if callable(self._original):
+                # BitBlt and similar synchronous backends do not expose WGC's
+                # presentation-clock probe API. Call the unwrapped foreground
+                # reader directly while admission still excludes concurrent use.
+                return self._original(busy_wait=timeout)
+            raise CaptureException("capture method has no frame reader")
         finally:
             with self._condition:
                 self._probe_active = False

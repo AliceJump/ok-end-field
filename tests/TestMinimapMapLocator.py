@@ -917,6 +917,72 @@ class TestMinimapTrackerRecovery(unittest.TestCase):
         self.assertFalse(second.accepted)
         self.assertEqual([call.kwargs["search_radius_m"] for call in near.call_args_list], [8, 80, 8, 80])
 
+    def test_prediction_competition_grace_retries_and_recovers(self):
+        local = _result(10, 0, ncc=0.951)
+        competitor = _candidate(30, 0, 0.94)
+        ambiguous = replace(
+            local,
+            status="ambiguous",
+            candidates=(local.best, competitor),
+            spatial_margin=0.03,
+        )
+        verified = replace(local, status="accepted", spatial_margin=0.12)
+        locator = _FakeLocator(local)
+        tracker = MinimapTracker(
+            locator,
+            promote_hits=2,
+            pending_max_gap_s=1.0,
+            prediction_grace_s=1.5,
+        )
+        anchor = _candidate(0, 0)
+        tracker._set_convinced(anchor, now=1.0)
+        with patch.object(locator, "locate_near", side_effect=[local, ambiguous, local, verified]) as near:
+            waiting = tracker.update(None, self.g, now=1.2, prediction_world=(10, 0), prediction_radius_m=8)
+            self.assertIs(tracker._convinced, anchor)
+            recovered = tracker.update(None, self.g, now=1.4, prediction_world=(10, 0), prediction_radius_m=8)
+
+        self.assertEqual(waiting.status, "waiting")
+        self.assertEqual(waiting.reason, "prediction_competition_pending")
+        self.assertFalse(waiting.accepted)
+        self.assertTrue(recovered.accepted)
+        self.assertAlmostEqual(recovered.position.world_x, 10, delta=0.01)
+        self.assertEqual([call.kwargs["search_radius_m"] for call in near.call_args_list], [8, 80, 8, 80])
+
+    def test_prediction_competition_grace_expires_without_accepting_margin(self):
+        local = _result(10, 0, ncc=0.951)
+        ambiguous = replace(local, status="ambiguous", reason="map competition", spatial_margin=0.03)
+        locator = _FakeLocator(local)
+        tracker = MinimapTracker(locator, pending_max_gap_s=2.0, prediction_grace_s=1.0)
+        tracker._set_convinced(_candidate(10, 0), now=1.0)
+        with patch.object(locator, "locate_near", side_effect=[local, ambiguous, local, ambiguous]) as near:
+            first = tracker.update(None, self.g, now=1.2, prediction_world=(10, 0))
+            second = tracker.update(None, self.g, now=2.3, prediction_world=(10, 0))
+
+        self.assertEqual(first.status, "waiting")
+        self.assertEqual(second.status, "lost")
+        self.assertFalse(second.accepted)
+        self.assertEqual(second.reason, "prediction_map competition")
+        self.assertEqual(near.call_count, 4)
+        self.assertIsNone(tracker._prediction_unresolved)
+
+    def test_prediction_competition_grace_requires_consistent_local_peak(self):
+        first_local = _result(10, 0, ncc=0.951)
+        first_wide = replace(first_local, status="ambiguous", spatial_margin=0.03)
+        moved_local = _result(20, 0, ncc=0.951)
+        moved_wide = replace(moved_local, status="ambiguous", spatial_margin=0.03)
+        locator = _FakeLocator(first_local)
+        tracker = MinimapTracker(locator, prediction_grace_s=1.5)
+        tracker._set_convinced(_candidate(10, 0), now=1.0)
+        with patch.object(locator, "locate_near", side_effect=[first_local, first_wide, moved_local, moved_wide]):
+            waiting = tracker.update(None, self.g, now=1.2, prediction_world=(10, 0))
+            lost = tracker.update(None, self.g, now=1.4, prediction_world=(20, 0))
+
+        self.assertEqual(waiting.status, "waiting")
+        self.assertEqual(lost.status, "lost")
+        self.assertFalse(lost.accepted)
+        self.assertIn("_unconfirmed", lost.reason)
+        self.assertIsNone(tracker._prediction_unresolved)
+
     def test_prediction_competition_acceptance_is_cached_between_frames(self):
         local = _result(10, 0, ncc=0.95)
         wide = _result(10, 0, ncc=0.95)
@@ -1154,7 +1220,13 @@ class TestMinimapAcquisitionSafety(unittest.TestCase):
         self.assertIsNone(tracker.convinced)
 
     def test_invalid_acquisition_thresholds(self):
-        for kwargs in ({"initial_min_ncc": float("nan")}, {"initial_min_margin": -1}, {"initial_min_full_ncc": 2}):
+        for kwargs in (
+            {"initial_min_ncc": float("nan")},
+            {"initial_min_margin": -1},
+            {"initial_min_full_ncc": 2},
+            {"prediction_grace_s": -0.1},
+            {"prediction_grace_s": float("nan")},
+        ):
             locator = _FakeLocator(None)
             with self.assertRaises(ValueError):
                 MinimapTracker(locator, **kwargs)

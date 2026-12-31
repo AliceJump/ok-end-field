@@ -36,6 +36,8 @@ def _hud_changes(first, second, geometry):
 
 
 _SEARCH_RESULT_MAX_AGE_S = 2.0
+_COMPLETED_COMPETITION_TTL_S = 6.0
+_COMPLETED_COMPETITION_CONFIRM_GRACE_S = 2.0
 _COLD_SEARCH_MAX_AGE_S = 30.0
 
 
@@ -605,6 +607,10 @@ class MapSetLocator:
                 self._active = result.best.map_id
                 if cached.confirmation is None:
                     cached.confirmation = (frame.copy(), now, self._capture_time)
+                    cached.expires = max(
+                        cached.expires,
+                        time.monotonic() + _COMPLETED_COMPETITION_CONFIRM_GRACE_S,
+                    )
                 else:
                     self._completed_competition = None
                 return replace(result, observed_at=now)
@@ -697,7 +703,7 @@ class MapSetLocator:
                     completed,
                     snapshot,
                     geometry,
-                    time.monotonic() + _SEARCH_RESULT_MAX_AGE_S,
+                    time.monotonic() + _COMPLETED_COMPETITION_TTL_S,
                     search_observed_at,
                     self._search_capture_time,
                     outcome.map_ids,

@@ -441,9 +441,9 @@ class TestVisualPositionSource(unittest.TestCase):
         )
         self.assertFalse(source.sample(frame, now=1.01)["position_trusted"])
 
-    def test_fast_confirmation_avoids_crossing_unchanged_one_second_gap_limit(self):
-        # Deterministic 840 ms capture/matching/heading budget: another fixed
-        # 200 ms wait would discard the first observation, not relax its gates.
+    def test_fast_confirmation_avoids_crossing_pending_gap_limit(self):
+        # A deterministic 1.44 s capture/matching/heading budget leaves only
+        # 60 ms under the 1.5 s window when the controller polls immediately.
         for fast in (False, True):
             with self.subTest(fast=fast):
                 source = VisualPositionSource(self.task, self.locator, "map02")
@@ -453,8 +453,8 @@ class TestVisualPositionSource(unittest.TestCase):
                 publish_world_pose(hub, first, source="visual_map", now=1)
                 first = hub.value(RuntimeTopic.WORLD_POSE, now=1)
                 delay = GridNavigationMixin._grid_anchor_poll_delay(first, 0.2) if fast else 0.2
-                self.assertEqual(source.tracker.pending_max_gap_s, 1.0)
-                state = source.sample(self.frame(), now=1 + 0.84 + delay)
+                self.assertEqual(source.tracker.pending_max_gap_s, 1.5)
+                state = source.sample(self.frame(), now=1 + 1.44 + delay)
                 self.assertEqual(state["position_trusted"], fast)
 
     def test_confirmation_metadata_survives_world_pose_publication_and_clears_on_accept(self):
@@ -693,6 +693,26 @@ class TestVisualPositionSource(unittest.TestCase):
                 # its inherited cost to a newly acquired absolute anchor's cost.
                 self.assertGreater(state["visual_chain_error_budget_m"], anchor_budget)
         self.assertEqual(len(wide_calls), 7)
+
+    def test_prediction_competition_grace_preserves_source_anchor(self):
+        source = VisualPositionSource(self.task, self.locator, "map02")
+        self.addCleanup(source.close)
+        source.sample(self.frame(), now=1)
+        trusted = source.sample(self.frame(), now=1.2)
+        self.assertTrue(trusted["position_trusted"])
+        origin = source._origin.copy()
+        anchor_time = source._last_absolute_t
+        sequence = source._sequence
+        waiting = TrackResult("waiting", False, "prediction_competition_pending", None, None, 0, True)
+
+        with patch.object(source.tracker, "update", return_value=waiting):
+            state = source.sample(self.frame(502), now=1.4)
+
+        self.assertFalse(state["position_trusted"])
+        self.assertEqual(state["trust_reason"], "prediction_competition_pending")
+        np.testing.assert_array_equal(source._origin, origin)
+        self.assertEqual(source._last_absolute_t, anchor_time)
+        self.assertEqual(source._sequence, sequence)
 
     def test_strong_map_and_independent_motion_confirm_short_control_gap(self):
         source, initial = self._layered_source()
@@ -1474,6 +1494,18 @@ class TestMapAssetsAndSourceService(LocalizationBundleFixture, unittest.TestCase
             with service.visual_sampling(owner):
                 factory.assert_called_once()
 
+    def test_sampler_scope_accepts_capture_without_dedicated_probe(self):
+        service = self.service()
+        service._executor.method = SimpleNamespace(get_frame=Mock(return_value=np.zeros((20, 20, 3), np.uint8)))
+        service._executor.exit_event = threading.Event()
+        service._executor.paused = False
+        owner = SimpleNamespace(paused=False, enabled=True)
+        with patch("src.localization.position_service.VisualPoseSampler") as factory:
+            with service.visual_sampling(owner):
+                factory.assert_called_once()
+                factory.return_value.start.assert_called_once()
+            factory.return_value.close.assert_called_once()
+
     def test_delegated_sampler_follows_running_job_not_disabled_callee(self):
         service = self.service()
         service._executor.method = SimpleNamespace(get_frame_for_probe=Mock())
@@ -1585,7 +1617,6 @@ class TestMapAssetsAndSourceService(LocalizationBundleFixture, unittest.TestCase
 
             with (
                 patch("src.localization.position_service.VisualPoseSampler", side_effect=create),
-                patch("src.localization.visual_pose_sampling.timing_for_frame", return_value=object()),
                 service.visual_sampling(owner),
             ):
                 replacement = service._visual_sampler
@@ -1638,7 +1669,6 @@ class TestMapAssetsAndSourceService(LocalizationBundleFixture, unittest.TestCase
 
         with (
             patch("src.localization.position_service.VisualPoseSampler", side_effect=create),
-            patch("src.localization.visual_pose_sampling.timing_for_frame", return_value=object()),
             service.visual_sampling(owner),
         ):
             try:
@@ -1665,6 +1695,18 @@ class TestMapAssetsAndSourceService(LocalizationBundleFixture, unittest.TestCase
             service._sample_continuous_visual(np.zeros((20, 20, 3), np.uint8), threading.Event())
         service._visual_source.reset.assert_called_once()
         self.assertIsNone(service._sampled_visual_state)
+
+    def test_continuous_observation_accepts_untimed_capture(self):
+        service = self.service()
+        service._visual_source = Mock()
+        service._sample_visual_pose = Mock()
+        service.experimental_capture_enabled = lambda: False
+        frame = np.zeros((20, 20, 3), np.uint8)
+        capture = SimpleNamespace()
+        service._executor.method = capture
+        with patch("src.localization.position_service.timing_for_frame", return_value=None):
+            service._sample_continuous_visual(frame, threading.Event())
+        service._sample_visual_pose.assert_called_once_with(frame, capture=capture, timing=None)
 
     def test_continuous_sampler_coalesces_retained_frames_without_restamping(self):
         service = self.service()
@@ -2751,6 +2793,28 @@ class TestAutomaticMapCompetition(unittest.TestCase):
         locator.set_frame_time(106.2)
         second = locator.locate_near(frame, (0, 0), None)
         self.assertEqual(second.observed_at, 106.2)
+        self.assertIsNone(locator._completed_competition)
+
+    def test_slow_competition_lease_survives_slow_first_confirmation(self):
+        frame = np.zeros((32, 32, 3), np.uint8)
+        locator = self.completed_slow_competition(frame, capture_time=106.0)
+        current = self.result(0.95, margin=0.18)
+        locator._cache["map01"].locate_near.return_value = current
+        base = locator._search_started_at + 6.0
+        with patch("src.localization.map_set_locator.time.monotonic", return_value=base):
+            self.assertIsNone(locator.locate_global(frame, None))
+        self.assertEqual(locator._completed_competition.expires, base + 6.0)
+
+        locator.set_frame_time(106.2)
+        with patch("src.localization.map_set_locator.time.monotonic", return_value=base + 5.5):
+            confirmed = locator.locate_global(frame, None)
+        self.assertEqual(confirmed.observed_at, 106.2)
+        self.assertEqual(locator._completed_competition.expires, base + 7.5)
+
+        locator.set_frame_time(106.4)
+        with patch("src.localization.map_set_locator.time.monotonic", return_value=base + 7.0):
+            accepted = locator.locate_global(frame, None)
+        self.assertEqual(accepted.observed_at, 106.4)
         self.assertIsNone(locator._completed_competition)
 
     def test_recovery_does_not_restamp_old_scores_when_current_frame_rejects(self):

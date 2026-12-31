@@ -1,4 +1,5 @@
 import threading
+import time
 import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -22,16 +23,15 @@ class TestVisualPoseSampler(unittest.TestCase):
             observed.set()
 
         sampler = VisualPoseSampler(capture, observe, lambda: True, interval=10, capture_timeout=0.01)
-        with patch("src.localization.visual_pose_sampling.timing_for_frame", return_value=object()):
-            sampler.start()
-            try:
-                sampler.wake()
-                self.assertTrue(observed.wait(2))
-                self.assertEqual(len(frames), 1)
-                np.testing.assert_array_equal(frames[0], frame)
-                capture.get_frame_for_probe.assert_called_once()
-            finally:
-                self.assertTrue(sampler.close())
+        sampler.start()
+        try:
+            sampler.wake()
+            self.assertTrue(observed.wait(2))
+            self.assertEqual(len(frames), 1)
+            np.testing.assert_array_equal(frames[0], frame)
+            capture.get_frame_for_probe.assert_called_once()
+        finally:
+            self.assertTrue(sampler.close())
         self.assertFalse(sampler.thread.is_alive())
 
     def test_stalled_capture_has_bounded_exit_and_deferred_cleanup(self):
@@ -297,7 +297,7 @@ class TestVisualPoseSampler(unittest.TestCase):
         self.assertGreaterEqual(len(calls), 3)
         self.assertTrue(all(call.args == (0.01,) for call in capture.get_frame_for_probe.call_args_list))
 
-    def test_paused_or_untimed_frames_do_not_create_observations(self):
+    def test_paused_frames_do_not_sample_and_untimed_frames_do(self):
         capture = SimpleNamespace(
             get_frame=Mock(), get_frame_for_probe=Mock(return_value=np.zeros((20, 20, 3), np.uint8))
         )
@@ -315,21 +315,15 @@ class TestVisualPoseSampler(unittest.TestCase):
         finally:
             sampler.close()
         capture.get_frame_for_probe.assert_not_called()
-        # A frame without a WGC presentation clock cannot be fed as a new sample.
-        done = threading.Event()
-
-        def no_timing(*args):
-            done.set()
-            return None
-
-        sampler = VisualPoseSampler(capture, observe, lambda: True, interval=0.01)
-        with patch("src.localization.visual_pose_sampling.timing_for_frame", side_effect=no_timing):
-            sampler.start()
-            try:
-                self.assertTrue(done.wait(2))
-            finally:
-                sampler.close()
-        observe.assert_not_called()
+        # Backends without a WGC presentation clock still feed the sampler;
+        # the position service records their capture-completion time.
+        observed = threading.Event()
+        sampler = VisualPoseSampler(capture, lambda *_: observed.set(), lambda: True, interval=0.01)
+        sampler.start()
+        try:
+            self.assertTrue(observed.wait(2))
+        finally:
+            sampler.close()
 
     def test_cancelled_inflight_capture_cannot_publish_after_scope_exit(self):
         entered, release = threading.Event(), threading.Event()
@@ -343,11 +337,49 @@ class TestVisualPoseSampler(unittest.TestCase):
         sampler = VisualPoseSampler(
             SimpleNamespace(get_frame=Mock(), get_frame_for_probe=frame), observe, lambda: True, interval=0.01
         )
-        with patch("src.localization.visual_pose_sampling.timing_for_frame", return_value=object()):
-            sampler.start()
-            self.assertTrue(entered.wait(2))
-            sampler.stopped.set()
-            release.set()
-            sampler.close()
+        sampler.start()
+        self.assertTrue(entered.wait(2))
+        sampler.stopped.set()
+        release.set()
+        sampler.close()
         observe.assert_not_called()
         self.assertFalse(sampler.thread.is_alive())
+
+    def test_capture_without_dedicated_probe_uses_original_reader(self):
+        frame = np.zeros((20, 20, 3), np.uint8)
+        capture = SimpleNamespace(get_frame=Mock(return_value=frame))
+        requests = VisualCaptureCoordinator(capture)
+        original = capture.get_frame
+        requests.install()
+        try:
+            np.testing.assert_array_equal(requests.get_frame_for_probe(0.08), frame)
+            original.assert_called_once_with(busy_wait=0.08)
+        finally:
+            requests.close()
+        self.assertIs(capture.get_frame, original)
+
+    def test_untimed_duplicate_frames_do_not_count_as_new_observations(self):
+        first = np.zeros((20, 20, 3), np.uint8)
+        changed = first.copy()
+        changed[0, 0] = 255
+        frames = iter((first, first.copy(), changed))
+        capture = SimpleNamespace(get_frame=Mock(), get_frame_for_probe=lambda _: next(frames, changed))
+        observed = []
+        enough = threading.Event()
+
+        def observe(frame, _stopped):
+            observed.append(frame.copy())
+            if len(observed) == 2:
+                enough.set()
+
+        sampler = VisualPoseSampler(capture, observe, lambda: True, interval=0.01)
+        with patch("src.localization.visual_pose_sampling.timing_for_frame", return_value=None):
+            sampler.start()
+            try:
+                self.assertTrue(enough.wait(2))
+                time.sleep(0.03)
+            finally:
+                sampler.close()
+        self.assertEqual(len(observed), 2)
+        self.assertEqual(int(observed[0][0, 0, 0]), 0)
+        self.assertEqual(int(observed[1][0, 0, 0]), 255)
