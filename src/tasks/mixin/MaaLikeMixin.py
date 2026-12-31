@@ -75,10 +75,6 @@ def _region(params, boxes, frame):
     return Box(x, y, w, h)
 
 
-def _green_mask(template):
-    return cv2.bitwise_not(cv2.inRange(template, (0, 255, 0), (0, 255, 0)))
-
-
 def _connected_colors(frame, roi, params):
     if not params.get("connected") or params["method"] != cv2.COLOR_BGR2HSV:
         raise NotImplementedError("ColorMatch 仅支持 HSV 连通区域")
@@ -136,24 +132,10 @@ class MaaLikeMixin:
             return image
         return cv2.resize(image, (round(width * HEIGHT / height), HEIGHT), interpolation=cv2.INTER_AREA)
 
-    def _ocr_hits(self, params, roi, frame, nodes):
-        patterns = [re.compile(text) for text in params.get("expected", [])]
-        options = {}
-        if params.get("only_rec"):
-            options["det"] = False
-        if color_filter := params.get("color_filter"):
-            _, colors = _parts(nodes[color_filter], "recognition", "ColorMatch")
-
-            def filter_text(image):
-                converted = cv2.cvtColor(image, colors["method"])
-                return cv2.bitwise_not(cv2.inRange(converted, tuple(colors["lower"]), tuple(colors["upper"])))
-
-            options["frame_processor"] = filter_text
-        return self.ocr(frame=frame, box=roi, match=patterns or None, **options)
-
-    def _find(self, kind, params, roi, frame, nodes):
+    def _find(self, kind, params, roi, frame):
         if kind == "OCR":
-            hits = self._ocr_hits(params, roi, frame, nodes)
+            patterns = [re.compile(text) for text in params["expected"]]
+            hits = self.ocr(frame=frame, box=roi, match=patterns)
         elif kind == "ColorMatch":
             hits = _connected_colors(frame, roi, params)
         elif kind == "TemplateMatch":
@@ -170,7 +152,6 @@ class MaaLikeMixin:
                         template=template,
                         box=roi,
                         threshold=params.get("threshold", 0.7),
-                        mask_function=_green_mask if params.get("green_mask") else None,
                     )
                 )
         else:
@@ -178,29 +159,11 @@ class MaaLikeMixin:
         hit = min(hits, key=lambda b: (b.y, b.x), default=None)
         return Rect(hit.x, hit.y, hit.width, hit.height) if hit else None
 
-    def _number_at_least(self, params, frame, nodes):
-        """仅支持 {OCR节点}>=整数，读不到数值时按 MaaEnd 的未命中处理。"""
-        expr = params["custom_recognition_param"]["expression"]
-        match = re.fullmatch(r"\{(\w+)\}>=(\d+)", expr)
-        if not match:
-            raise NotImplementedError(f"不支持的数值比较 {expr}")
-        name, minimum = match.groups()
-        kind, ocr = _parts(nodes[name], "recognition", "DirectHit")
-        if kind != "OCR" or not ocr.get("only_rec"):
-            raise NotImplementedError(f"数值比较需要单行 OCR 节点 {name}")
-        roi = _region(ocr, {}, frame)
-        hits = self._ocr_hits(ocr, roi, frame, nodes) if roi else []
-        if len(hits) != 1 or not hits[0].name.isdecimal():
-            return None
-        return Rect(roi.x, roi.y, roi.width, roi.height) if int(hits[0].name) >= int(minimum) else None
-
     def _match(self, ref, frame, boxes, nodes):
         node = nodes[ref] if isinstance(ref, str) else ref
         kind, params = _parts(node, "recognition", "DirectHit")
         if kind == "DirectHit":
             return Rect(0, 0, 0, 0)
-        if kind == "Custom" and params["custom_recognition"] == "ExpressionRecognition":
-            return self._number_at_least(params, frame, nodes)
         if kind == "And":
             hits = []
             for child in params["all_of"]:
@@ -218,7 +181,7 @@ class MaaLikeMixin:
                 return None
         else:
             roi = _region(params, boxes, frame)
-            hit = self._find(kind, params, roi, frame, nodes) if roi else None
+            hit = self._find(kind, params, roi, frame) if roi else None
         name = ref if isinstance(ref, str) else node.get("sub_name")
         if name and hit is not None:
             boxes[name] = hit
@@ -264,9 +227,8 @@ class MaaLikeMixin:
                 settle_time=params.get("end_hold", 0) / 1000,
                 after_sleep=0,
             )
-        if "target" in params:
-            x, y, w, h = params["target"]
-            box = Rect(x + round(self.width * HEIGHT / self.height) if x < 0 else x, y + HEIGHT if y < 0 else y, w, h)
+        if kind == "TouchMove":
+            box = Rect(*params["target"])
         if not box or min(box[2:]) <= 0:
             raise ValueError(f"{kind} 缺少有效的识别框")
         x, y, w, h = (v + d for v, d in zip(box, params.get("target_offset", (0, 0, 0, 0)), strict=True))

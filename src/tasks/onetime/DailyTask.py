@@ -36,7 +36,7 @@ from src.tasks.onetime.LiaisonGiftTask import LiaisonGiftTask
 from src.tasks.onetime.MailTask import MailTask
 from src.tasks.onetime.MatrixCleanTask import MatrixCleanTask
 from src.tasks.onetime.RegionalBuildTask import RegionalBuildTask
-from src.tasks.onetime.UpgradeTask import LevelUpOperatorTask, WeaponUpgradeTask
+from src.tasks.onetime.WeaponUpgradeTask import WeaponUpgradeTask
 
 
 def _legacy_daily_task_list(entries, defaults):
@@ -77,7 +77,6 @@ class DailyTask(Common, EndCommandMixin, AccountMixin):
         "环境监测",
         "造装备",
         "武器升级",
-        "干员升级",
         "收信用",
         "买信用商店",
     ]
@@ -112,9 +111,8 @@ class DailyTask(Common, EndCommandMixin, AccountMixin):
         # 清理基质会分解库存，默认关闭，仅用户主动勾选后执行
         "清理基质": False,
         "环境监测": False,
-        # 升级会消耗材料，分别由用户手动开启
+        # 武器升级会消耗材料，默认关闭
         "武器升级": False,
-        "干员升级": False,
         "自动送货": False,
         "传送到帝江号右侧传送点": True,
     }
@@ -282,12 +280,6 @@ class DailyTask(Common, EndCommandMixin, AccountMixin):
             WeaponUpgradeTask,
             switch_key="⭐武器升级",
             predicate=lambda: self._task_selected(self.CFG_OTHER_TASKS, "武器升级"),
-        )
-        self.operator_upgrade_feature = DailyFeature(
-            self,
-            LevelUpOperatorTask,
-            switch_key="⭐干员升级",
-            predicate=lambda: self._task_selected(self.CFG_OTHER_TASKS, "干员升级"),
         )
         self.credit_feature = DailyFeature(
             self,
@@ -482,7 +474,6 @@ class DailyTask(Common, EndCommandMixin, AccountMixin):
             self.regional_feature.plan_item(),
             self.craft_feature.plan_item(),
             self.weapon_upgrade_feature.plan_item(),
-            self.operator_upgrade_feature.plan_item(),
             self.credit_feature.plan_item(),
             self.shop_feature.plan_item(),
             self.battle_feature.plan_item(),
