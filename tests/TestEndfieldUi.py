@@ -384,6 +384,26 @@ class CombatSettingsTest(unittest.TestCase):
         )
         self.assertTrue(self.task.config[KEY_COMPLETE_NOTIFY])
 
+    def test_combat_form_is_built_on_demand_and_reused_until_settings_change(self):
+        with patch("src.gui.EndfieldCombatTab.BATTLE_CONFIG_TYPE", {}):
+            self.page.show()
+            editor = self.page._editor
+            assert editor is not None
+            self.assertFalse(editor._config_content_built)
+            editor.card.expandButton.click()
+            self.assertTrue(editor._config_content_built)
+            self.page.hide()
+            self.page.show()
+            self.assertIs(self.page._editor, editor)
+            self.assertFalse(editor.isExpand)
+
+            self.page.hide()
+            self.common[KEY_COMPLETE_NOTIFY] = False
+            self.page.show()
+            self.assertIsNot(self.page._editor, editor)
+            assert self.page._editor is not None
+            self.assertFalse(self.page._editor.config[KEY_COMPLETE_NOTIFY])
+
     def test_reentry_refreshes_account_scopes_and_keeps_the_selection(self):
         data: dict[str, Any] = {"accounts": {}, "account_registry": {"acc-1": {"username": "测试账号"}}}
         account_label = "测试账号 / 日常刷体力"

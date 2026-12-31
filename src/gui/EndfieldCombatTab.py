@@ -201,7 +201,7 @@ class EndfieldCombatTab(Tab):
         self.target_combo.addItems([t.label for t in targets])
         self.target_combo.setCurrentIndex(index)
         self.target_combo.blockSignals(False)
-        self._select_target(index)
+        self._select_target(index, refresh=keep is not None)
 
     def _overrides(self, target: CombatTarget) -> dict:
         if not target.account_key:
@@ -209,7 +209,7 @@ class EndfieldCombatTab(Tab):
         data = load_overrides()
         return data.get("accounts", {}).get(target.account_key, {}).get(task_storage_name(target.task), {})
 
-    def _select_target(self, index: int):
+    def _select_target(self, index: int, *, refresh: bool = False):
         if not 0 <= index < len(self._targets):
             return
         # A running invocation may block persistence, so keep its pending buffer intact.
@@ -221,13 +221,25 @@ class EndfieldCombatTab(Tab):
         expanded = bool(self._editor and index == self._target_index and self._editor.isExpand)
         self._save_settings()
         self._target_index = index
-        self._target = target = self._targets[index]
+        target = self._targets[index]
         common = get_global_config(BATTLE_CONFIG_NAME)
         independent, values = (
             resolve_battle_values(target.task, self._overrides(target), common)
             if target.task is not None
             else (False, {})
         )
+        # Re-entering the tab still refreshes account scopes, but an unchanged
+        # editor can keep its controls, including an already built drawer.
+        if (
+            refresh
+            and self._editor is not None
+            and target == self._target
+            and independent == (self._buffer is not None)
+            and self._editor.config == (values if independent else common)
+        ):
+            self._on_task_state_changed()
+            return
+        self._target = target
         if self._editor is not None:
             self.vBoxLayout.removeWidget(self._editor)
             self._editor.hide()
@@ -255,6 +267,7 @@ class EndfieldCombatTab(Tab):
             BATTLE_CONFIG_DESCRIPTION,
             BATTLE_CONFIG_TYPE,
             FluentIcon.PLAY,
+            defer_content=True,
         )
         self._editor.card.iconLabel.hide()
         self._editor.setExpand(expanded)
