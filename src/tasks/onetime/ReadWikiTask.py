@@ -19,7 +19,7 @@ class ReadWikiTask(MaaEndMixin, BaseEfTask):
         self.ensure_main()
         self.log_info("开始清理百科红点")
         try:
-            self.run_task("WikiReadAll", pipeline_override={"WikiExitButton": {"action": "DoNothing"}})
+            self.run_task("WikiReadAll")
         except TimeoutError as exc:
             self.mark_task_failure(str(exc), self.name)
             return False

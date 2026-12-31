@@ -6,6 +6,6 @@
 
 - `pipeline/ReadWiki.json` 改用现有的 `close_white`，菜单入口复用 `terminal_enter`。列表底部提示和翻页共用 `WikiNextPage.png`。保留 JSONC 注释和 720p 坐标。
 - `default_pipeline.json` 和 [三张百科模板](../patterns/ReadWiki) 来自上述版本的同名文件，图片原目录为 `image/ReadWiki/`。
-- `pipeline/SceneMenu.json` 由 ok-ef 改编自上游 `pipeline/SceneManager/SceneMenu.json` 中的 `__ScenePrivateWorldEnterMenuList` 和 `__ScenePrivateMenuListEnterMenuWiki`。任务先调用 `ensure_main()` 回到大世界，再打开百科。清理结束时识别关闭按钮但不点击，停留在百科首页。
+- `pipeline/SceneMenu.json` 由 ok-ef 改编自上游 `pipeline/SceneManager/SceneMenu.json` 中的 `__ScenePrivateWorldEnterMenuList` 和 `__ScenePrivateMenuListEnterMenuWiki`。任务先调用 `ensure_main()` 回到大世界，再打开百科。清理结束后由 Pipeline 的 `WikiExitButton` 点击关闭按钮。
 
 执行入口为 `ReadWikiTask`。截图、OCR、模板匹配和输入使用 ok-ef 的任务环境，无需安装 MaaFramework 或单独下载 MaaEnd。`MaaEndMixin` 按需加载流程和模板，只实现本任务使用的节点和动作。更新后请运行 `uv run --locked python -m unittest tests.TestReadWikiTask` 验证入口、翻页和结束状态。

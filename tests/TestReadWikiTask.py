@@ -57,9 +57,8 @@ class TestReadWikiTask(unittest.TestCase):
         self.host.click.side_effect = advance
         self.host.click_with_alt.side_effect = advance
         self.host.swipe.side_effect = advance
-        detail = self.host.run_task("WikiReadAll", pipeline_override={"WikiExitButton": {"action": "DoNothing"}})
-        self.assertIsNotNone(self.host.frame)
-        self.assertIsNone(next(remaining, None))
+        detail = self.host.run_task("WikiReadAll")
+        self.assertIsNone(self.host.frame)
         return [step.name for step in detail.nodes]
 
     def test_wait_timeout_does_not_fail_swipe(self):
@@ -93,7 +92,8 @@ class TestReadWikiTask(unittest.TestCase):
             trace, ["WikiReadAll", "SceneEnterMenuWiki", "MenuListEnterMenuWiki", "WikiOnHomePage", "WikiExitButton"]
         )
         self.host.click_with_alt.assert_called_once()
-        self.host.click.assert_called_once_with(1664, 678)
+        self.assertEqual(self.host.click.call_count, 2)
+        self.assertEqual(self.host.click.call_args_list[0], call(1664, 678))
         self.host.swipe.assert_not_called()
 
     def test_open_wiki_skips_selected_row_reads_pages_and_scrolls(self):
