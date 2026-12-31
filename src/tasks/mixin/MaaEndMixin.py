@@ -1,6 +1,7 @@
 """用当前 ok-ef 任务执行 MaaEnd 的百科 Pipeline 子集。所有识别框均使用 720p 坐标。"""
 
 import re
+from functools import cached_property
 from pathlib import Path
 from typing import NamedTuple
 
@@ -12,7 +13,7 @@ from ok.feature.FeatureSet import FeatureSet
 
 from src.image.stability import perceptual_hash
 
-RESOURCE_DIR = Path(__file__).resolve().parents[2] / "assets/maaend"
+RESOURCE_DIR = Path(__file__).resolve().parents[3] / "assets/maaend"
 HEIGHT = 720
 
 
@@ -85,40 +86,43 @@ def _connected_colors(frame, roi, params):
     ]
 
 
-class MaaEndAdapter:
+class MaaEndMixin:
     """仅解释受信任的本地资源，截图、OCR、动作和暂停均由宿主任务管理。"""
 
-    def __init__(self, task, resource_dir=RESOURCE_DIR):
-        self.task = task
-        root = Path(resource_dir)
-        self.images = (root.parent / "patterns").resolve()
-        self.defaults = json5.loads((root / "default_pipeline.json").read_text(encoding="utf-8-sig"))["Default"]
-        self.nodes = {}
-        for path in sorted((root / "pipeline").rglob("*.json")):
-            nodes = json5.loads(path.read_text(encoding="utf-8-sig"))
-            if duplicates := self.nodes.keys() & nodes.keys():
+    @cached_property
+    def _maa_defaults(self):
+        return json5.loads((RESOURCE_DIR / "default_pipeline.json").read_text(encoding="utf-8-sig"))["Default"]
+
+    @cached_property
+    def _maa_nodes(self):
+        nodes = {}
+        for path in sorted((RESOURCE_DIR / "pipeline").rglob("*.json")):
+            entries = json5.loads(path.read_text(encoding="utf-8-sig"))
+            if duplicates := nodes.keys() & entries.keys():
                 raise ValueError(f"{path} 中的重复节点 {duplicates}")
-            self.nodes.update(nodes)
+            nodes.update(entries)
+        return nodes
+
+    @cached_property
+    def _maa_features(self):
         # 独立维护 720p 缓存，避免改变宿主特征集的分辨率。
-        self.features = FeatureSet(
-            False,
-            None,
-            0.002,
-            0.002,
-            template_folder=str(root.parent / "templates"),
-        )
-        self.templates = {}
+        return FeatureSet(False, None, 0.002, 0.002, template_folder=str(RESOURCE_DIR.parent / "templates"))
+
+    @cached_property
+    def _maa_templates(self):
+        return {}
 
     def _template(self, name):
-        if name not in self.templates:
-            path = (self.images / name).resolve()
-            if not path.is_relative_to(self.images) or path.suffix.lower() != ".png":
+        if name not in self._maa_templates:
+            images = (RESOURCE_DIR.parent / "patterns").resolve()
+            path = (images / name).resolve()
+            if not path.is_relative_to(images) or path.suffix.lower() != ".png":
                 raise ValueError(f"无效模板路径 {name}")
             image = cv2.imdecode(np.fromfile(path, dtype=np.uint8), cv2.IMREAD_COLOR)
             if image is None:
                 raise ValueError(f"无法读取模板 {path}")
-            self.templates[name] = image
-        return self.templates[name]
+            self._maa_templates[name] = image
+        return self._maa_templates[name]
 
     @staticmethod
     def _frame(image):
@@ -131,7 +135,7 @@ class MaaEndAdapter:
     def _find(self, kind, params, roi, frame):
         if kind == "OCR":
             patterns = [re.compile(text) for text in params["expected"]]
-            hits = self.task.ocr(frame=frame, box=roi, match=patterns)
+            hits = self.ocr(frame=frame, box=roi, match=patterns)
         elif kind == "ColorMatch":
             hits = _connected_colors(frame, roi, params)
         elif kind == "TemplateMatch":
@@ -142,7 +146,7 @@ class MaaEndAdapter:
                 if template is not None and (template.shape[0] > roi.height or template.shape[1] > roi.width):
                     continue
                 hits.extend(
-                    self.features.find_feature(
+                    self._maa_features.find_feature(
                         frame,
                         category_name=name,
                         template=template,
@@ -184,8 +188,8 @@ class MaaEndAdapter:
 
     def _pipeline(self, overrides):
         if not overrides:
-            return self.nodes
-        return self.nodes | {name: self.nodes.get(name, {}) | patch for name, patch in overrides.items()}
+            return self._maa_nodes
+        return self._maa_nodes | {name: self._maa_nodes.get(name, {}) | patch for name, patch in overrides.items()}
 
     def _recognize(self, entry, frame, nodes):
         kind, _ = _parts(nodes[entry], "recognition", "DirectHit")
@@ -197,9 +201,9 @@ class MaaEndAdapter:
         return self._recognize(entry, self._frame(image), self._pipeline(pipeline_override))
 
     def _point(self, x, y):
-        scale = self.task.height / HEIGHT
+        scale = self.height / HEIGHT
         x, y = round(x * scale), round(y * scale)
-        if not (0 <= x < self.task.width and 0 <= y < self.task.height):
+        if not (0 <= x < self.width and 0 <= y < self.height):
             raise ValueError(f"坐标超出画面 {(x, y)}")
         return x, y
 
@@ -208,7 +212,7 @@ class MaaEndAdapter:
             return
         if kind == "Swipe":
             start, end = self._point(*params["begin"]), self._point(*params["end"])
-            return self.task.swipe(
+            return self.swipe(
                 *start,
                 *end,
                 duration=params.get("duration", 500) / 1000,
@@ -219,17 +223,17 @@ class MaaEndAdapter:
             raise ValueError(f"{kind} 缺少有效的识别框")
         x, y, w, h = (v + d for v, d in zip(box, params.get("target_offset", (0, 0, 0, 0)), strict=True))
         if kind == "Click":
-            return self.task.click(*self._point(x + w / 2, y + h / 2))
+            return self.click(*self._point(x + w / 2, y + h / 2))
         if kind == "Custom" and params["custom_action"] == "SceneManagerMenuListClickItemAction":
             # MaaEnd 的菜单点位取文字上边中点再上移 15px，点到图标上。
-            return self.task.click(*self._point(x + w / 2, y - 15))
+            return self.click(*self._point(x + w / 2, y - 15))
         if kind == "Custom" and params["custom_action"] == "AutoAltClickAction":
             point = self._point(x + w / 2, y + h / 2)
             try:
-                return self.task.click_with_alt(*point)
+                return self.click_with_alt(*point)
             except Exception:
                 # 中途停止时任务层已禁用，仍须释放刚按下的 Alt。
-                self.task.executor.interaction.send_key_up("alt")
+                self.executor.interaction.send_key_up("alt")
                 raise
         raise NotImplementedError(f"不支持的动作 {params.get('custom_action', kind)}")
 
@@ -237,28 +241,28 @@ class MaaEndAdapter:
         """执行单个节点的动作，box 与 run_recognition 的返回值使用同一坐标系。"""
         if reco_detail:
             raise NotImplementedError("不支持依赖序列化识别结果的动作")
-        node = self.defaults | self._pipeline(pipeline_override)[entry]
+        node = self._maa_defaults | self._pipeline(pipeline_override)[entry]
         kind, params = _parts(node, "action", "DoNothing")
-        self.task.sleep(node["pre_delay"] / 1000)
+        self.sleep(node["pre_delay"] / 1000)
         success = self._act(kind, params, box) is not False
         if wait := node.get("post_wait_freezes"):
-            scale = self.task.height / HEIGHT
+            scale = self.height / HEIGHT
             region = Box(*(round(v * scale) for v in wait["target"]))
-            if not self.task.wait_ui_stable(box=region, stable_time=wait["time"] / 1000, refresh_interval=0.04):
+            if not self.wait_ui_stable(box=region, stable_time=wait["time"] / 1000, refresh_interval=0.04):
                 raise TimeoutError(f"{entry} 等待画面稳定超时")
-        self.task.sleep(node["post_delay"] / 1000)
+        self.sleep(node["post_delay"] / 1000)
         return ActionDetail(entry, kind, Rect(*box), success)
 
     def run_task(self, entry, pipeline_override=None, *, timeout=300):
         """按 next 顺序在同一帧上选择分支，JumpBack 子流程结束后重新识别父节点的 next。"""
         nodes = self._pipeline(pipeline_override)
-        deadline = self.task.active_time() + timeout
+        deadline = self.active_time() + timeout
         parent = {"next": [entry]}
         parents, results = [], []
         last_match, repeats = None, 0
 
         def choose():
-            frame = self._frame(self.task.frame)
+            frame = self._frame(self.frame)
             for ref in parent["next"]:
                 name = ref.removeprefix("[JumpBack]")
                 recognition = self._recognize(name, frame, nodes)
@@ -266,15 +270,15 @@ class MaaEndAdapter:
                     return ref, recognition, perceptual_hash(frame, hash_size=16)
             return None
 
-        while (remaining := deadline - self.task.active_time()) > 0:
-            interval = parent.get("rate_limit", self.defaults["rate_limit"]) / 1000
-            choice = self.task.wait_until(
+        while (remaining := deadline - self.active_time()) > 0:
+            interval = parent.get("rate_limit", self._maa_defaults["rate_limit"]) / 1000
+            choice = self.wait_until(
                 choose,
                 time_out=min(remaining, parent.get("timeout", 10000) / 1000),
                 settle_time=0,
-                post_action=lambda delay=interval: self.task.sleep(delay),
+                post_action=lambda delay=interval: self.sleep(delay),
             )
-            if not choice or self.task.active_time() >= deadline:
+            if not choice or self.active_time() >= deadline:
                 break
             ref, recognition, frame_hash = choice
             name = recognition.name
@@ -286,7 +290,7 @@ class MaaEndAdapter:
             last_match = current
             if ref.startswith("[JumpBack]"):
                 parents.append(parent)
-            self.task.logger.info(f"MaaEnd {name} {recognition.box}")
+            self.logger.info(f"MaaEnd {name} {recognition.box}")
             action = self.run_action(name, recognition.box, pipeline_override=pipeline_override)
             if not action.success:
                 raise RuntimeError(f"{name} 执行动作失败")

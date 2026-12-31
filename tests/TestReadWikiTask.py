@@ -6,7 +6,7 @@ import numpy as np
 from ok.feature.Box import Box
 from ok.task.exceptions import TaskDisabledException
 
-from src.core.maaend_adapter import RESOURCE_DIR, MaaEndAdapter
+from src.tasks.mixin.MaaEndMixin import RESOURCE_DIR, MaaEndMixin
 
 
 def screen(icon=None, x=1210, y=6):
@@ -27,17 +27,20 @@ def badge(frame, x, y):
     cv2.circle(frame, (x, y), 6, (0, 119, 255), -1)
 
 
+class ReplayTask(MaaEndMixin, Mock):
+    """用模拟的宿主输入回放百科页面。"""
+
+
 class TestReadWikiTask(unittest.TestCase):
     def setUp(self):
-        self.host = Mock(width=1280, height=720)
+        self.host = ReplayTask(width=1280, height=720)
         self.host.active_time.return_value = 0
         self.host.ocr.return_value = []
         self.host.wait_until.side_effect = lambda condition, **_: condition()
-        self.ctx = MaaEndAdapter(self.host)
 
     def feature_screen(self, name, x=1210, y=6):
         frame = screen()
-        image = self.ctx.features.get_feature_by_name(frame, name).mat
+        image = self.host._maa_features.get_feature_by_name(frame, name).mat
         h, w = image.shape[:2]
         frame[y : y + h, x : x + w] = image
         return frame
@@ -53,7 +56,7 @@ class TestReadWikiTask(unittest.TestCase):
         self.host.click.side_effect = advance
         self.host.click_with_alt.side_effect = advance
         self.host.swipe.side_effect = advance
-        detail = self.ctx.run_task("WikiReadAll")
+        detail = self.host.run_task("WikiReadAll")
         self.assertIsNone(self.host.frame)
         return [step.name for step in detail.nodes]
 
@@ -127,18 +130,18 @@ class TestReadWikiTask(unittest.TestCase):
         self.host.frame = screen("ReadWiki/WikiBackButton")
         badge(self.host.frame, 103, 77)
         with self.assertRaisesRegex(TimeoutError, "WikiClickChapterUnreadBadge"):
-            self.ctx.run_task("WikiReadAll")
+            self.host.run_task("WikiReadAll")
         self.assertEqual(self.host.click.call_count, 3)
 
     def test_unknown_page_with_close_button_does_not_click(self):
         self.host.frame = self.feature_screen("close_white")
         with self.assertRaisesRegex(TimeoutError, "WikiOnHomePage"):
-            self.ctx.run_task("WikiReadAll")
+            self.host.run_task("WikiReadAll")
         self.host.click.assert_not_called()
         self.host.click_with_alt.assert_not_called()
 
     def test_cancel_during_alt_click_releases_key(self):
         self.host.click_with_alt.side_effect = TaskDisabledException()
         with self.assertRaises(TaskDisabledException):
-            self.ctx.run_action("SceneEnterMenuWiki", (1215, 19, 51, 42))
+            self.host.run_action("SceneEnterMenuWiki", (1215, 19, 51, 42))
         self.host.executor.interaction.send_key_up.assert_called_once_with("alt")
