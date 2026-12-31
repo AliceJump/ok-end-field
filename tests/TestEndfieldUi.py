@@ -1456,6 +1456,12 @@ class NativeTextLayoutTest(unittest.TestCase):
             self.assertEqual((status.text(), stop.width()), ("等待执行", dock.width()))
             self.assertEqual(publish(communicate.task, task, running=True), [online, status, pause, stop])
             self.assertEqual(status.text(), "运行中")
+            trigger = SimpleNamespace(enabled=True, running=False, paused=False)
+            with patch.object(dock, "_relayout", wraps=dock._relayout) as relayout:
+                for running in (True, False, True, False):
+                    trigger.running = running
+                    self.assertEqual(publish(communicate.task, trigger), [online, status, pause, stop])
+                relayout.assert_not_called()
             self.assertEqual(
                 (pause.x(), pause.y(), stop.x() - pause.width(), stop.geometry().right()),
                 (0, stop.y(), 6, dock.width() - 1),
