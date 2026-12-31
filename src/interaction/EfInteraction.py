@@ -5,6 +5,7 @@ from contextlib import contextmanager
 import win32api
 import win32con
 import win32gui
+from ok.device.interaction_methods.drag import perform_drag
 from ok.device.intercation import PostMessageInteraction
 from ok.util.logger import Logger
 from pynput.keyboard import Controller, Key
@@ -141,6 +142,28 @@ class EfInteraction(PostMessageInteraction):
         self.post(btn_up, 0, self.click_pos)
         self._restore_cursor()
         self._mouse_button_down = False
+
+    def swipe(self, x1, y1, x2, y2, duration=500, settle_time=0):
+        """沿用 ok-script 的拖动轨迹，显式按住左键，在最后一次移动的位置松开。"""
+
+        def move_held(x, y):
+            win32api.SetCursorPos(self.capture.get_abs_cords(x, y))
+            self.click_pos = win32api.MAKELONG(x, y)
+            self.post(win32con.WM_MOUSEMOVE, win32con.MK_LBUTTON, self.click_pos)
+
+        # 父类 swipe 调用不带 key 的 mouse_down/up，本类默认值为右键。
+        perform_drag(
+            x1,
+            y1,
+            x2,
+            y2,
+            duration / 1000,
+            move=self.move,
+            down=lambda x, y: self.mouse_down(x, y, key="left"),
+            move_held=move_held,
+            up=lambda x, y: self.mouse_up(key="left"),
+            settle_time=settle_time,
+        )
 
     def _click_middle(self, x=-1, y=-1, down_time=0.001):
         """真实鼠标事件点击中键。

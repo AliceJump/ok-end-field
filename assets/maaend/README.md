@@ -1,0 +1,9 @@
+# 终末地百科
+
+资源来自 [MaaEnd/MaaEnd](https://github.com/MaaEnd/MaaEnd/tree/f69b7b270e06c49305d8a4ec3634b343c7d527ef/assets/resource)，由 MaaEnd 贡献者按 [AGPL-3.0](../../LICENSE) 授权。
+
+- `pipeline/ReadWiki.json` 改用现有的 `close_white`，菜单入口复用 `terminal_enter`。列表底部提示和翻页共用 `WikiNextPage.png`。保留 JSONC 注释和 720p 坐标。
+- `default_pipeline.json` 和 [三张百科模板](../patterns/ReadWiki) 来自上述版本的同名文件，图片原目录为 `image/ReadWiki/`。
+- `pipeline/SceneMenu.json` 由 ok-ef 改编自上游 `pipeline/SceneManager/SceneMenu.json` 中的 `__ScenePrivateWorldEnterMenuList` 和 `__ScenePrivateMenuListEnterMenuWiki`。这里只从大世界打开菜单，不会在未知页面连续按返回。进入百科后由原流程重新检查标题。
+
+执行入口为 `ReadWikiTask`。截图、OCR、模板匹配和输入使用 ok-ef 的任务环境，无需安装 MaaFramework 或单独下载 MaaEnd。适配器只实现本任务使用的节点和动作。更新后请运行 `uv run --locked python -m unittest tests.TestReadWikiTask` 验证入口、翻页和退出。

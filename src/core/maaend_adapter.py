@@ -1,0 +1,301 @@
+"""用当前 ok-ef 任务执行 MaaEnd 的百科 Pipeline 子集。所有识别框均使用 720p 坐标。"""
+
+import re
+from pathlib import Path
+from typing import NamedTuple
+
+import cv2
+import json5
+import numpy as np
+from ok.feature.Box import Box
+from ok.feature.FeatureSet import FeatureSet
+
+from src.image.stability import perceptual_hash
+
+RESOURCE_DIR = Path(__file__).resolve().parents[2] / "assets/maaend"
+HEIGHT = 720
+
+
+class Rect(NamedTuple):
+    x: int
+    y: int
+    w: int
+    h: int
+
+
+class RecognitionDetail(NamedTuple):
+    name: str
+    algorithm: str
+    hit: bool
+    box: Rect | None
+
+
+class ActionDetail(NamedTuple):
+    name: str
+    action: str
+    box: Rect
+    success: bool
+
+
+class NodeDetail(NamedTuple):
+    name: str
+    recognition: RecognitionDetail
+    action: ActionDetail
+    completed: bool = True
+
+
+class TaskDetail(NamedTuple):
+    entry: str
+    nodes: list[NodeDetail]
+
+
+def _parts(node, key, default):
+    # MaaEnd 混用了扁平写法和 {"type": ..., "param": {...}} 写法。
+    value = node.get(key, default)
+    if isinstance(value, str):
+        return value, node
+    return value["type"], value.get("param", {})
+
+
+def _region(params, boxes, frame):
+    rect = params["roi"]
+    if isinstance(rect, str):
+        rect = boxes[rect]
+    x, y, w, h = (v + d for v, d in zip(rect, params.get("roi_offset", (0, 0, 0, 0)), strict=True))
+    height, width = frame.shape[:2]
+    if x < 0:
+        x += width
+    if y < 0:
+        y += height
+    # 相对选中行向下搜索时可能只剩几行像素，不能让空框绕回列表顶部。
+    w, h = min(w, width - x), min(h, height - y)
+    if min(x, y) < 0 or min(w, h) <= 0:
+        return None
+    return Box(x, y, w, h)
+
+
+def _connected_colors(frame, roi, params):
+    if not params.get("connected") or params["method"] != cv2.COLOR_BGR2HSV:
+        raise NotImplementedError("ColorMatch 仅支持 HSV 连通区域")
+    image = frame[roi.y : roi.y + roi.height, roi.x : roi.x + roi.width]
+    mask = cv2.inRange(cv2.cvtColor(image, cv2.COLOR_BGR2HSV), tuple(params["lower"]), tuple(params["upper"]))
+    stats = cv2.connectedComponentsWithStats(mask, connectivity=8)[2]
+    return [
+        Box(roi.x + int(x), roi.y + int(y), int(w), int(h)) for x, y, w, h, area in stats[1:] if area >= params["count"]
+    ]
+
+
+class MaaEndAdapter:
+    """仅解释受信任的本地资源，截图、OCR、动作和暂停均由宿主任务管理。"""
+
+    def __init__(self, task, resource_dir=RESOURCE_DIR):
+        self.task = task
+        root = Path(resource_dir)
+        self.images = (root.parent / "patterns").resolve()
+        self.defaults = json5.loads((root / "default_pipeline.json").read_text(encoding="utf-8-sig"))["Default"]
+        self.nodes = {}
+        for path in sorted((root / "pipeline").rglob("*.json")):
+            nodes = json5.loads(path.read_text(encoding="utf-8-sig"))
+            if duplicates := self.nodes.keys() & nodes.keys():
+                raise ValueError(f"{path} 中的重复节点 {duplicates}")
+            self.nodes.update(nodes)
+        # 独立维护 720p 缓存，避免改变宿主特征集的分辨率。
+        self.features = FeatureSet(
+            False,
+            None,
+            0.002,
+            0.002,
+            template_folder=str(root.parent / "templates"),
+        )
+        self.templates = {}
+
+    def _template(self, name):
+        if name not in self.templates:
+            path = (self.images / name).resolve()
+            if not path.is_relative_to(self.images) or path.suffix.lower() != ".png":
+                raise ValueError(f"无效模板路径 {name}")
+            image = cv2.imdecode(np.fromfile(path, dtype=np.uint8), cv2.IMREAD_COLOR)
+            if image is None:
+                raise ValueError(f"无法读取模板 {path}")
+            self.templates[name] = image
+        return self.templates[name]
+
+    @staticmethod
+    def _frame(image):
+        height, width = image.shape[:2]
+        image = image[:, :, :3]
+        if height == HEIGHT:
+            return image
+        return cv2.resize(image, (round(width * HEIGHT / height), HEIGHT), interpolation=cv2.INTER_AREA)
+
+    def _find(self, kind, params, roi, frame):
+        if kind == "OCR":
+            patterns = [re.compile(text) for text in params["expected"]]
+            hits = self.task.ocr(frame=frame, box=roi, match=patterns)
+        elif kind == "ColorMatch":
+            hits = _connected_colors(frame, roi, params)
+        elif kind == "TemplateMatch":
+            names = params["template"]
+            hits = []
+            for name in [names] if isinstance(names, str) else names:
+                template = self._template(name) if name.endswith(".png") else None
+                if template is not None and (template.shape[0] > roi.height or template.shape[1] > roi.width):
+                    continue
+                hits.extend(
+                    self.features.find_feature(
+                        frame,
+                        category_name=name,
+                        template=template,
+                        box=roi,
+                        threshold=params.get("threshold", 0.7),
+                    )
+                )
+        else:
+            raise NotImplementedError(f"不支持的识别方式 {kind}")
+        hit = min(hits, key=lambda b: (b.y, b.x), default=None)
+        return Rect(hit.x, hit.y, hit.width, hit.height) if hit else None
+
+    def _match(self, ref, frame, boxes, nodes):
+        node = nodes[ref] if isinstance(ref, str) else ref
+        kind, params = _parts(node, "recognition", "DirectHit")
+        if kind == "DirectHit":
+            return Rect(0, 0, 0, 0)
+        if kind == "And":
+            hits = []
+            for child in params["all_of"]:
+                hit = self._match(child, frame, boxes, nodes)
+                if hit is None:
+                    return None
+                hits.append(hit)
+            hit = hits[params.get("box_index", 0)]
+        elif kind == "Or":
+            for child in params["any_of"]:
+                hit = self._match(child, frame, boxes.copy(), nodes)
+                if hit is not None:
+                    break
+            else:
+                return None
+        else:
+            roi = _region(params, boxes, frame)
+            hit = self._find(kind, params, roi, frame) if roi else None
+        if isinstance(ref, str) and hit is not None:
+            boxes[ref] = hit
+        return hit
+
+    def _pipeline(self, overrides):
+        if not overrides:
+            return self.nodes
+        return self.nodes | {name: self.nodes.get(name, {}) | patch for name, patch in overrides.items()}
+
+    def _recognize(self, entry, frame, nodes):
+        kind, _ = _parts(nodes[entry], "recognition", "DirectHit")
+        box = self._match(entry, frame, {}, nodes)
+        return RecognitionDetail(entry, kind, box is not None, box)
+
+    def run_recognition(self, entry, image, pipeline_override=None):
+        """单帧识别，不产生输入。"""
+        return self._recognize(entry, self._frame(image), self._pipeline(pipeline_override))
+
+    def _point(self, x, y):
+        scale = self.task.height / HEIGHT
+        x, y = round(x * scale), round(y * scale)
+        if not (0 <= x < self.task.width and 0 <= y < self.task.height):
+            raise ValueError(f"坐标超出画面 {(x, y)}")
+        return x, y
+
+    def _act(self, kind, params, box):
+        if kind == "DoNothing":
+            return
+        if kind == "Swipe":
+            start, end = self._point(*params["begin"]), self._point(*params["end"])
+            return self.task.swipe(
+                *start,
+                *end,
+                duration=params.get("duration", 500) / 1000,
+                settle_time=params.get("end_hold", 0) / 1000,
+                after_sleep=0,
+            )
+        if not box or min(box[2:]) <= 0:
+            raise ValueError(f"{kind} 缺少有效的识别框")
+        x, y, w, h = (v + d for v, d in zip(box, params.get("target_offset", (0, 0, 0, 0)), strict=True))
+        if kind == "Click":
+            return self.task.click(*self._point(x + w / 2, y + h / 2))
+        if kind == "Custom" and params["custom_action"] == "SceneManagerMenuListClickItemAction":
+            # MaaEnd 的菜单点位取文字上边中点再上移 15px，点到图标上。
+            return self.task.click(*self._point(x + w / 2, y - 15))
+        if kind == "Custom" and params["custom_action"] == "AutoAltClickAction":
+            point = self._point(x + w / 2, y + h / 2)
+            try:
+                return self.task.click_with_alt(*point)
+            except Exception:
+                # 中途停止时任务层已禁用，仍须释放刚按下的 Alt。
+                self.task.executor.interaction.send_key_up("alt")
+                raise
+        raise NotImplementedError(f"不支持的动作 {params.get('custom_action', kind)}")
+
+    def run_action(self, entry, box=(0, 0, 0, 0), reco_detail="", pipeline_override=None):
+        """执行单个节点的动作，box 与 run_recognition 的返回值使用同一坐标系。"""
+        if reco_detail:
+            raise NotImplementedError("不支持依赖序列化识别结果的动作")
+        node = self.defaults | self._pipeline(pipeline_override)[entry]
+        kind, params = _parts(node, "action", "DoNothing")
+        self.task.sleep(node["pre_delay"] / 1000)
+        success = self._act(kind, params, box) is not False
+        if wait := node.get("post_wait_freezes"):
+            scale = self.task.height / HEIGHT
+            region = Box(*(round(v * scale) for v in wait["target"]))
+            if not self.task.wait_ui_stable(box=region, stable_time=wait["time"] / 1000, refresh_interval=0.04):
+                raise TimeoutError(f"{entry} 等待画面稳定超时")
+        self.task.sleep(node["post_delay"] / 1000)
+        return ActionDetail(entry, kind, Rect(*box), success)
+
+    def run_task(self, entry, pipeline_override=None, *, timeout=300):
+        """按 next 顺序在同一帧上选择分支，JumpBack 子流程结束后重新识别父节点的 next。"""
+        nodes = self._pipeline(pipeline_override)
+        deadline = self.task.active_time() + timeout
+        parent = {"next": [entry]}
+        parents, results = [], []
+        last_match, repeats = None, 0
+
+        def choose():
+            frame = self._frame(self.task.frame)
+            for ref in parent["next"]:
+                name = ref.removeprefix("[JumpBack]")
+                recognition = self._recognize(name, frame, nodes)
+                if recognition.hit:
+                    return ref, recognition, perceptual_hash(frame, hash_size=16)
+            return None
+
+        while (remaining := deadline - self.task.active_time()) > 0:
+            interval = parent.get("rate_limit", self.defaults["rate_limit"]) / 1000
+            choice = self.task.wait_until(
+                choose,
+                time_out=min(remaining, parent.get("timeout", 10000) / 1000),
+                settle_time=0,
+                post_action=lambda delay=interval: self.task.sleep(delay),
+            )
+            if not choice or self.task.active_time() >= deadline:
+                break
+            ref, recognition, frame_hash = choice
+            name = recognition.name
+            # 连续翻页允许反复命中相同坐标，只在整幅画面也没有变化时停止重试。
+            current = (recognition, frame_hash)
+            repeats = repeats + 1 if current == last_match else 0
+            if repeats >= 3:
+                raise TimeoutError(f"{name} 重试后画面仍未变化")
+            last_match = current
+            if ref.startswith("[JumpBack]"):
+                parents.append(parent)
+            self.task.logger.info(f"MaaEnd {name} {recognition.box}")
+            action = self.run_action(name, recognition.box, pipeline_override=pipeline_override)
+            if not action.success:
+                raise RuntimeError(f"{name} 执行动作失败")
+            results.append(NodeDetail(name, recognition, action))
+            if nodes[name].get("next"):
+                parent = nodes[name]
+            elif parents:
+                parent = parents.pop()
+            else:
+                return TaskDetail(entry, results)
+        previous = results[-1].name if results else entry
+        raise TimeoutError(f"{previous} 后等待节点超时 {parent['next']}")
