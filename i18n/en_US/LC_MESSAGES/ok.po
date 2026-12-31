@@ -4033,5 +4033,5 @@ msgstr "Cloud game resolution adjustment timed out. Select the resolution again.
 msgid "清理百科红点"
 msgstr "Mark Database entries as read"
 
-msgid "从大世界或终末地百科首页开始，自动阅读未读词条并退出百科。"
-msgstr "Start in the open world or on the Endfield Database home page. Read all unread entries, then close the Database."
+msgid "自动阅读终末地百科中的未读词条。"
+msgstr "Automatically read unread entries in the Endfield Database."

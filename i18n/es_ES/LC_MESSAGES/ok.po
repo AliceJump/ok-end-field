@@ -4171,5 +4171,5 @@ msgstr "Se agotó el tiempo para ajustar la resolución del juego en la nube. Vu
 msgid "清理百科红点"
 msgstr "Leer entradas pendientes de la enciclopedia"
 
-msgid "从大世界或终末地百科首页开始，自动阅读未读词条并退出百科。"
-msgstr "Empieza en el mundo abierto o en la página principal de la enciclopedia de Endfield. Lee las entradas pendientes y cierra la enciclopedia."
+msgid "自动阅读终末地百科中的未读词条。"
+msgstr "Lee automáticamente las entradas pendientes de la enciclopedia de Endfield."

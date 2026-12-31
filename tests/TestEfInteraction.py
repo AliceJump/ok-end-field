@@ -20,7 +20,7 @@ class TestEfInteraction(unittest.TestCase):
         interaction.update_mouse_pos = MagicMock(side_effect=lambda x, y, *_: win32api.MAKELONG(x, y))
         interaction.post = MagicMock()
 
-        interaction.swipe(700, 400, 700, 200, duration=50)
+        interaction.swipe(700, 400, 700, 200, duration=0.05)
 
         messages = interaction.post.call_args_list
         self.assertIn(call(win32con.WM_LBUTTONDOWN, win32con.MK_LBUTTON, win32api.MAKELONG(700, 400)), messages)

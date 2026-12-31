@@ -143,8 +143,8 @@ class EfInteraction(PostMessageInteraction):
         self._restore_cursor()
         self._mouse_button_down = False
 
-    def swipe(self, x1, y1, x2, y2, duration=500, settle_time=0):
-        """左键拖动到终点。按 ok-script 交互层约定，duration 用毫秒，settle_time 用秒。"""
+    def swipe(self, x1, y1, x2, y2, duration=0.5, settle_time=0):
+        """左键拖动到终点，duration 和 settle_time 均以秒为单位。"""
 
         def move_held(x, y):
             win32api.SetCursorPos(self.capture.get_abs_cords(x, y))
@@ -157,7 +157,7 @@ class EfInteraction(PostMessageInteraction):
             y1,
             x2,
             y2,
-            duration / 1000,
+            duration,
             move=self.move,
             down=lambda x, y: self.mouse_down(x, y, key="left"),
             move_held=move_held,
