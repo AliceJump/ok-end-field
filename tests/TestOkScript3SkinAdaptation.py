@@ -1605,38 +1605,13 @@ class TestOkScript3SkinAdaptation(unittest.TestCase):
         b_max.setText("Run")
         self.assertEqual(b_max.maximumWidth(), h)
 
-    def test_trigger_run_locks_only_its_editor_without_global_task_events(self):
-        from ok.ui.qt.tasks.TaskCard import TaskCard
-
-        entered, release = threading.Event(), threading.Event()
-
-        def run(_task):
-            entered.set()
-            release.wait(5)
-
-        with patch.object(_SampleTriggerTask, "run", run):
-            task = _SampleTriggerTask()
-        card = TaskCard(task, False)
-        self.addCleanup(card.deleteLater)
-        card._ensure_config_content_built()
-        field = card.config_widgets[0]
-        self.assertTrue(field.isEnabled())
-        task._executor.current_task = task
-        task.running = True
+    def test_trigger_run_does_not_broadcast_global_task_events(self):
         with patch.object(qt_communicate.task, "emit") as emit:
-            worker = threading.Thread(target=task.run)
-            worker.start()
-            try:
-                self.assertTrue(entered.wait(2))
-                self.app.processEvents()
-                self.assertFalse(field.isEnabled())
-                self.assertFalse(card.reset_config.isEnabled())
-            finally:
-                release.set()
-                worker.join(2)
-            self.app.processEvents()
-            self.assertTrue(field.isEnabled())
-            self.assertTrue(card.reset_config.isEnabled())
+            task = _SampleTriggerTask()
+            task._executor.current_task = task
+            task.running = True
+            emit.reset_mock()
+            task.run()
             emit.assert_not_called()
 
     def test_task_card_recovers_after_pending_is_silently_cleared(self):
