@@ -13,6 +13,7 @@ from src.tasks.account.account_identity import account_name_from_line
 
 _LOCK = threading.Lock()
 _CACHE_MTIME = object()
+_CACHE_INVALIDATED = object()
 _CACHE_PATH: str | None = None
 _EMPTY_STORE: dict[str, Any] = {
     "account_list_text": "",
@@ -67,14 +68,19 @@ def _load_store_json() -> tuple[dict[str, Any], Any]:
 
 def _atomic_write_json(data: dict[str, Any]) -> Any:
     """先写临时文件再原子替换，避免写入中途崩溃留下截断的 JSON。"""
-    ensure_dir_for_file(get_store_path())
-    tmp_path = f"{get_store_path()}.tmp"
+    store_path = get_store_path()
+    ensure_dir_for_file(store_path)
+    tmp_path = f"{store_path}.tmp"
     with open(tmp_path, "w", encoding="utf-8") as fp:
         json.dump(data, fp, ensure_ascii=False, indent=2)
         fp.flush()
         os.fsync(fp.fileno())
-    os.replace(tmp_path, get_store_path())
-    return os.path.getmtime(get_store_path())
+    os.replace(tmp_path, store_path)
+    try:
+        return os.path.getmtime(store_path)
+    except OSError:
+        # 原子替换已提交，仅元数据读取失败：交由调用方保留已提交结果并使缓存失效。
+        return _CACHE_INVALIDATED
 
 
 def _clean_text(value: Any) -> str:
@@ -391,30 +397,38 @@ def load_overrides(force: bool = False) -> dict[str, Any]:
         return copy.deepcopy(normalized)
 
 
-def save_overrides(data: dict[str, Any]) -> dict[str, Any]:
-    """Save account-scoped configuration overrides to storage and update cache."""
+def _update_cache_after_write(store_path: str, data: dict[str, Any], mtime: Any) -> None:
     global _CACHE_MTIME
     global _CACHE_PATH
     global _CACHE_DATA
 
+    if mtime is _CACHE_INVALIDATED:
+        _CACHE_DATA = _new_store()
+        _CACHE_MTIME = object()
+        _CACHE_PATH = None
+        return
+    _CACHE_DATA = data
+    _CACHE_MTIME = mtime
+    _CACHE_PATH = store_path
+
+
+def save_overrides(data: dict[str, Any]) -> dict[str, Any]:
+    """Save account-scoped configuration overrides to storage and update cache."""
     normalized = _normalize(data)
 
     with _LOCK:
-        _CACHE_MTIME = _atomic_write_json(normalized)
-        _CACHE_DATA = normalized
-        _CACHE_PATH = get_store_path()
+        store_path = get_store_path()
+        mtime = _atomic_write_json(normalized)
+        _update_cache_after_write(store_path, normalized, mtime)
 
     return copy.deepcopy(normalized)
 
 
 def update_overrides(updater: Callable[[dict[str, Any]], dict[str, Any]]) -> dict[str, Any]:
     """Update account-scoped overrides by applying an updater function to the current data."""
-    global _CACHE_MTIME
-    global _CACHE_PATH
-    global _CACHE_DATA
-
     with _LOCK:
-        if os.path.exists(get_store_path()):
+        store_path = get_store_path()
+        if os.path.exists(store_path):
             current, current_mtime = _load_store_json()
             current = _normalize(current)
         else:
@@ -425,10 +439,33 @@ def update_overrides(updater: Callable[[dict[str, Any]], dict[str, Any]]) -> dic
         if updated != current:
             current_mtime = _atomic_write_json(updated)
 
-        _CACHE_DATA = updated
-        _CACHE_MTIME = current_mtime
-        _CACHE_PATH = get_store_path()
+        _update_cache_after_write(store_path, updated, current_mtime)
         return copy.deepcopy(updated)
+
+
+def resolve_store_account_id(
+    data: dict[str, Any],
+    account: str,
+    account_name: str = "",
+    *,
+    create_if_missing: bool = False,
+) -> str:
+    """在给定存储副本中按注册 ID 或当前用户名精确解析账号 ID（不按历史别名归并）。"""
+    raw_key = _clean_username(account)
+    raw_name = _clean_username(account_name)
+    registry = data.setdefault("account_registry", {}) if create_if_missing else (data.get("account_registry") or {})
+    if raw_key and raw_key in registry:
+        return raw_key
+    for candidate in (raw_key, raw_name):
+        if not candidate:
+            continue
+        matched = _find_account_id_by_username(registry, candidate, include_aliases=False)
+        if matched:
+            return matched
+    target_username = raw_key or raw_name
+    if create_if_missing and target_username:
+        return _ensure_registry_entry(registry, target_username)
+    return target_username
 
 
 def sync_account_list_text(text: str) -> dict[str, Any]:
