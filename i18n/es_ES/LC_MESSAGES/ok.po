@@ -4173,3 +4173,101 @@ msgstr "Leer entradas pendientes de la enciclopedia"
 
 msgid "自动阅读终末地百科中的未读词条。"
 msgstr "Lee automáticamente las entradas pendientes de la enciclopedia de Endfield."
+
+msgid "未选择账号"
+msgstr "Ninguna cuenta seleccionada"
+
+msgid "未绑定"
+msgstr "Sin vincular"
+
+msgid "已绑定"
+msgstr "Vinculada"
+
+msgid "登录森空岛绑定"
+msgstr "Vincular con SKLand"
+
+msgid "重新登录绑定"
+msgstr "Volver a iniciar sesión"
+
+msgid "清除绑定"
+msgstr "Desvincular"
+
+msgid "保存账号配置失败，请重试"
+msgstr "No se pudo guardar la configuración de la cuenta. Inténtalo de nuevo."
+
+msgid "保存地图同步绑定失败，请重试"
+msgstr ""
+"No se pudo guardar el vínculo de sincronización del mapa. Inténtalo de "
+"nuevo."
+
+msgid "已保存地图同步 content"
+msgstr "Se guardó el valor de content para sincronizar el mapa"
+
+msgid "已自动获取并保存地图同步 content"
+msgstr ""
+"Se obtuvo y guardó automáticamente el valor de content para sincronizar el "
+"mapa"
+
+msgid "当前账号未绑定地图同步 content"
+msgstr ""
+"Esta cuenta no tiene vinculado ningún valor de content para sincronizar el "
+"mapa."
+
+msgid "已清除地图同步绑定"
+msgstr "Se desvinculó la sincronización del mapa"
+
+msgid "当前环境未安装内嵌网页组件，已切换为手动粘贴绑定"
+msgstr ""
+"El navegador integrado no está disponible. Pega el valor manualmente para "
+"vincular tu cuenta."
+
+msgid "登录森空岛获取地图同步 content"
+msgstr "Inicia sesión en SKLand para obtener el valor de content del mapa"
+
+msgid "重置登录态"
+msgstr "Restablecer sesión"
+
+msgid "手动填入"
+msgstr "Introducir manualmente"
+
+msgid "请登录森空岛账号，登录成功后将自动获取并填入地图同步 content"
+msgstr ""
+"Inicia sesión en SKLand. El valor de content para sincronizar el mapa se "
+"obtendrá y rellenará automáticamente."
+
+msgid "已重置登录态，请重新登录森空岛账号"
+msgstr "Sesión restablecida. Vuelve a iniciar sesión en SKLand."
+
+msgid "已获取地图同步 content，正在自动填入..."
+msgstr ""
+"Se obtuvo el valor de content para sincronizar el mapa. Rellenando el campo…"
+
+msgid "手动绑定地图同步 content"
+msgstr "Vincular manualmente el valor de content del mapa"
+
+msgid ""
+"当前环境未安装内嵌网页组件（QtWebEngine）。请点击下方按钮在系统浏览器打开森空岛官方地图并登录，在开发者工具（F12 → "
+"Network）中找到 /account/info/hg/check 请求，复制响应中的 data.content 字符串或整段响应 JSON "
+"粘贴至下方。"
+msgstr ""
+"El navegador integrado (QtWebEngine) no está disponible. Usa el botón de "
+"abajo para abrir el mapa oficial de SKLand en tu navegador e inicia sesión. "
+"En las herramientas de desarrollo (F12 → Network), busca la solicitud "
+"/account/info/hg/check. Pega abajo la cadena data.content o la respuesta "
+"JSON completa."
+
+msgid "在浏览器中打开森空岛地图"
+msgstr "Abrir el mapa de SKLand en el navegador"
+
+msgid "粘贴 data.content 字符串，或直接粘贴 hg/check 响应 JSON"
+msgstr "Pega la cadena data.content o la respuesta JSON de hg/check"
+
+msgid "请输入有效的 data.content 或 hg/check 响应 JSON"
+msgstr ""
+"Introduce un valor de data.content o una respuesta JSON de hg/check válidos."
+
+msgid "确认填入"
+msgstr "Confirmar"
+
+msgid "取消"
+msgstr "Cancelar"

@@ -3646,3 +3646,87 @@ msgstr "清除百科紅點"
 
 msgid "自动阅读终末地百科中的未读词条。"
 msgstr "自動閱讀終末地百科中的未讀條目。"
+
+msgid "未选择账号"
+msgstr "未選擇帳號"
+
+msgid "未绑定"
+msgstr "未綁定"
+
+msgid "已绑定"
+msgstr "已綁定"
+
+msgid "登录森空岛绑定"
+msgstr "登入森空島綁定"
+
+msgid "重新登录绑定"
+msgstr "重新登入綁定"
+
+msgid "清除绑定"
+msgstr "解除綁定"
+
+msgid "保存账号配置失败，请重试"
+msgstr "儲存帳號設定失敗，請重試"
+
+msgid "保存地图同步绑定失败，请重试"
+msgstr "儲存地圖同步綁定失敗，請重試"
+
+msgid "已保存地图同步 content"
+msgstr "已儲存地圖同步 content"
+
+msgid "已自动获取并保存地图同步 content"
+msgstr "已自動取得並儲存地圖同步 content"
+
+msgid "当前账号未绑定地图同步 content"
+msgstr "目前帳號未綁定地圖同步 content"
+
+msgid "已清除地图同步绑定"
+msgstr "已解除地圖同步綁定"
+
+msgid "当前环境未安装内嵌网页组件，已切换为手动粘贴绑定"
+msgstr "無法使用內嵌瀏覽器，已切換為手動貼上綁定"
+
+msgid "登录森空岛获取地图同步 content"
+msgstr "登入森空島取得地圖同步 content"
+
+msgid "重置登录态"
+msgstr "重設登入狀態"
+
+msgid "手动填入"
+msgstr "手動填入"
+
+msgid "请登录森空岛账号，登录成功后将自动获取并填入地图同步 content"
+msgstr "請登入森空島帳號，登入成功後將自動取得並填入地圖同步 content"
+
+msgid "已重置登录态，请重新登录森空岛账号"
+msgstr "已重設登入狀態，請重新登入森空島帳號"
+
+msgid "已获取地图同步 content，正在自动填入..."
+msgstr "已取得地圖同步 content，正在自動填入…"
+
+msgid "手动绑定地图同步 content"
+msgstr "手動綁定地圖同步 content"
+
+msgid ""
+"当前环境未安装内嵌网页组件（QtWebEngine）。请点击下方按钮在系统浏览器打开森空岛官方地图并登录，在开发者工具（F12 → "
+"Network）中找到 /account/info/hg/check 请求，复制响应中的 data.content 字符串或整段响应 JSON "
+"粘贴至下方。"
+msgstr ""
+"目前環境未安裝內嵌瀏覽器（QtWebEngine）。請按下方按鈕，在系統瀏覽器開啟森空島官方地圖並登入。在開發人員工具（F12 → "
+"Network）中找到 /account/info/hg/check 請求，複製回應中的 data.content 字串或完整的 JSON "
+"回應，貼到下方。"
+
+msgid "在浏览器中打开森空岛地图"
+msgstr "在瀏覽器中開啟森空島地圖"
+
+msgid "粘贴 data.content 字符串，或直接粘贴 hg/check 响应 JSON"
+msgstr "貼上 data.content 字串或 hg/check 的 JSON 回應"
+
+msgid "请输入有效的 data.content 或 hg/check 响应 JSON"
+msgstr "請輸入有效的 data.content 或 hg/check 的 JSON 回應"
+
+msgid "确认填入"
+msgstr "確認填入"
+
+msgid "取消"
+msgstr "取消"
