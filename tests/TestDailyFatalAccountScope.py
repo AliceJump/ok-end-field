@@ -98,6 +98,48 @@ class TestDailyFatalAccountScope(unittest.TestCase):
                     runner.failure_details[""]["critical"], "异常: second" if enabled else "任务返回 False"
                 )
 
+    def test_completed_round_does_not_own_an_error_before_the_next_task(self):
+        def check(stage, failure):
+            task = _MultiAccountHarness()
+            task.info_set = Mock()
+            accounts = task.iter_multi_account_context
+
+            def switch(**kwargs):
+                for item in accounts(**kwargs):
+                    if item[0] and stage == "login":
+                        raise RuntimeError("login")
+                    yield item
+
+            def home():
+                if task.current_account_index:
+                    raise RuntimeError("home")
+
+            task.iter_multi_account_context = switch
+            task.ensure_main = home
+            critical = Mock(side_effect=[failure])
+            runner = DailyTaskRunner(task, [("critical", critical, None, lambda: False)])
+            with self.assertRaisesRegex(RuntimeError, stage):
+                runner.run()
+
+            critical.assert_called_once_with()
+            summary = runner.final_summary
+            self.assertEqual(summary["exception"], stage)
+            self.assertEqual(summary["status"], "异常结束")
+            self.assertEqual(runner.get_current_task_name(), "")
+            self.assertFalse(any(key == "当前失败的任务" for (key, _), _kwargs in task.info_set.call_args_list))
+            expected = "任务返回 False" if failure is False else "异常: first task"
+            self.assertEqual(runner.failure_details, {"account-0": {"critical": expected}})
+            self.assertEqual(summary["all_fail_tasks"], [(1, ["critical"])])
+            self.assertEqual([item["round"] for item in summary["per_round"]], [1] if stage == "login" else [1, 2])
+            self.assertEqual(summary["actual_repeat_total"], len(summary["per_round"]))
+            if stage == "home":
+                self.assertEqual(summary["per_round"][1]["skipped"], ["critical"])
+
+        for stage in ("login", "home"):
+            for failure in (False, RuntimeError("first task")):
+                with self.subTest(stage=stage, failure=failure):
+                    check(stage, failure)
+
     def test_fatal_false_skips_only_current_account_and_continues_next_account(self):
         task = _MultiAccountHarness()
         calls = []
