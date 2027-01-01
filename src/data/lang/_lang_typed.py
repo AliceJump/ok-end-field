@@ -835,6 +835,34 @@ class WorldMapModule(_LangModuleBaseT):
     """祀"""
 
 
+class WorldMenuMixinModule(_LangModuleBaseT):
+    """world_menu_mixin — OCR 语言节点（值取自 zh_CN）"""
+
+    logout: re.Pattern[str]
+    """长时间没有操作自动登出|与服务器重连失败|登录认证已失效"""
+
+    confirm: str
+    """确认"""
+
+    announcement: str
+    """公告"""
+
+    login: re.Pattern[str]
+    """登录"""
+
+    continue_login: re.Pattern[str]
+    """点击任意位置继续"""
+
+    level: re.Pattern[str]
+    """权限等阶|探索等级"""
+
+    industry: re.Pattern[str]
+    """工业计划|工业简报"""
+
+    friends: str
+    """好友"""
+
+
 class ZipLineMixinModule(_LangModuleBaseT):
     """zip_line_mixin — OCR 语言节点（值取自 zh_CN）"""
 
@@ -869,4 +897,5 @@ class _LangAccessorTyped:
     war_echo: WarEchoModule
     WarehouseTransferTask: WarehouseTransferTaskModule
     world_map: WorldMapModule
+    world_menu_mixin: WorldMenuMixinModule
     zip_line_mixin: ZipLineMixinModule

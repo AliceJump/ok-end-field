@@ -2,6 +2,7 @@ import numpy as np
 from pynput.keyboard import Key
 
 from src.cloud.device import browser_selected
+from src.core.base_mixin.world_menu_mixin import WorldMenuMixin, supports_world_menu
 from src.data.FeatureList import FeatureList as fL
 from src.data.world_map import areas_list
 from src.data.world_map_utils import get_world_map_matcher, get_world_map_text
@@ -9,7 +10,7 @@ from src.image.login_screenshot import capture_window_by_screen
 from src.interaction.Mouse import run_at_window_pos
 
 
-class GameFlowMixin:
+class GameFlowMixin(WorldMenuMixin):
     """登录弹窗、主界面状态与场景导航流程能力。"""
 
     def press_esc(self):
@@ -398,6 +399,10 @@ class GameFlowMixin:
         if self.in_world():
             self._logged_in = True
             return True
+
+        # 自动登出时缓存的登录标记可能仍为 True。处理后等下一帧，不再对旧画面按键。
+        if supports_world_menu(self) and self._handle_login_scene():
+            return False
 
         # 登录流程处理成功
         if self.wait_login():
