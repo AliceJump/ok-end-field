@@ -1,0 +1,34 @@
+{
+  "logout": {
+    "zh_CN": {"pattern": "长时间没有操作自动登出|与服务器重连失败|登录认证已失效"},
+    "zh_TW": {"pattern": "長時間沒有操作自動登出|與伺服器重連失敗|登入認證已失效"}
+  },
+  "confirm": {
+    "zh_CN": {"string": "确认"},
+    "zh_TW": {"string": "確認"}
+  },
+  "announcement": {
+    "zh_CN": {"string": "公告"},
+    "zh_TW": {"string": "公告"}
+  },
+  "login": {
+    "zh_CN": {"pattern": "登录"},
+    "zh_TW": {"pattern": "登入"}
+  },
+  "continue_login": {
+    "zh_CN": {"pattern": "点击任意位置继续"},
+    "zh_TW": {"pattern": "點擊任意位置繼續|按下任意位置繼續"}
+  },
+  "level": {
+    "zh_CN": {"pattern": "权限等阶|探索等级"},
+    "zh_TW": {"pattern": "權限等階|探索等級"}
+  },
+  "industry": {
+    "zh_CN": {"pattern": "工业计划|工业简报"},
+    "zh_TW": {"pattern": "工業計劃|工業計畫|工業簡報"}
+  },
+  "friends": {
+    "zh_CN": {"string": "好友"},
+    "zh_TW": {"string": "好友"}
+  }
+}
