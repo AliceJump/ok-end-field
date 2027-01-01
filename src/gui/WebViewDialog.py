@@ -74,20 +74,11 @@ def is_trusted_console_source_id(source_id: str) -> bool:
 
 def _is_hg_check_envelope(data: dict[str, Any]) -> bool:
     """判断 JSON 对象是否为森空岛 hg/check 接口响应外壳，而非以 { 开头的原始 content。"""
-    has_msg = "message" in data or "msg" in data
-    has_code = "code" in data
-    has_status_flag = "status" in data or "ok" in data or "success" in data
+    # 错误响应可能省略 data 和消息。不能让这些响应绕过校验，作为原始凭证保存。
+    if any(key in data for key in ("code", "status", "ok", "success")):
+        return True
     inner = data.get("data")
-    if isinstance(inner, dict) and ("content" in inner or has_code or has_msg or has_status_flag):
-        return True
-    if "data" in data and (has_code or has_msg or has_status_flag):
-        return True
-    code = data.get("code")
-    if has_code and (has_msg or (isinstance(code, int) and not isinstance(code, bool))):
-        return True
-    if not _is_success_envelope_status(data.get("status")) or data.get("ok") is False or data.get("success") is False:
-        return True
-    return "status" in data and has_msg
+    return (isinstance(inner, dict) and "content" in inner) or ("data" in data and ("msg" in data or "message" in data))
 
 
 def _is_success_envelope_status(status: Any) -> bool:
@@ -129,7 +120,7 @@ def extract_hg_check_content(payload: Any) -> str:
         return ""
     if not _is_success_envelope_status(data.get("status")):
         return ""
-    if data.get("ok") is False or data.get("success") is False:
+    if any(str(data[key]).strip().lower() not in {"true", "1"} for key in ("ok", "success") if key in data):
         return ""
     inner = data.get("data")
     if not isinstance(inner, dict):
@@ -242,11 +233,7 @@ def build_hg_check_sniffer_js(*, capture_token: str) -> str:
     if (typeof status === "string") {{
       const s = status.trim().toLowerCase();
       if (s === "" || s === "0" || s === "ok" || s === "success") return true;
-      if (/^\\d+$/.test(s)) {{
-        const n = Number(s);
-        return n >= 200 && n < 300;
-      }}
-      return false;
+      return /^2[0-9]{{2}}$/.test(s);
     }}
     return false;
   }}
@@ -266,7 +253,11 @@ def build_hg_check_sniffer_js(*, capture_token: str) -> str:
     if (!obj || typeof obj !== "object") return;
     if (obj.code !== undefined && obj.code !== null && (typeof obj.code === "boolean" || String(obj.code).trim() !== "0" && String(obj.code).trim() !== "")) return;
     if (!isSuccessStatus(obj.status)) return;
-    if (obj.ok === false || obj.success === false) return;
+    for (const key of ["ok", "success"]) {{
+      if (!(key in obj)) continue;
+      const flag = typeof obj[key] === "string" ? obj[key].trim().toLowerCase() : obj[key];
+      if (![true, 1, "1", "true"].includes(flag)) return;
+    }}
     const content = obj.data && typeof obj.data.content === "string" ? obj.data.content.trim() : "";
     if (!content) return;
     emitted = true;
@@ -548,6 +539,7 @@ class SklandMapContentDialog(WebViewDialog):
 
     def __init__(self, parent=None, url: str = SKLAND_ENDFIELD_MAP_URL):
         self.captured_content: str = ""
+        self.manual_submission = False
         self._ephemeral_profile: QWebEngineProfile | None = None
         self._capture_page: _HgCheckCapturePage | None = None
         super().__init__(og.app.tr("登录森空岛获取地图同步 content"), url, parent)
@@ -621,6 +613,7 @@ class SklandMapContentDialog(WebViewDialog):
         if not value:
             self.hint_label.setText(og.app.tr(_MANUAL_INVALID_HINT))
             return False
+        self.manual_submission = True
         self._on_content_detected(value)
         return True
 
@@ -629,6 +622,8 @@ class SklandMapContentDialog(WebViewDialog):
         self._cleanup_web_page()
         self._install_ephemeral_session()
         self.captured_content = ""
+        self.manual_submission = False
+        self.manual_input.setText("")
         self.hint_label.setText(og.app.tr("已重置登录态，请重新登录森空岛账号"))
         self._load_url()
 

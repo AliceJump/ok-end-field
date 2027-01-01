@@ -8,6 +8,7 @@ import pathlib
 import sys
 import tempfile
 import unittest
+from contextlib import contextmanager
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
@@ -179,6 +180,15 @@ class TestMapContentExtraction(unittest.TestCase):
         self.assertEqual(normalize_manual_map_content('{"ok": false, "data": null}'), "")
         self.assertEqual(normalize_manual_map_content('{"status": 401}'), "")
         self.assertEqual(normalize_manual_map_content('{"ok": false}'), "")
+        self.assertEqual(normalize_manual_map_content('{"code": "401"}'), "")
+        self.assertEqual(normalize_manual_map_content('{"code": false}'), "")
+        self.assertEqual(normalize_manual_map_content('{"success": 0}'), "")
+        self.assertEqual(normalize_manual_map_content('{"ok": "false", "data": {"content": "bad"}}'), "")
+        self.assertEqual(normalize_manual_map_content('{"success": "0", "data": {"content": "bad"}}'), "")
+        self.assertEqual(
+            normalize_manual_map_content('{"success": true, "ok": 1, "data": {"content": "good"}}'), "good"
+        )
+        self.assertEqual(normalize_manual_map_content('{"status": "00200", "data": {"content": "bad"}}'), "")
         self.assertEqual(normalize_manual_map_content('{"success": false, "message": "未登录"}'), "")
         self.assertEqual(normalize_manual_map_content('{"status": "²", "data": {"content": "example"}}'), "")
         self.assertEqual(normalize_manual_map_content(json.dumps({"status": "9" * 5000, "data": {"content": "x"}})), "")
@@ -361,11 +371,13 @@ class TestMapContentExtraction(unittest.TestCase):
             ):
                 web_dialog = webview_mod.SklandMapContentDialog()
                 self.assertGreater(web_dialog.manual_input.maxLength(), 40_000)
+                self.assertFalse(web_dialog.manual_submission)
 
                 web_dialog.manual_input.setText(long_raw)
                 self.assertEqual(len(web_dialog.manual_input.text()), 40_000)
                 self.assertTrue(web_dialog._submit_manual_content())
                 self.assertEqual(web_dialog.captured_content, long_raw)
+                self.assertTrue(web_dialog.manual_submission)
 
                 web_dialog.captured_content = ""
                 web_dialog.manual_input.setText(long_envelope)
@@ -483,11 +495,15 @@ class TestMapContentExtraction(unittest.TestCase):
         ):
             dialog = webview_mod.SklandMapContentDialog()
             dialog.captured_content = "stale-token"
+            dialog.manual_submission = True
+            dialog.manual_input.setText("stale-manual-content")
             events.clear()
 
             dialog._reset_login_session()
 
             self.assertEqual(dialog.captured_content, "")
+            self.assertFalse(dialog.manual_submission)
+            self.assertEqual(dialog.manual_input.text(), "")
             self.assertEqual(dialog.hint_label.text(), "已重置登录态，请重新登录森空岛账号")
             self.assertEqual(len(created_profiles), 2)
             self.assertEqual(len(created_pages), 2)
@@ -503,6 +519,53 @@ class TestMapContentExtraction(unittest.TestCase):
             self.assertLess(events.index("deleteProfile:profile1"), events.index("insertScript:profile2"))
             self.assertLess(events.index("setPage:page2"), events.index(f"setUrl:{SKLAND_ENDFIELD_MAP_URL}"))
             dialog.deleteLater()
+
+    def test_reset_isolates_cookies_and_web_storage_on_the_same_origin(self):
+        from src.gui import WebViewDialog as webview_mod
+
+        if not webview_mod.HAS_WEBENGINE:
+            self.skipTest("QtWebEngine is optional")
+
+        from PySide6.QtCore import QCoreApplication, QEvent
+        from PySide6.QtTest import QSignalSpy
+
+        _app = QApplication.instance() or QApplication([])
+        # setHtml 为两次会话指定相同的来源，不访问外部网站，也不需要真实凭证。
+        html = """
+            <!doctype html><script>
+              document.title = JSON.stringify([
+                document.cookie, localStorage.getItem('user'), sessionStorage.getItem('user')
+              ]);
+              document.cookie = 'user=Alice; path=/';
+              localStorage.setItem('user', 'Alice');
+              sessionStorage.setItem('user', 'Alice');
+            </script>
+        """
+
+        def load_local_page(dialog):
+            page = dialog.web_view.page()
+            loaded = QSignalSpy(page.loadFinished)
+            page.setHtml(html, QUrl("https://session.test/"))
+            self.assertTrue(loaded.count() or loaded.wait(10_000), "Local page load timed out")
+            self.assertTrue(loaded.at(0)[0])
+            return json.loads(page.title())
+
+        with (
+            patch.object(webview_mod, "og", SimpleNamespace(app=SimpleNamespace(tr=lambda s: s))),
+            patch.object(webview_mod.SklandMapContentDialog, "_load_url"),
+        ):
+            dialog = webview_mod.SklandMapContentDialog()
+            try:
+                self.assertTrue(dialog.web_view.page().profile().isOffTheRecord())
+                self.assertEqual(load_local_page(dialog), ["", None, None])
+                self.assertEqual(load_local_page(dialog), ["user=Alice", "Alice", "Alice"])
+                dialog._reset_login_session()
+                self.assertTrue(dialog.web_view.page().profile().isOffTheRecord())
+                self.assertEqual(load_local_page(dialog), ["", None, None])
+            finally:
+                dialog.reject()
+                dialog.deleteLater()
+                QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
 
 
 class _DummyTextWidget:
@@ -559,6 +622,7 @@ class _DummyAccountTab:
     clear_current_map_content = AccountConfigTab.clear_current_map_content
     open_map_content_login_dialog = AccountConfigTab.open_map_content_login_dialog
     load_current_map_content = AccountConfigTab.load_current_map_content
+    _clear_overrides_and_refresh = AccountConfigTab._clear_overrides_and_refresh
 
     def __init__(self, account_key="acc_1", account_name="Alice", initial_content=""):
         self.current_map_account_key = account_key
@@ -590,6 +654,40 @@ class _DummyAccountTab:
 
     def window(self):
         return None
+
+
+@contextmanager
+def _block_mtime_after_replace(store_file):
+    """仅在账号存储原子替换成功后持续拒绝读取其修改时间。"""
+    store_path = os.path.abspath(store_file)
+    real_replace = os.replace
+    real_getmtime = os.path.getmtime
+    replaced = False
+    blocked = Mock()
+
+    def tracking_replace(src, dst):
+        nonlocal replaced
+        real_replace(src, dst)
+        if os.path.abspath(dst) == store_path:
+            replaced = True
+
+    def getmtime(path):
+        if replaced and os.path.abspath(path) == store_path:
+            blocked()
+            raise PermissionError("stat blocked after replace")
+        return real_getmtime(path)
+
+    with (
+        patch("src.tasks.account.account_scope_store.get_store_path", return_value=store_path),
+        patch("src.tasks.account.account_scope_store._CACHE_PATH", None),
+        patch("src.tasks.account.account_scope_store._CACHE_MTIME", object()),
+        patch("src.tasks.account.account_scope_store._CACHE_DATA", {}),
+        patch("os.replace", side_effect=tracking_replace),
+        patch("os.path.getmtime", side_effect=getmtime),
+    ):
+        yield
+    # 写入后仅尝试一次缓存更新，界面刷新必须直接使用已提交的快照。
+    blocked.assert_called_once_with()
 
 
 class TestAccountConfigTabMapLogin(unittest.TestCase):
@@ -645,6 +743,20 @@ class TestAccountConfigTabMapLogin(unittest.TestCase):
         # Binding map content must NOT flush unrelated unsaved task edits via _save_pending_changes
         tab._save_pending_changes.assert_not_called()
         tab._set_status.assert_called_once_with("已自动获取并保存地图同步 content：Alice")
+
+    def test_embedded_manual_submission_reports_manual_save(self):
+        tab = _DummyAccountTab()
+        dialog = Mock(captured_content="manual-input", manual_submission=True)
+        with (
+            patch("src.gui.AccountConfigTab.og", SimpleNamespace(app=SimpleNamespace(tr=lambda s: s))),
+            patch("src.gui.AccountConfigTab.update_overrides", side_effect=tab._in_memory_update_overrides),
+            patch("src.gui.WebViewDialog.SklandMapContentDialog", return_value=dialog),
+        ):
+            self.assertTrue(tab.open_map_content_login_dialog())
+
+        self.assertEqual(tab.current_map_value, "manual-input")
+        tab._set_status.assert_called_once_with("已保存地图同步 content：Alice")
+        dialog.deleteLater.assert_called_once_with()
 
     def test_cancelled_relogin_never_overwrites_existing_persisted_content_and_deletes_dialog(self):
         tab = _DummyAccountTab(initial_content="persisted-old-value")
@@ -995,6 +1107,42 @@ class TestAccountConfigTabMapLogin(unittest.TestCase):
                 tab.load_current_map_content()
                 self.assertEqual(tab.current_map_value, long_token)
 
+    def test_clear_overrides_refreshes_editor_when_getmtime_keeps_failing_after_replace(self):
+        initial = {
+            "account_registry": {"acc_1": {"username": "Alice"}},
+            "accounts": {"acc_1": {"Task": {"x": 1}, "Other": {"y": 2}}},
+            "map_contents": {"acc_1": "latest-binding"},
+        }
+        for clear_all in (False, True):
+            with self.subTest(clear_all=clear_all), tempfile.TemporaryDirectory() as tmp_dir:
+                store_file = pathlib.Path(tmp_dir) / "account_scoped_overrides.json"
+                store_file.write_text(json.dumps(initial), encoding="utf-8")
+                tab = _DummyAccountTab(initial_content="old-binding")
+                tab.rebuild_account_selector = Mock()
+                tab.render_task_editor = Mock()
+                tab._current_task = lambda: SimpleNamespace(name="Task", account_override_name="Task")
+
+                with (
+                    _block_mtime_after_replace(store_file),
+                    patch("src.gui.AccountConfigTab.og", SimpleNamespace(app=SimpleNamespace(tr=lambda s: s))),
+                    patch("src.gui.components.EndfieldTacticalDrawer.close_page_drawer"),
+                ):
+                    if clear_all:
+                        AccountConfigTab.clear_current_account_overrides(tab)
+                    else:
+                        AccountConfigTab.clear_current_task_override(tab)
+
+                on_disk = json.loads(store_file.read_text(encoding="utf-8"))
+                expected = {} if clear_all else {"acc_1": {"Other": {"y": 2}}}
+                self.assertEqual(on_disk["accounts"], expected)
+                self.assertEqual(on_disk["map_contents"], initial["map_contents"])
+                self.assertEqual(tab.overrides_data, on_disk)
+                self.assertEqual(tab.current_map_value, "latest-binding")
+                self.assertEqual(tab.map_content_status_label.text(), "已绑定")
+                tab.rebuild_account_selector.assert_called_once()
+                tab.render_task_editor.assert_called_once()
+                self.assertIn("已清空", tab._set_status.call_args.args[0])
+
     def test_post_replace_getmtime_failure_keeps_committed_binding_in_ui(self):
         with tempfile.TemporaryDirectory() as tmp_dir:
             store_file = os.path.join(tmp_dir, "account_scoped_overrides.json")
@@ -1010,29 +1158,9 @@ class TestAccountConfigTabMapLogin(unittest.TestCase):
                 encoding="utf-8",
             )
             tab = _DummyAccountTab(account_key="acc_1", account_name="Alice", initial_content="old-token")
-            real_getmtime = os.path.getmtime
-            real_replace = os.replace
-            replaced = {"done": False}
-
-            def tracking_replace(src, dst):
-                real_replace(src, dst)
-                if os.path.abspath(dst) == os.path.abspath(store_file):
-                    replaced["done"] = True
-
-            def fail_getmtime_after_replace(path):
-                if replaced["done"] and os.path.abspath(path) == os.path.abspath(store_file):
-                    raise PermissionError("stat blocked")
-                return real_getmtime(path)
-
             with (
-                patch("src.tasks.account.account_scope_store.get_store_path", return_value=store_file),
-                patch("src.tasks.account.account_scope_store._CACHE_PATH", None),
-                patch("src.tasks.account.account_scope_store._CACHE_MTIME", object()),
+                _block_mtime_after_replace(store_file),
                 patch("src.gui.AccountConfigTab.og", SimpleNamespace(app=SimpleNamespace(tr=lambda s: s))),
-                patch("src.tasks.account.account_scope_store.os.replace", side_effect=tracking_replace),
-                patch(
-                    "src.tasks.account.account_scope_store.os.path.getmtime", side_effect=fail_getmtime_after_replace
-                ),
             ):
                 self.assertTrue(tab._apply_captured_map_content("committed-token"))
 

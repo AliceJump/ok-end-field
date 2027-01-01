@@ -560,14 +560,14 @@ def _resolve_account_id_for_read(data: dict[str, Any], account: str, account_nam
     return ""
 
 
-def get_account_map_content(account: str, account_name: str = "") -> str:
-    """Get the map sync content (hg/check data.content) for a specific account."""
+def get_account_map_content(account: str, account_name: str = "", *, store: dict[str, Any] | None = None) -> str:
+    """从指定的存储快照读取账号的地图绑定。未提供快照时读取当前存储。"""
     account_key = _clean_username(account)
     account_name = _clean_username(account_name)
     if not account_key and not account_name:
         return ""
 
-    data = load_overrides()
+    data = load_overrides() if store is None else store
     map_contents = data.get("map_contents") or {}
     resolved_key = _resolve_account_id_for_read(data, account_key, account_name)
     if resolved_key and isinstance(map_contents.get(resolved_key), str):

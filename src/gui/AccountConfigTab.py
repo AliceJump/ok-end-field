@@ -742,7 +742,7 @@ class AccountConfigTab(CustomTab):
         if clear_btn is not None:
             clear_btn.setEnabled(has_account and has_content)
 
-    def load_current_map_content(self):
+    def load_current_map_content(self, *, store: dict[str, Any] | None = None):
         """Load the map sync content for the currently selected account."""
         account_key = self._current_account_key()
         account_name = self._current_account_name()
@@ -751,7 +751,7 @@ class AccountConfigTab(CustomTab):
             self.current_map_value = ""
             self._refresh_map_content_ui()
             return
-        self.current_map_value = get_account_map_content(account_key, account_name=account_name)
+        self.current_map_value = get_account_map_content(account_key, account_name=account_name, store=store)
         self._refresh_map_content_ui()
 
     @staticmethod
@@ -895,6 +895,7 @@ class AccountConfigTab(CustomTab):
         try:
             dialog.exec()
             captured = str(getattr(dialog, "captured_content", "") or "").strip()
+            manual = used_manual_fallback or getattr(dialog, "manual_submission", False)
         finally:
             delete_later = getattr(dialog, "deleteLater", None)
             if callable(delete_later):
@@ -902,7 +903,7 @@ class AccountConfigTab(CustomTab):
 
         if not captured:
             return False
-        return self._apply_captured_map_content(captured, manual=used_manual_fallback)
+        return self._apply_captured_map_content(captured, manual=manual)
 
     def on_task_changed(self, _):
         """Handle task selector change event, saving pending changes and reloading task editor."""
@@ -1190,23 +1191,19 @@ class AccountConfigTab(CustomTab):
 
         # The clear action supersedes pending task edits in the borrowed form.
         close_page_drawer(self, save=False)
-        has_prev_overrides = hasattr(self, "overrides_data")
-        previous_overrides = getattr(self, "overrides_data", None)
 
         def apply(latest):
-            self.overrides_data = latest
-            clear(self.overrides_data.get("accounts", {}))
-            return self.overrides_data
+            clear(latest.get("accounts", {}))
+            return latest
 
         try:
             self.overrides_data = update_overrides(apply)
         except OSError:
-            if has_prev_overrides:
-                self.overrides_data = previous_overrides
             self._set_status(og.app.tr(_MSG_SAVE_ACCOUNT_FAILED))
             return False
         self.rebuild_account_selector()
-        self.load_current_map_content()
+        # 选择器、绑定和任务编辑器使用同一次提交的结果，避免替换成功后再次依赖文件元数据。
+        self.load_current_map_content(store=self.overrides_data)
         self.render_task_editor()
         return True
 

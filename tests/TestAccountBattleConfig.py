@@ -124,7 +124,7 @@ class TestAccountOverrideClear(unittest.TestCase):
         self.assertEqual(tab.overrides_data["map_contents"], {"acc": "original map", "other": "other map"})
         self.assertEqual(tab.current_map_value, "original map")
         tab.rebuild_account_selector.assert_called_once()
-        tab.load_current_map_content.assert_called_once()
+        tab.load_current_map_content.assert_called_once_with(store=tab.overrides_data)
         tab.render_task_editor.assert_called_once()
 
     def test_task_clear_falls_back_to_legacy_account_and_removes_empty_entry(self):
