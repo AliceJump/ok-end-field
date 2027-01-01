@@ -1271,6 +1271,12 @@
       "file_name": "contact_mimino_kay_purrchena.png",
       "width": 1600,
       "height": 900
+    },
+    {
+      "id": 258,
+      "file_name": "battle_mimino_kay.png",
+      "width": 1600,
+      "height": 900
     }
   ],
   "annotations": [
@@ -5536,6 +5542,32 @@
       ],
       "area": 2924,
       "iscrowd": 0
+    },
+    {
+      "id": 336,
+      "image_id": 258,
+      "category_id": 314,
+      "bbox": [
+        53,
+        773,
+        33,
+        37
+      ],
+      "area": 1221,
+      "iscrowd": 0
+    },
+    {
+      "id": 337,
+      "image_id": 258,
+      "category_id": 315,
+      "bbox": [
+        247,
+        773,
+        33,
+        37
+      ],
+      "area": 1221,
+      "iscrowd": 0
     }
   ],
   "categories": [
@@ -7102,6 +7134,16 @@
     {
       "id": 313,
       "name": "contact_purrchena",
+      "supercategory": ""
+    },
+    {
+      "id": 314,
+      "name": "battle_icon_mimino",
+      "supercategory": ""
+    },
+    {
+      "id": 315,
+      "name": "battle_icon_kay",
       "supercategory": ""
     }
   ]
