@@ -1,6 +1,8 @@
 import unittest
 from types import SimpleNamespace
+from unittest.mock import Mock, call
 
+from src.tasks.onetime.ActivityRewardTask import ActivityRewardTask
 from src.tasks.onetime.DailyRewardTask import DailyRewardTask
 
 
@@ -103,6 +105,52 @@ class TestDailyRewardWaits(unittest.TestCase):
         self.assertTrue(task.claim_daily_rewards())
 
         self.assertEqual(task.popup_waits, 1)
+
+
+class TestWeeklyRewardWaits(unittest.TestCase):
+    def test_tier_appearing_first_does_not_skip_task_points(self):
+        task = Mock()
+        row = SimpleNamespace(name="week_task_collect")
+        task.find_one.side_effect = [None, SimpleNamespace(name="week_reward_collect"), None, row]
+
+        def poll(condition, **kwargs):
+            self.assertIsNone(condition())
+            self.assertIsNone(condition())
+            return condition()
+
+        task.wait_until.side_effect = poll
+        ActivityRewardTask.claim_weekly_rewards(task)
+        task.assert_has_calls(
+            [
+                call.click_box(row, after_sleep=0),
+                call.wait_click_feature(
+                    feature="week_reward_collect", box=task.box.bottom_right, time_out=5, raise_if_not_found=False
+                ),
+            ]
+        )
+
+    def test_weekly_claim_order(self):
+        row = SimpleNamespace(name="week_task_collect")
+        tier = SimpleNamespace(name="week_reward_collect")
+        for first, claimed in ((row, True), (row, False), (tier, True), (None, False)):
+            with self.subTest(first=first, claimed=claimed):
+                task = Mock()
+                task.wait_until.side_effect = lambda condition, **kwargs: condition()
+                task.find_one.side_effect = [row] if first is row else [None, first]
+                task.wait_click_feature.return_value = claimed
+                ActivityRewardTask.claim_weekly_rewards(task)
+                searches = [call(row.name, box=task.box.top_right, frame=task.frame)]
+                if first is not row:
+                    searches.append(call(tier.name, box=task.box.bottom_right, frame=task.frame))
+                self.assertEqual(task.find_one.call_args_list, searches)
+                self.assertEqual(task.click_box.call_args_list, [call(row, after_sleep=0)] if first is row else [])
+                if first:
+                    task.wait_click_feature.assert_called_once_with(
+                        feature=tier.name, box=task.box.bottom_right, time_out=5, raise_if_not_found=False
+                    )
+                else:
+                    task.wait_click_feature.assert_not_called()
+                self.assertEqual(task.wait_pop_up.call_count, int(claimed))
 
 
 if __name__ == "__main__":
