@@ -53,6 +53,7 @@ class CreditShopTask(Common):
         if self.refresh_count >= len(self.refresh_cost_list):
             return False, sum_credit
         cost = self.refresh_cost_list[self.refresh_count]
+        # 刷新前先扣除预计费用，余额恰好等于保留值时也不刷新。
         reserve_credit = self.config.get(self.CFG_KEEP_CREDIT, 300)
         if sum_credit - cost > reserve_credit:
             if not self.back_shop():
@@ -184,7 +185,7 @@ class CreditShopTask(Common):
             cost = self.get_cost()
             if cost <= 0:
                 if is_discount_item:
-                    # 折扣商品价格漏识（如极低折后价或已售罄无价格）时用哨兵值 10 占位；后续若无确认框则静默跳过而不判任务失败
+                    # 折扣价漏识时用 10 占位。若没有确认框且成功返回商店，则结束本轮优先购买，不判任务失败。
                     self.log_info(
                         self.tr("商品: {name}，未识别到有效价格，折扣商品设置价格为10.000").format(name=item_name)
                     )

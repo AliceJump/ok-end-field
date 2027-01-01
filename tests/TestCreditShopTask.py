@@ -59,14 +59,24 @@ class TestCreditShopTask(unittest.TestCase):
                 )
 
     def test_refresh_blocks_when_refresh_cost_would_drop_to_or_below_reserve_credit(self):
-        task = self._make_task(keep_credit=500)
+        for balance in (579, 580):
+            with self.subTest(balance=balance):
+                task = self._make_task(keep_credit=500)
 
-        refreshed, remaining = CreditShopTask.refresh(task, 580)
+                self.assertEqual(CreditShopTask.refresh(task, balance), (False, balance))
+                self.assertEqual(task.refresh_count, 0)
+                task.back_shop.assert_not_called()
+                task.wait_click_feature.assert_not_called()
+                task.click_confirm.assert_not_called()
 
-        self.assertFalse(refreshed)
-        self.assertEqual(remaining, 580)
-        task.wait_click_feature.assert_not_called()
-        task.click_confirm.assert_not_called()
+    def test_refresh_uses_default_reserve_when_setting_is_missing(self):
+        task = self._make_task()
+        task.config.clear()
+
+        self.assertEqual(CreditShopTask.refresh(task, 380), (False, 380))
+        self.assertEqual(CreditShopTask.refresh(task, 381), (True, 301))
+        self.assertEqual(task.refresh_count, 1)
+        task.click_confirm.assert_called_once_with()
 
     def test_refresh_honors_lower_configured_reserve_and_deducts_fourth_tier_200(self):
         task = self._make_task(keep_credit=100)
@@ -77,6 +87,7 @@ class TestCreditShopTask(unittest.TestCase):
         self.assertTrue(refreshed)
         self.assertEqual(remaining, 150)
         self.assertEqual(task.refresh_count, 4)
+        self.assertEqual(CreditShopTask.refresh(task, 1000), (False, 1000))
         task.click_confirm.assert_called_once_with()
 
 

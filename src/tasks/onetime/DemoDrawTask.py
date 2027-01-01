@@ -72,7 +72,8 @@ class DemoDrawTask(DemoLevelMixin, Common):
                 down_count += 1
             if level_diff < 0:
                 level_diff += 11
-            # 启发式提前退出：按单抽 +5 统计累计亏空，超过 4 即放弃本轮重开（不计入初始等级余量）
+            # 以每抽 +5 为基准，累计少升超过 4 级就提前重开。
+            # 这是启发式判断，未计入初始等级，可能放弃仍能达标的牌局。
             diff_penalty_sum += 5 - level_diff
             self.log_info(
                 f"第 {draw_index + 1} 次抽牌后等级: {current_level}, "
