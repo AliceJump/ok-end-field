@@ -155,6 +155,7 @@ class CreditCollectTask(Common):
                                 self.log_info("继续进行助力操作")
                                 last_help = result[-1]
                                 self.click(last_help)
+                                # 横向滚动后，用最右侧助力按钮的位置估计是否点到了培育室，只有此时才等待额外产物弹窗。
                                 if last_help.x / self.width > 0.7:
                                     self.wait_pop_up(time_out=5)
                                 left_help_time -= 1
