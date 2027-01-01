@@ -644,6 +644,8 @@ def _install_task_modules() -> None:
     )
     from qfluentwidgets.common.style_sheet import setCustomStyleSheet
 
+    from src.gui.EndfieldTaskControl import is_task_pending, stop_task
+
     def _tr_app(text: Any) -> str:
         if not text:
             return "" if text is None else str(text)
@@ -1656,11 +1658,6 @@ def _install_task_modules() -> None:
 
     task_card_logger = Logger.get_logger("ok.ui.qt.tasks.TaskCard")
 
-    def _is_task_pending(task: Any) -> bool:
-        controller = getattr(getattr(og, "app", None), "start_controller", None)
-        checker = getattr(controller, "is_task_pending", None)
-        return bool(callable(checker) and checker(task) is True)
-
     class TaskCard(ConfigCard):
         def __init__(self, task: BaseTask, onetime: bool) -> None:
             super().__init__(
@@ -1743,7 +1740,7 @@ def _install_task_modules() -> None:
         def _on_task_changed(self, task=None) -> None:
             if task is None or task is self.task:
                 self.update_buttons(task)
-            elif self.onetime and self._was_pending and not self.task.enabled and not _is_task_pending(self.task):
+            elif self.onetime and self._was_pending and not self.task.enabled and not is_task_pending(self.task):
                 # 启动失败可能静默清空等待队列，恢复开始按钮。
                 self.update_buttons(self.task)
             elif self.onetime and self.task.enabled and not self.task.running:
@@ -1805,11 +1802,7 @@ def _install_task_modules() -> None:
             og.app.start_controller.start(self.task)
 
         def stop_clicked(self) -> None:
-            controller = getattr(getattr(og, "app", None), "start_controller", None)
-            if _is_task_pending(self.task) and callable(getattr(controller, "cancel_task", None)):
-                controller.cancel_task(self.task)
-            self.task.disable()
-            self.task.unpause()
+            stop_task(self.task)
 
         def pause_clicked(self) -> None:
             self.task.pause()
@@ -1851,7 +1844,7 @@ def _install_task_modules() -> None:
                 self.instructions_button.setVisible(has_instructions)
                 self.update_content()
                 if self.onetime:
-                    self._was_pending = _is_task_pending(self.task)
+                    self._was_pending = is_task_pending(self.task)
                     if self.task.enabled or self._was_pending:
                         if self.task.enabled and self.task.paused:
                             self.start_button.setText(self.tr("Resume"))
