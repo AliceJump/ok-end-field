@@ -41,10 +41,12 @@ class DailyRewardTask(Common):
         if result := self.find_one(feature=fL.claim_gift, box=self.box.left, threshold=0.8):
             self.log_info("发现可领取的额外奖励，点击领取")
             self.click(result)
-            self.wait_pop_up()
-            self.log_info("额外奖励领取完成")
+            if self.wait_pop_up():
+                self.log_info("检测到额外奖励弹窗，已尝试点击确认")
+            else:
+                self.log_info("未确认额外奖励弹窗，领取结果未知")
 
-        self.log_info("日常奖励领取完成")
+        self.log_info("日常奖励检查结束")
 
         if not self.wait_click_ocr(
             match=self.lang.daily_routine_mixin.k_23926d61,
