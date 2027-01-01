@@ -1265,6 +1265,12 @@
       "file_name": "wiki_home.png",
       "width": 1920,
       "height": 1080
+    },
+    {
+      "id": 257,
+      "file_name": "contact_mimino_kay_purrchena.png",
+      "width": 1600,
+      "height": 900
     }
   ],
   "annotations": [
@@ -5491,6 +5497,45 @@
       ],
       "area": 2025,
       "iscrowd": 0
+    },
+    {
+      "id": 333,
+      "image_id": 257,
+      "category_id": 311,
+      "bbox": [
+        1035,
+        273,
+        88,
+        48
+      ],
+      "area": 4224,
+      "iscrowd": 0
+    },
+    {
+      "id": 334,
+      "image_id": 257,
+      "category_id": 312,
+      "bbox": [
+        1159,
+        274,
+        68,
+        43
+      ],
+      "area": 2924,
+      "iscrowd": 0
+    },
+    {
+      "id": 335,
+      "image_id": 257,
+      "category_id": 313,
+      "bbox": [
+        1272,
+        274,
+        68,
+        43
+      ],
+      "area": 2924,
+      "iscrowd": 0
     }
   ],
   "categories": [
@@ -7042,6 +7087,21 @@
     {
       "id": 310,
       "name": "wiki_exit",
+      "supercategory": ""
+    },
+    {
+      "id": 311,
+      "name": "contact_mimino",
+      "supercategory": ""
+    },
+    {
+      "id": 312,
+      "name": "contact_kay",
+      "supercategory": ""
+    },
+    {
+      "id": 313,
+      "name": "contact_purrchena",
       "supercategory": ""
     }
   ]
