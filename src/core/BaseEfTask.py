@@ -536,8 +536,14 @@ class BaseEfTask(
         name = task_name or getattr(self, "current_task", None) or "UnknownTask"
         if runner is not None and hasattr(runner, "get_current_task_name"):
             name = task_name or runner.get_current_task_name() or name
-        with contextlib.suppress(Exception):
+        try:
             self.screenshot(f"fail_{name}")
+        except TaskDisabledException:
+            if runner is not None and hasattr(runner, "set_task_failure"):
+                runner.set_task_failure(message, task_name=task_name)
+            raise
+        except Exception:
+            pass
 
         if runner is not None and hasattr(runner, "set_task_failure"):
             runner.set_task_failure(message, task_name=task_name, screenshot_taken=True)

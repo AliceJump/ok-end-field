@@ -1066,6 +1066,8 @@ class DeliveryTask(AccountMixin, ZipLineMixin, GridNavigationMixin, MapMixin):
                 self._set_delivery_stage("全部送达成功")
                 self.log_info("自动送货已确认完成", notify=True)
             return result is True
+        except TaskDisabledException:
+            raise
         except Exception as e:
             if not self._delivery_failure_recorded:
                 self._delivery_fail(f"异常: {e}")

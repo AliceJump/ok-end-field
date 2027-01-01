@@ -3,6 +3,7 @@ from unittest.mock import Mock
 
 from ok import TaskDisabledException
 
+from src.core.BaseEfTask import BaseEfTask
 from src.tasks.daily.daily_task_runner import DailyTaskRunner
 
 
@@ -71,6 +72,68 @@ class TestDailyFatalAccountScope(unittest.TestCase):
         self.assertEqual(runner.final_summary["exception"], "任务已停止")
         self.assertEqual(runner.failure_details["account-0"]["critical"], "任务已停止")
         task.info_set.assert_any_call("当前失败的任务", "critical: 任务已停止")
+
+    def test_stop_in_managed_task_never_runs_the_next_task_or_account(self):
+        for fatal in (False, True):
+            with self.subTest(fatal=fatal):
+                task = _MultiAccountHarness()
+                task.config["发生异常时终止游戏"] = True
+                critical = Mock(side_effect=TaskDisabledException())
+                policy = Mock(return_value=fatal)
+                runner = DailyTaskRunner(task, [("critical", critical, None, policy), ("after", self.fail)])
+
+                with self.assertRaises(TaskDisabledException):
+                    runner.run()
+
+                critical.assert_called_once_with()
+                policy.assert_not_called()
+                self.assertFalse(task.killed)
+                self.assertEqual(task.current_account_index, 0)
+                self.assertEqual(runner.failure_details, {"account-0": {"critical": "任务已停止"}})
+                (summary,) = runner.final_summary["per_round"]
+                self.assertEqual(summary["failed"], ["critical"])
+                self.assertEqual(summary["skipped"], ["after"])
+
+    def test_stop_in_failure_policy_never_selects_another_account(self):
+        task = _MultiAccountHarness()
+        policy = Mock(side_effect=TaskDisabledException())
+        runner = DailyTaskRunner(task, [("critical", lambda: False, None, policy), ("after", self.fail)])
+
+        with self.assertRaises(TaskDisabledException):
+            runner.run()
+
+        policy.assert_called_once_with()
+        self.assertEqual(task.current_account_index, 0)
+        self.assertEqual(runner.final_summary["exception"], "任务已停止")
+
+    def test_stop_during_failure_capture_prevents_further_dispatch(self):
+        def check(mark_first, error):
+            task = _MultiAccountHarness()
+            task.screenshot = Mock(side_effect=error)
+            next_task = Mock(return_value=True)
+
+            def critical():
+                if mark_first:
+                    BaseEfTask.mark_task_failure(task, "recorded")
+                raise RuntimeError("ordinary")
+
+            runner = DailyTaskRunner(task, [("critical", critical, None, lambda: False), ("after", next_task)])
+            task.daily_runner = runner
+            if isinstance(error, TaskDisabledException):
+                with self.assertRaises(TaskDisabledException):
+                    runner.run()
+                next_task.assert_not_called()
+                self.assertEqual(task.current_account_index, 0)
+            else:
+                runner.run()
+                self.assertEqual(next_task.call_count, 2)
+            expected = "recorded" if mark_first else "异常: ordinary"
+            self.assertEqual(runner.failure_details["account-0"]["critical"], expected)
+
+        for mark_first in (False, True):
+            for error in (TaskDisabledException(), OSError("capture failed")):
+                with self.subTest(mark_first=mark_first, error=error):
+                    check(mark_first, error)
 
     def test_exception_shows_second_account_failure(self):
         task = _MultiAccountHarness()
