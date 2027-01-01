@@ -685,9 +685,7 @@ def _block_mtime_after_replace(store_file):
         patch("os.replace", side_effect=tracking_replace),
         patch("os.path.getmtime", side_effect=getmtime),
     ):
-        yield
-    # 写入后仅尝试一次缓存更新，界面刷新必须直接使用已提交的快照。
-    blocked.assert_called_once_with()
+        yield blocked
 
 
 class TestAccountConfigTabMapLogin(unittest.TestCase):
@@ -1107,6 +1105,46 @@ class TestAccountConfigTabMapLogin(unittest.TestCase):
                 tab.load_current_map_content()
                 self.assertEqual(tab.current_map_value, long_token)
 
+    def test_switch_account_reads_new_binding_if_mtime_keeps_failing_after_save(self):
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            store_file = pathlib.Path(tmp_dir) / "account_scoped_overrides.json"
+            initial = {
+                "account_registry": {"acc_1": {"username": "Alice"}, "acc_2": {"username": "Bob"}},
+                "map_contents": {"acc_1": "first-binding", "acc_2": "second-binding"},
+            }
+            store_file.write_text(json.dumps(initial), encoding="utf-8")
+            tab = _DummyAccountTab(initial_content="first-binding")
+            tab._building = False
+            tab.current_account_key = "acc_1"
+            tab.current_task = SimpleNamespace(name="Task", account_override_name="Task")
+            tab.current_virtual_config = {"x": 2}
+            tab.current_original_values = {"x": 1}
+            tab.current_editable_keys = ["x"]
+            tab._build_virtual_config = Mock(return_value=({"x": 1}, ["x"], {}, 1))
+            tab._has_current_task_changes = AccountConfigTab._has_current_task_changes.__get__(tab)
+            tab._apply_current_task_override = AccountConfigTab._apply_current_task_override.__get__(tab)
+            tab._save_pending_changes = AccountConfigTab._save_pending_changes.__get__(tab)
+            tab._flush_pending_changes_before_switch = AccountConfigTab._flush_pending_changes_before_switch.__get__(
+                tab
+            )
+            tab._current_account_key = lambda: "acc_2"
+            tab._current_account_name = lambda: "Bob"
+            tab.render_task_editor = Mock()
+
+            with (
+                _block_mtime_after_replace(store_file) as blocked,
+                patch("src.gui.AccountConfigTab.og", SimpleNamespace(app=SimpleNamespace(tr=lambda s: s))),
+            ):
+                AccountConfigTab.on_account_changed(tab, "Bob")
+
+            blocked.assert_called()
+            on_disk = json.loads(store_file.read_text(encoding="utf-8"))
+            self.assertEqual(on_disk["accounts"], {"acc_1": {"Task": {"x": 2}}})
+            self.assertEqual(on_disk["map_contents"], initial["map_contents"])
+            self.assertEqual(tab.current_map_account_key, "acc_2")
+            self.assertEqual(tab.current_map_value, "second-binding")
+            tab.render_task_editor.assert_called_once_with()
+
     def test_clear_overrides_refreshes_editor_when_getmtime_keeps_failing_after_replace(self):
         initial = {
             "account_registry": {"acc_1": {"username": "Alice"}},
@@ -1123,7 +1161,7 @@ class TestAccountConfigTabMapLogin(unittest.TestCase):
                 tab._current_task = lambda: SimpleNamespace(name="Task", account_override_name="Task")
 
                 with (
-                    _block_mtime_after_replace(store_file),
+                    _block_mtime_after_replace(store_file) as blocked,
                     patch("src.gui.AccountConfigTab.og", SimpleNamespace(app=SimpleNamespace(tr=lambda s: s))),
                     patch("src.gui.components.EndfieldTacticalDrawer.close_page_drawer"),
                 ):
@@ -1132,6 +1170,7 @@ class TestAccountConfigTabMapLogin(unittest.TestCase):
                     else:
                         AccountConfigTab.clear_current_task_override(tab)
 
+                blocked.assert_called_once_with()
                 on_disk = json.loads(store_file.read_text(encoding="utf-8"))
                 expected = {} if clear_all else {"acc_1": {"Other": {"y": 2}}}
                 self.assertEqual(on_disk["accounts"], expected)
@@ -1159,11 +1198,12 @@ class TestAccountConfigTabMapLogin(unittest.TestCase):
             )
             tab = _DummyAccountTab(account_key="acc_1", account_name="Alice", initial_content="old-token")
             with (
-                _block_mtime_after_replace(store_file),
+                _block_mtime_after_replace(store_file) as blocked,
                 patch("src.gui.AccountConfigTab.og", SimpleNamespace(app=SimpleNamespace(tr=lambda s: s))),
             ):
                 self.assertTrue(tab._apply_captured_map_content("committed-token"))
 
+            blocked.assert_called_once_with()
             self.assertEqual(tab.current_map_value, "committed-token")
             self.assertEqual(tab.map_content_status_label.text(), "已绑定")
             self.assertEqual(

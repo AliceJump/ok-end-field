@@ -103,6 +103,38 @@ class TestAccountScopeStore(unittest.TestCase):
                 self.assertIsNone(account_scope_store._CACHE_PATH)
                 self.assertEqual(account_scope_store.load_overrides()["account_list_text"], "saved-again")
 
+    def test_unavailable_mtime_bypasses_cache_without_losing_readable_data(self):
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.object(Config, "config_folder", tmp),
+            patch.object(account_scope_store, "_CACHE_PATH", None),
+            patch.object(account_scope_store, "_CACHE_MTIME", object()),
+            patch.object(account_scope_store, "_CACHE_DATA", {}),
+        ):
+            path = Path(account_scope_store.get_store_path())
+            account_scope_store.save_overrides({"account_list_text": "old"})
+            path.write_text(json.dumps({"account_list_text": "first"}), encoding="utf-8")
+            with patch.object(os.path, "getmtime", side_effect=PermissionError("stat blocked")):
+                self.assertEqual(account_scope_store.load_overrides()["account_list_text"], "first")
+                self.assertIsNone(account_scope_store._CACHE_PATH)
+                path.write_text(json.dumps({"account_list_text": "second"}), encoding="utf-8")
+                self.assertEqual(account_scope_store.load_overrides()["account_list_text"], "second")
+                self.assertEqual(account_scope_store.load_overrides(force=True)["account_list_text"], "second")
+                saved = account_scope_store.update_overrides(
+                    lambda data: {**data, "account_list_text": data["account_list_text"] + "-updated"}
+                )
+                self.assertEqual(saved["account_list_text"], "second-updated")
+                self.assertIsNone(account_scope_store._CACHE_PATH)
+
+                with patch("builtins.open", side_effect=PermissionError("read blocked")):
+                    with self.assertRaisesRegex(PermissionError, "read blocked"):
+                        account_scope_store.load_overrides()
+                    with self.assertRaisesRegex(PermissionError, "read blocked"):
+                        account_scope_store.update_overrides(lambda _: {})
+
+            self.assertEqual(account_scope_store.load_overrides()["account_list_text"], "second-updated")
+            self.assertEqual(account_scope_store._CACHE_PATH, str(path))
+
     def test_replace_failure_propagates_oserror_and_preserves_disk_and_cache(self):
         with tempfile.TemporaryDirectory() as tmp:
             store_file = Path(tmp) / "account_scoped_overrides.json"
