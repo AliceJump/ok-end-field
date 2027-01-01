@@ -1,0 +1,82 @@
+{
+  "menu_friend": {
+    "zh_CN": {
+      "pattern": "好友"
+    },
+    "zh_TW": {
+      "pattern": "好友"
+    }
+  },
+  "terminal_open_hint": {
+    "zh_CN": {
+      "pattern": "打开访客终端"
+    },
+    "zh_TW": {
+      "pattern": "開啟訪客終端|打開訪客終端"
+    }
+  },
+  "terminal_title": {
+    "zh_CN": {
+      "pattern": "访客终端"
+    },
+    "zh_TW": {
+      "pattern": "訪客終端"
+    }
+  },
+  "clue_exchange": {
+    "zh_CN": {
+      "pattern": "情报交流"
+    },
+    "zh_TW": {
+      "pattern": "情報交流"
+    }
+  },
+  "clue_exchange_in_progress": {
+    "zh_CN": {
+      "pattern": "情报交流进行中"
+    },
+    "zh_TW": {
+      "pattern": "情報交流進行中"
+    }
+  },
+  "clue_exchange_success": {
+    "zh_CN": {
+      "pattern": "额外奖励"
+    },
+    "zh_TW": {
+      "pattern": "額外獎勵"
+    }
+  },
+  "assist_nexus_success": {
+    "zh_CN": {
+      "pattern": "心情恢复"
+    },
+    "zh_TW": {
+      "pattern": "心情恢復"
+    }
+  },
+  "assist_mfg_success": {
+    "zh_CN": {
+      "pattern": "制造加速"
+    },
+    "zh_TW": {
+      "pattern": "製造加速"
+    }
+  },
+  "assist_full": {
+    "zh_CN": {
+      "pattern": "明日再来"
+    },
+    "zh_TW": {
+      "pattern": "明日再來"
+    }
+  },
+  "quick_visit": {
+    "zh_CN": {
+      "pattern": "快速拜访下一?位"
+    },
+    "zh_TW": {
+      "pattern": "快速拜訪下一位|快速拜訪下位"
+    }
+  }
+}
