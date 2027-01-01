@@ -45,47 +45,33 @@ class ActivityRewardTask(Common, MouseScanMixin):
             }
         )
 
-    def _weekly_page_visible(self, frame):
-        title = self.lang.daily_routine_mixin.k_13eea5dd
-        words = self.ocr(frame=frame, match=title, box=self.box.right) or []
-        return any(title.fullmatch(str(word.name).strip()) for word in words)
-
-    def _click_weekly_button(self, feature, box):
-        def locate():
-            frame = self.next_frame()
-            if frame is None:
-                return None
-            button = self.find_one(feature=feature, box=box, frame=frame)
-            return button if button and self._weekly_page_visible(frame) else None
-
-        button = self.wait_until(locate, time_out=5, raise_if_not_found=False, refresh_frame=False)
-        if not button:
-            return False
-        self.click_box(button, after_sleep=0)
-        return True
-
     def claim_weekly_rewards(self):
         self.log_info("开始领取每周事务")
-        if not self.wait_click_ocr(match=self.lang.daily_routine_mixin.k_13eea5dd, box=self.box.left, time_out=5):
-            self.log_info("未找到『活动中心/每周事务』入口")
-            return False
 
-        # 任务积分可能已经领取，仍需独立检查右下角的档位奖励。
-        self._click_weekly_button(fL.week_task_collect, self.box.top_right)
-        if not self._click_weekly_button(fL.week_reward_collect, self.box.bottom_right):
-            self.log_info("未找到『每周事务/一键领取』按钮")
-            return False
-        if not self.wait_pop_up(after_sleep=0.4):
-            self.log_info("未确认『每周事务』奖励弹窗")
-            return False
-        frame = self.next_frame()
-        if frame is None or not self._weekly_page_visible(frame):
-            self.log_info("领取后未确认返回『每周事务』页面")
-            return False
-        if self.find_one(feature=fL.week_reward_collect, box=self.box.bottom_right, frame=frame):
-            self.log_info("『每周事务/一键领取』按钮仍在，停止重复领取")
-            return False
-        self.log_info("已领取『每周事务』奖励")
+        if self.wait_click_ocr(match=self.lang.daily_routine_mixin.k_13eea5dd, box=self.box.left, time_out=5):
+            self.log_info("进入『每周事务』页面")
+
+            def find_collect():
+                frame = self.frame
+                return self.find_one(fL.week_task_collect, box=self.box.top_right, frame=frame) or self.find_one(
+                    fL.week_reward_collect, box=self.box.bottom_right, frame=frame
+                )
+
+            if button := self.wait_until(find_collect, time_out=5):
+                if button.name == fL.week_task_collect:
+                    self.click_box(button, after_sleep=0)
+                if self.wait_click_feature(
+                    feature=fL.week_reward_collect, box=self.box.bottom_right, time_out=5, raise_if_not_found=False
+                ):
+                    self.wait_pop_up()
+                    self.log_info("已领取『每周事务』奖励")
+                else:
+                    self.log_info("未找到『每周事务/一键领取』按钮")
+            else:
+                self.log_info("未找到『每周事务/领取』按钮")
+        else:
+            self.log_info("未找到『活动中心/每周事务』入口")
+
         return True
 
     def claim_sanity_supply(self):
