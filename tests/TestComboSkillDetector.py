@@ -119,7 +119,7 @@ class TestComboSkillDetector(unittest.TestCase):
     def test_atlas_covers_catalog_and_both_administrators(self):
         bank = load_combo_portraits()
         catalog = json.loads((PORTRAITS.parents[2] / "assets/data/characters.json").read_bytes())
-        self.assertEqual(len(bank.portraits), 35)
+        self.assertEqual(len(bank.portraits), 37)
         for key, row in catalog.items():
             with self.subTest(character=key):
                 self.assertTrue(bank.candidates([key]))
@@ -188,7 +188,7 @@ class TestComboSkillDetector(unittest.TestCase):
         detector.reset()
         self.assertFalse(detector._slots)
 
-    def test_team_change_and_missing_team_do_not_reuse_or_search_all_35(self):
+    def test_team_change_and_missing_team_do_not_reuse_or_search_all_portraits(self):
         detector = ComboSkillDetector()
         frame = render_heads(HEADS)
         detector.observe(frame, TEAM, ready=True, observed_at=1)

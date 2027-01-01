@@ -40,6 +40,36 @@ def contained_file(directory, relative):
     return path
 
 
+# Additional round icons from the pinned MaaEnd resource tree (AGPL-3.0).
+ROUND_ICON_SOURCE = (
+    "https://github.com/MaaEnd/MaaEnd/blob/f69b7b270e06c49305d8a4ec3634b343c7d527ef/"
+    "assets/resource/image/IconRecognition/char/charroundicon/"
+)
+EXTRA_PORTRAITS = {"chr_0039_mimino": "mimino", "chr_0040_sweetpie": "kay"}
+
+
+def append_extra_portraits(directory, atlas, records, characters):
+    """Place the trimmed round icons against the bottom left of each tile."""
+    for column, (native_id, key) in enumerate(EXTRA_PORTRAITS.items()):
+        path = contained_file(directory, f"icon_round_{native_id}.png")
+        x, y = column * 154, 7 * 154
+        with Image.open(path) as image:
+            if image.size not in ((153, 151), (154, 151)):
+                raise ValueError(f"Unreviewed portrait dimensions: {native_id}")
+            atlas.paste(image.convert("RGBA"), (x, y + 154 - image.height))
+        name = characters[key]["zh"]
+        records.append(
+            {
+                "native_id": native_id,
+                "character": name,
+                "aliases": [key, name, native_id],
+                "tile": [x, y, 154, 154],
+                "source_url": ROUND_ICON_SOURCE + path.name,
+                "source_png_sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+            }
+        )
+
+
 def export(source: Path, destination: Path):
     source, destination = reviewed_locations(source, destination)
     # Import only the product's character/profile mapping, never research code.
@@ -55,6 +85,8 @@ def export(source: Path, destination: Path):
     owners = {}
     store = load_skill_timings()
     for key, row in characters.items():
+        if key in EXTRA_PORTRAITS.values():
+            continue
         profiles = store.profiles(row["zh"], "ult")
         if not profiles:
             raise ValueError(f"No native character mapping: {key}")
@@ -67,7 +99,7 @@ def export(source: Path, destination: Path):
     paths = sorted(portrait_directory.glob("icon_round_chr_*.png"))
     if len(paths) != 35:
         raise ValueError("Review the portrait capture before changing the 35-image boundary")
-    atlas = Image.new("RGBA", (154 * 5, 154 * 7))
+    atlas = Image.new("RGBA", (154 * 5, 154 * 8))
     records = []
     for index, path in enumerate(paths):
         path = contained_file(portrait_directory, path.name)
@@ -93,6 +125,7 @@ def export(source: Path, destination: Path):
                 "vfs_path_hash": binding["hash"],
             }
         )
+    append_extra_portraits(contained_file(source, "charroundicon"), atlas, records, characters)
     if not set(owners) <= {r["native_id"] for r in records}:
         raise ValueError("Current character portraits are missing")
     destination.mkdir(parents=True, exist_ok=True)

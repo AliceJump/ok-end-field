@@ -2,10 +2,10 @@
   "schema_version": 1,
   "atlas": "portraits.png",
   "tile_size": 154,
-  "atlas_sha256": "13ab9a860a33982ab08490ae8fd23214f81a8aaefcc5183eda02d61deec751f4",
+  "atlas_sha256": "3752ecd11cb217937995114cd6d39d248c5524e32df8b39bc3872c214ed66175",
   "capture": "20261015-current-client-vfs5",
-  "character_count": 33,
-  "characters_sha256": "10af8ed5b077e0f91763e4de89557dd44b10edf69c7619249c07bf5caf5d78a3",
+  "character_count": 35,
+  "characters_sha256": "fc030a9c765fefcb41557835c7ac5211f2fa0b56673016c33efc81426f95c07c",
   "bindings_sha256": "872762cc3e11f78b5f167304fe6dbb1532f89cf16f2ed5e6733d9856449b18c0",
   "portraits": [
     {
@@ -670,6 +670,40 @@
       "source_png_sha256": "8b67aed51d63b982afbb28dfbf78166dd4285b47fc6efab6f4acaa779ce7b1ef",
       "source_bundle_sha256": "ad88c2e17c56ad63d2ebd2321a5372adad814ccc18297ded786e41846716deca",
       "vfs_path_hash": 356392947287453587
+    },
+    {
+      "native_id": "chr_0039_mimino",
+      "character": "米米诺",
+      "aliases": [
+        "mimino",
+        "米米诺",
+        "chr_0039_mimino"
+      ],
+      "tile": [
+        0,
+        1078,
+        154,
+        154
+      ],
+      "source_url": "https://github.com/MaaEnd/MaaEnd/blob/f69b7b270e06c49305d8a4ec3634b343c7d527ef/assets/resource/image/IconRecognition/char/charroundicon/icon_round_chr_0039_mimino.png",
+      "source_png_sha256": "9632838c131c8ca70d3cb7e48e00243ecdec6b7b0b950d83ffaf51bd04f6a296"
+    },
+    {
+      "native_id": "chr_0040_sweetpie",
+      "character": "小刻",
+      "aliases": [
+        "kay",
+        "小刻",
+        "chr_0040_sweetpie"
+      ],
+      "tile": [
+        154,
+        1078,
+        154,
+        154
+      ],
+      "source_url": "https://github.com/MaaEnd/MaaEnd/blob/f69b7b270e06c49305d8a4ec3634b343c7d527ef/assets/resource/image/IconRecognition/char/charroundicon/icon_round_chr_0040_sweetpie.png",
+      "source_png_sha256": "6bd75cc30284ff07584dd08d26cb43b6574880840a6d6c922827c7dc6c157e3a"
     }
   ],
   "scope": "round portrait identity only; not castability, timer, hit or release confirmation"

@@ -27,9 +27,9 @@ use_link_skill() 在原就绪检查通过后、原按E之前真实调用识别�
 
 ## 素材来源与复现
 
-assets/data/combo_portraits 保存一个35张原生圆头像有效区域组成的RGBA图集和索引，不包含研究工具、完整Unity资产或实拍截图。来源为2026-10-15已核验VFS5客户端本地采集；索引保留原资源路径、VFS路径hash、bundle摘要、导出PNG摘要和atlas摘要，映射当前33角色（含男女管理员）。额外本地角色素材不自动成为未知队员候选。运行时不导入研究包，首次需要识别时才加载校验图集。
+assets/data/combo_portraits 保存 37 张连携头像组成的 RGBA 图集和索引。前 35 张来自 2026-10-15 已核验的客户端采集，索引保留原资源路径和摘要。米米诺与小刻使用 [MaaEnd 的圆形头像](https://github.com/MaaEnd/MaaEnd/tree/f69b7b270e06c49305d8a4ec3634b343c7d527ef/assets/resource/image/IconRecognition/char/charroundicon)，由 MaaEnd 贡献者按 [AGPL-3.0](../../LICENSE) 授权。两张图片的来源和摘要见索引对应条目。运行时按队员候选匹配，不扫描未知队员。
 
-使用仓库锁定环境复现产品图集：
+将上述版本的 icon_round_chr_0039_mimino.png 和 icon_round_chr_0040_sweetpie.png 放在采集目录下的 charroundicon/ 中，再使用仓库锁定环境复现产品图集：
 
 ```powershell
 uv run --locked python scripts/skill-data/export_combo_portraits.py --source <已核验主仓忽略目录中的chain-contact采集目录>
