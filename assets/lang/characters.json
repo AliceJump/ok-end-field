@@ -1426,5 +1426,93 @@
     "es_ES": {
       "string": "Si"
     }
+  },
+  "mimino": {
+    "zh_CN": {
+      "string": "米米诺"
+    },
+    "zh_TW": {
+      "string": "米米諾"
+    },
+    "en_US": {
+      "string": "Mimino"
+    },
+    "ja_JP": {
+      "string": "ミミノ"
+    },
+    "ko_KR": {
+      "string": "미미노"
+    },
+    "es_ES": {
+      "string": "Mimino"
+    },
+    "pt_BR": {
+      "string": "Mimino"
+    },
+    "de_DE": {
+      "string": "Mimino"
+    },
+    "fr_FR": {
+      "string": "Mimino"
+    },
+    "id_ID": {
+      "string": "Mimino"
+    },
+    "it_IT": {
+      "string": "Mimino"
+    },
+    "ru_RU": {
+      "string": "Мимино"
+    },
+    "th_TH": {
+      "string": "มิมิโน"
+    },
+    "vi_VN": {
+      "string": "Mimino"
+    }
+  },
+  "kay": {
+    "zh_CN": {
+      "string": "小刻"
+    },
+    "zh_TW": {
+      "string": "小刻"
+    },
+    "en_US": {
+      "string": "Kay"
+    },
+    "ja_JP": {
+      "string": "ケーちゃん"
+    },
+    "ko_KR": {
+      "string": "케르"
+    },
+    "es_ES": {
+      "string": "Kay"
+    },
+    "pt_BR": {
+      "string": "Kay"
+    },
+    "de_DE": {
+      "string": "Kay"
+    },
+    "fr_FR": {
+      "string": "Kay"
+    },
+    "id_ID": {
+      "string": "Kay"
+    },
+    "it_IT": {
+      "string": "Kay"
+    },
+    "ru_RU": {
+      "string": "Кей"
+    },
+    "th_TH": {
+      "string": "เคย์"
+    },
+    "vi_VN": {
+      "string": "Kay"
+    }
   }
 }
