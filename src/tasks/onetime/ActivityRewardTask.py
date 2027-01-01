@@ -52,6 +52,7 @@ class ActivityRewardTask(Common, MouseScanMixin):
             self.log_info("进入『每周事务』页面")
 
             def find_collect():
+                # 优先领取任务积分；积分已领完时，同一帧仍可能有可一键领取的档位奖励。
                 frame = self.frame
                 return self.find_one(fL.week_task_collect, box=self.box.top_right, frame=frame) or self.find_one(
                     fL.week_reward_collect, box=self.box.bottom_right, frame=frame
