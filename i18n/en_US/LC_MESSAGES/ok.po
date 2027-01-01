@@ -4035,3 +4035,92 @@ msgstr "Mark Database entries as read"
 
 msgid "自动阅读终末地百科中的未读词条。"
 msgstr "Automatically read unread entries in the Endfield Database."
+
+msgid "未选择账号"
+msgstr "No account selected"
+
+msgid "未绑定"
+msgstr "Not linked"
+
+msgid "已绑定"
+msgstr "Linked"
+
+msgid "登录森空岛绑定"
+msgstr "Link via SKLand"
+
+msgid "重新登录绑定"
+msgstr "Sign in again"
+
+msgid "清除绑定"
+msgstr "Unlink"
+
+msgid "保存账号配置失败，请重试"
+msgstr "Could not save account settings. Try again."
+
+msgid "保存地图同步绑定失败，请重试"
+msgstr "Could not save the map sync link. Try again."
+
+msgid "已保存地图同步 content"
+msgstr "Map sync content saved"
+
+msgid "已自动获取并保存地图同步 content"
+msgstr "Map sync content retrieved and saved automatically"
+
+msgid "当前账号未绑定地图同步 content"
+msgstr "No map sync content is linked to this account."
+
+msgid "已清除地图同步绑定"
+msgstr "Map sync unlinked"
+
+msgid "当前环境未安装内嵌网页组件，已切换为手动粘贴绑定"
+msgstr ""
+"The embedded browser is unavailable. Paste the value manually to link your "
+"account."
+
+msgid "登录森空岛获取地图同步 content"
+msgstr "Sign in to SKLand to get map sync content"
+
+msgid "重置登录态"
+msgstr "Reset session"
+
+msgid "手动填入"
+msgstr "Enter manually"
+
+msgid "请登录森空岛账号，登录成功后将自动获取并填入地图同步 content"
+msgstr ""
+"Sign in to SKLand. The map sync content will be retrieved and filled in "
+"automatically."
+
+msgid "已重置登录态，请重新登录森空岛账号"
+msgstr "Session reset. Sign in to SKLand again."
+
+msgid "已获取地图同步 content，正在自动填入..."
+msgstr "Map sync content retrieved. Filling it in…"
+
+msgid "手动绑定地图同步 content"
+msgstr "Link map sync content manually"
+
+msgid ""
+"当前环境未安装内嵌网页组件（QtWebEngine）。请点击下方按钮在系统浏览器打开森空岛官方地图并登录，在开发者工具（F12 → "
+"Network）中找到 /account/info/hg/check 请求，复制响应中的 data.content 字符串或整段响应 JSON "
+"粘贴至下方。"
+msgstr ""
+"The embedded browser (QtWebEngine) is unavailable. Use the button below to "
+"open the official SKLand map in your browser and sign in. In Developer Tools"
+" (F12 → Network), find the /account/info/hg/check request. Paste the "
+"data.content string or the full JSON response below."
+
+msgid "在浏览器中打开森空岛地图"
+msgstr "Open SKLand map in browser"
+
+msgid "粘贴 data.content 字符串，或直接粘贴 hg/check 响应 JSON"
+msgstr "Paste the data.content string or the hg/check JSON response"
+
+msgid "请输入有效的 data.content 或 hg/check 响应 JSON"
+msgstr "Enter a valid data.content value or hg/check JSON response."
+
+msgid "确认填入"
+msgstr "Confirm"
+
+msgid "取消"
+msgstr "Cancel"

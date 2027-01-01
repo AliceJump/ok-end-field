@@ -3678,3 +3678,87 @@ msgstr "Wikiの未読項目を読む"
 
 msgid "自动阅读终末地百科中的未读词条。"
 msgstr "エンドフィールドWikiの未読項目を自動で読みます。"
+
+msgid "未选择账号"
+msgstr "アカウント未選択"
+
+msgid "未绑定"
+msgstr "未連携"
+
+msgid "已绑定"
+msgstr "連携済み"
+
+msgid "登录森空岛绑定"
+msgstr "森空島と連携"
+
+msgid "重新登录绑定"
+msgstr "再ログインして連携"
+
+msgid "清除绑定"
+msgstr "連携解除"
+
+msgid "保存账号配置失败，请重试"
+msgstr "アカウント設定を保存できませんでした。もう一度お試しください。"
+
+msgid "保存地图同步绑定失败，请重试"
+msgstr "マップ同期の連携設定を保存できませんでした。もう一度お試しください。"
+
+msgid "已保存地图同步 content"
+msgstr "マップ同期用の content を保存しました"
+
+msgid "已自动获取并保存地图同步 content"
+msgstr "マップ同期用の content を自動取得して保存しました"
+
+msgid "当前账号未绑定地图同步 content"
+msgstr "このアカウントにはマップ同期用の content が連携されていません。"
+
+msgid "已清除地图同步绑定"
+msgstr "マップ同期の連携を解除しました"
+
+msgid "当前环境未安装内嵌网页组件，已切换为手动粘贴绑定"
+msgstr "内蔵ブラウザーを利用できないため、手動で貼り付けて連携する方法に切り替えました。"
+
+msgid "登录森空岛获取地图同步 content"
+msgstr "森空島にログインしてマップ同期用の content を取得"
+
+msgid "重置登录态"
+msgstr "ログイン状態をリセット"
+
+msgid "手动填入"
+msgstr "手動入力"
+
+msgid "请登录森空岛账号，登录成功后将自动获取并填入地图同步 content"
+msgstr "森空島にログインしてください。ログイン後、マップ同期用の content を自動で取得して入力します。"
+
+msgid "已重置登录态，请重新登录森空岛账号"
+msgstr "ログイン状態をリセットしました。森空島に再度ログインしてください。"
+
+msgid "已获取地图同步 content，正在自动填入..."
+msgstr "マップ同期用の content を取得しました。自動入力しています…"
+
+msgid "手动绑定地图同步 content"
+msgstr "マップ同期用の content を手動で連携"
+
+msgid ""
+"当前环境未安装内嵌网页组件（QtWebEngine）。请点击下方按钮在系统浏览器打开森空岛官方地图并登录，在开发者工具（F12 → "
+"Network）中找到 /account/info/hg/check 请求，复制响应中的 data.content 字符串或整段响应 JSON "
+"粘贴至下方。"
+msgstr ""
+"内蔵ブラウザー（QtWebEngine）を利用できません。下のボタンで森空島の公式マップをブラウザーで開き、ログインしてください。開発者ツール（F12 "
+"→ Network）で /account/info/hg/check リクエストを探し、レスポンスの data.content の文字列または JSON"
+" 全体を下に貼り付けてください。"
+
+msgid "在浏览器中打开森空岛地图"
+msgstr "ブラウザーで森空島のマップを開く"
+
+msgid "粘贴 data.content 字符串，或直接粘贴 hg/check 响应 JSON"
+msgstr "data.content の文字列または hg/check の JSON レスポンスを貼り付けてください"
+
+msgid "请输入有效的 data.content 或 hg/check 响应 JSON"
+msgstr "有効な data.content または hg/check の JSON レスポンスを入力してください。"
+
+msgid "确认填入"
+msgstr "入力を確定"
+
+msgid "取消"
+msgstr "キャンセル"

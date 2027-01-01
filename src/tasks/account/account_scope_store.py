@@ -13,6 +13,7 @@ from src.tasks.account.account_identity import account_name_from_line
 
 _LOCK = threading.Lock()
 _CACHE_MTIME = object()
+_CACHE_INVALIDATED = object()
 _CACHE_PATH: str | None = None
 _EMPTY_STORE: dict[str, Any] = {
     "account_list_text": "",
@@ -42,18 +43,22 @@ def _backup_corrupt_store() -> str:
         return f"{get_store_path()}（备份失败：{backup_path} 无法写入）"
 
 
-def _load_store_json() -> tuple[dict[str, Any], Any]:
+def _store_mtime(store_path: str) -> Any:
+    """修改时间只用于缓存。无法读取时，仍以实际的文件读写结果为准。"""
+    try:
+        return os.path.getmtime(store_path)
+    except OSError:
+        return _CACHE_INVALIDATED
+
+
+def _load_store_json(store_path: str) -> dict[str, Any]:
     """读取存储文件。
 
     - JSON 解析错误 / 编码错误 / 顶层类型异常：视为文件损坏，备份后抛错，绝不静默回退到空存储
     - 文件读取 OSError（权限等）：与损坏无关，直接抛出原异常，不动源文件
     """
-    current_mtime: Any = os.path.getmtime(get_store_path())
-    try:
-        with open(get_store_path(), encoding="utf-8") as fp:
-            raw = fp.read()
-    except OSError:
-        raise
+    with open(store_path, encoding="utf-8") as fp:
+        raw = fp.read()
     try:
         data = json.loads(raw)
     except (json.JSONDecodeError, UnicodeDecodeError) as exc:
@@ -62,19 +67,20 @@ def _load_store_json() -> tuple[dict[str, Any], Any]:
     if not isinstance(data, dict):
         backup_path = _backup_corrupt_store()
         raise RuntimeError(f"账号覆盖配置文件格式异常（顶层不是对象），已备份到 {backup_path}")
-    return data, current_mtime
+    return data
 
 
 def _atomic_write_json(data: dict[str, Any]) -> Any:
     """先写临时文件再原子替换，避免写入中途崩溃留下截断的 JSON。"""
-    ensure_dir_for_file(get_store_path())
-    tmp_path = f"{get_store_path()}.tmp"
+    store_path = get_store_path()
+    ensure_dir_for_file(store_path)
+    tmp_path = f"{store_path}.tmp"
     with open(tmp_path, "w", encoding="utf-8") as fp:
         json.dump(data, fp, ensure_ascii=False, indent=2)
         fp.flush()
         os.fsync(fp.fileno())
-    os.replace(tmp_path, get_store_path())
-    return os.path.getmtime(get_store_path())
+    os.replace(tmp_path, store_path)
+    return _store_mtime(store_path)
 
 
 def _clean_text(value: Any) -> str:
@@ -363,72 +369,93 @@ def _sync_account_list_text_on_data(data: dict[str, Any], text: str) -> tuple[di
     return normalized, summary
 
 
+def _read_store(store_path: str, *, use_cache: bool) -> tuple[dict[str, Any], Any]:
+    mtime = _store_mtime(store_path)
+    if use_cache and mtime is not _CACHE_INVALIDATED and store_path == _CACHE_PATH and mtime == _CACHE_MTIME:
+        return _CACHE_DATA, mtime
+    try:
+        data = _load_store_json(store_path)
+    except FileNotFoundError:
+        # 仅在文件确实不存在时初始化。若在获取时间后文件才消失，保留原来的并发读取错误。
+        if mtime is not _CACHE_INVALIDATED:
+            raise
+        return _new_store(), None
+    return _normalize(data), mtime
+
+
 def load_overrides(force: bool = False) -> dict[str, Any]:
     """Load account-scoped configuration overrides from storage, using cache unless force is True."""
+    with _LOCK:
+        store_path = get_store_path()
+        data, mtime = _read_store(store_path, use_cache=not force)
+        _update_cache(store_path, data, mtime)
+        return copy.deepcopy(data)
+
+
+def _update_cache(store_path: str, data: dict[str, Any], mtime: Any) -> None:
     global _CACHE_MTIME
     global _CACHE_PATH
     global _CACHE_DATA
 
-    with _LOCK:
-        store_path = get_store_path()
-        if os.path.exists(store_path):
-            current_mtime: Any = os.path.getmtime(store_path)
-        else:
-            current_mtime = None
-
-        if not force and store_path == _CACHE_PATH and current_mtime == _CACHE_MTIME:
-            return copy.deepcopy(_CACHE_DATA)
-
-        if current_mtime is None:
-            data = _new_store()
-        else:
-            data, current_mtime = _load_store_json()
-
-        normalized = _normalize(data)
-        _CACHE_DATA = normalized
-        _CACHE_MTIME = current_mtime
-        _CACHE_PATH = store_path
-        return copy.deepcopy(normalized)
+    if mtime is _CACHE_INVALIDATED:
+        _CACHE_DATA = _new_store()
+        _CACHE_MTIME = object()
+        _CACHE_PATH = None
+        return
+    _CACHE_DATA = data
+    _CACHE_MTIME = mtime
+    _CACHE_PATH = store_path
 
 
 def save_overrides(data: dict[str, Any]) -> dict[str, Any]:
     """Save account-scoped configuration overrides to storage and update cache."""
-    global _CACHE_MTIME
-    global _CACHE_PATH
-    global _CACHE_DATA
-
     normalized = _normalize(data)
 
     with _LOCK:
-        _CACHE_MTIME = _atomic_write_json(normalized)
-        _CACHE_DATA = normalized
-        _CACHE_PATH = get_store_path()
+        store_path = get_store_path()
+        mtime = _atomic_write_json(normalized)
+        _update_cache(store_path, normalized, mtime)
 
     return copy.deepcopy(normalized)
 
 
 def update_overrides(updater: Callable[[dict[str, Any]], dict[str, Any]]) -> dict[str, Any]:
     """Update account-scoped overrides by applying an updater function to the current data."""
-    global _CACHE_MTIME
-    global _CACHE_PATH
-    global _CACHE_DATA
-
     with _LOCK:
-        if os.path.exists(get_store_path()):
-            current, current_mtime = _load_store_json()
-            current = _normalize(current)
-        else:
-            current_mtime = None
-            current = _new_store()
+        store_path = get_store_path()
+        current, current_mtime = _read_store(store_path, use_cache=False)
 
         updated = _normalize(updater(copy.deepcopy(current)))
         if updated != current:
             current_mtime = _atomic_write_json(updated)
 
-        _CACHE_DATA = updated
-        _CACHE_MTIME = current_mtime
-        _CACHE_PATH = get_store_path()
+        _update_cache(store_path, updated, current_mtime)
         return copy.deepcopy(updated)
+
+
+def resolve_store_account_id(
+    data: dict[str, Any],
+    account: str,
+    account_name: str = "",
+    *,
+    create_if_missing: bool = False,
+) -> str:
+    """在给定存储副本中按注册 ID 或当前用户名精确解析账号 ID（不按历史别名归并）。"""
+    raw_key = _clean_username(account)
+    raw_name = _clean_username(account_name)
+    registry = data.setdefault("account_registry", {}) if create_if_missing else (data.get("account_registry") or {})
+    if raw_key and raw_key in registry:
+        return raw_key
+    for candidate in (raw_key, raw_name):
+        if not candidate:
+            continue
+        matched = _find_account_id_by_username(registry, candidate, include_aliases=False)
+        if matched:
+            return matched
+    target_username = raw_key or raw_name
+    if create_if_missing and target_username:
+        return _ensure_registry_entry(registry, target_username)
+    return target_username
 
 
 def sync_account_list_text(text: str) -> dict[str, Any]:
@@ -523,14 +550,14 @@ def _resolve_account_id_for_read(data: dict[str, Any], account: str, account_nam
     return ""
 
 
-def get_account_map_content(account: str, account_name: str = "") -> str:
-    """Get the map sync content (hg/check data.content) for a specific account."""
+def get_account_map_content(account: str, account_name: str = "", *, store: dict[str, Any] | None = None) -> str:
+    """从指定的存储快照读取账号的地图绑定。未提供快照时读取当前存储。"""
     account_key = _clean_username(account)
     account_name = _clean_username(account_name)
     if not account_key and not account_name:
         return ""
 
-    data = load_overrides()
+    data = load_overrides() if store is None else store
     map_contents = data.get("map_contents") or {}
     resolved_key = _resolve_account_id_for_read(data, account_key, account_name)
     if resolved_key and isinstance(map_contents.get(resolved_key), str):

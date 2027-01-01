@@ -81,7 +81,6 @@ class _AccountConfigHarness:
     _coerce_like = staticmethod(AccountConfigTab._coerce_like)
     _build_virtual_config = AccountConfigTab._build_virtual_config
     _apply_current_task_override = AccountConfigTab._apply_current_task_override
-    _apply_current_map_content = AccountConfigTab._apply_current_map_content
     _has_current_task_changes = AccountConfigTab._has_current_task_changes
     _save_pending_changes = AccountConfigTab._save_pending_changes
     _clear_overrides_and_refresh = AccountConfigTab._clear_overrides_and_refresh
@@ -90,14 +89,13 @@ class _AccountConfigHarness:
 
 
 class TestAccountOverrideClear(unittest.TestCase):
-    def make_tab(self, map_text="edited map"):
+    def make_tab(self):
         tab = _AccountConfigHarness()
         tab._current_account_key = Mock(return_value="acc")
         tab._current_account_name = Mock(return_value="legacy-name")
         tab._current_task = Mock(return_value=_DummyTask())
         tab.current_map_account_key = "acc"
         tab.current_map_value = "original map"
-        tab.map_content_edit = SimpleNamespace(text=lambda: map_text)
         tab.overrides_data = {"accounts": {}}
         tab.rebuild_account_selector = Mock()
         tab.load_current_map_content = Mock()
@@ -115,18 +113,18 @@ class TestAccountOverrideClear(unittest.TestCase):
             else:
                 tab.clear_current_task_override()
 
-    def test_task_clear_preserves_pending_map_and_latest_other_overrides(self):
+    def test_task_clear_preserves_existing_map_contents_and_latest_other_overrides(self):
         tab = self.make_tab()
         latest = {
             "accounts": {"acc": {"_DummyTask": {"x": 1}, "OtherTask": {"x": 2}}, "other": {"Task": {"x": 3}}},
-            "map_contents": {"other": "other map"},
+            "map_contents": {"acc": "original map", "other": "other map"},
         }
         self.clear(tab, latest)
         self.assertEqual(tab.overrides_data["accounts"], {"acc": {"OtherTask": {"x": 2}}, "other": {"Task": {"x": 3}}})
-        self.assertEqual(tab.overrides_data["map_contents"], {"acc": "edited map", "other": "other map"})
-        self.assertEqual(tab.current_map_value, "edited map")
+        self.assertEqual(tab.overrides_data["map_contents"], {"acc": "original map", "other": "other map"})
+        self.assertEqual(tab.current_map_value, "original map")
         tab.rebuild_account_selector.assert_called_once()
-        tab.load_current_map_content.assert_called_once()
+        tab.load_current_map_content.assert_called_once_with(store=tab.overrides_data)
         tab.render_task_editor.assert_called_once()
 
     def test_task_clear_falls_back_to_legacy_account_and_removes_empty_entry(self):
@@ -135,16 +133,16 @@ class TestAccountOverrideClear(unittest.TestCase):
         self.clear(tab, latest)
         self.assertEqual(tab.overrides_data["accounts"], {"other": {"Task": {"x": 3}}})
 
-    def test_account_clear_keeps_id_precedence_and_preserves_map_deletion(self):
-        tab = self.make_tab(map_text=" ")
+    def test_account_clear_keeps_id_precedence_and_preserves_map_contents(self):
+        tab = self.make_tab()
         latest = {
             "accounts": {"acc": {"Task": {}}, "legacy-name": {"Task": {}}, "other": {"Task": {}}},
             "map_contents": {"acc": "original map", "other": "other map"},
         }
         self.clear(tab, latest, all_tasks=True)
         self.assertEqual(tab.overrides_data["accounts"], {"legacy-name": {"Task": {}}, "other": {"Task": {}}})
-        self.assertEqual(tab.overrides_data["map_contents"], {"other": "other map"})
-        self.assertEqual(tab.current_map_value, "")
+        self.assertEqual(tab.overrides_data["map_contents"], {"acc": "original map", "other": "other map"})
+        self.assertEqual(tab.current_map_value, "original map")
 
     def test_account_clear_falls_back_to_legacy_name(self):
         tab = self.make_tab()
