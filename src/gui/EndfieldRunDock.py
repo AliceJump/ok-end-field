@@ -52,6 +52,7 @@ class EndfieldRunDock(ThemeRepaint, NavigationWidget):
         self.workspace = workspace
         self._launching = game_launching()
         self._rows: list[list[QWidget]] = []
+        self._displayed: tuple[bool, str | None] | None = None
         self.launch_button = self._button(FluentIcon.GAME)
         self.launch_button.clicked.connect(launch_game)
         self.game_status = self._status()
@@ -114,14 +115,19 @@ class EndfieldRunDock(ThemeRepaint, NavigationWidget):
         event.ignore()
 
     def sync(self, *_args):
+        connected = game_connected()
+        task = self.workspace.run_task()
+        state = run_state(task) if task is not None else None
+        # 触发任务每轮都会发通知。启动和折叠状态变化时直接调用 sync()，仍需刷新。
+        if _args and self._displayed == (connected, state):
+            return
+
         self.launch_button.setEnabled(not self._launching)
         self._label(self.launch_button, ui_tr("启动中…" if self._launching else "启动游戏"))
         self._label(self.pause_button, ui_tr("暂停"))
         self._label(self.stop_button, ui_tr("停止"))
-        rows: list[list[QWidget]] = [[self.game_status if game_connected() else self.launch_button]]
-        task = self.workspace.run_task()
-        if task is not None:
-            state = run_state(task)
+        rows: list[list[QWidget]] = [[self.game_status if connected else self.launch_button]]
+        if state is not None:
             self.start_button.setEnabled(not self._launching)
             self._label(self.start_button, ui_tr("继续" if state == "paused" else "开始一条龙"))
             if state == "idle":
@@ -137,6 +143,7 @@ class EndfieldRunDock(ThemeRepaint, NavigationWidget):
                 rows.extend([[button] for button in actions] if self.isCompacted else [actions])
         self._rows = rows
         self._relayout()
+        self._displayed = (connected, state)
 
     def _expanded_width(self) -> int:
         return 196 if self._kit_sidebar else self.EXPAND_WIDTH
