@@ -81,6 +81,27 @@ class TestDailyRewardWaits(unittest.TestCase):
 
 
 class TestWeeklyRewardWaits(unittest.TestCase):
+    def test_tier_appearing_first_does_not_skip_task_points(self):
+        task = Mock()
+        row = SimpleNamespace(name="week_task_collect")
+        task.find_one.side_effect = [None, SimpleNamespace(name="week_reward_collect"), None, row]
+
+        def poll(condition, **kwargs):
+            self.assertIsNone(condition())
+            self.assertIsNone(condition())
+            return condition()
+
+        task.wait_until.side_effect = poll
+        ActivityRewardTask.claim_weekly_rewards(task)
+        task.assert_has_calls(
+            [
+                call.click_box(row, after_sleep=0),
+                call.wait_click_feature(
+                    feature="week_reward_collect", box=task.box.bottom_right, time_out=5, raise_if_not_found=False
+                ),
+            ]
+        )
+
     def test_weekly_claim_order(self):
         row = SimpleNamespace(name="week_task_collect")
         tier = SimpleNamespace(name="week_reward_collect")

@@ -51,16 +51,20 @@ class ActivityRewardTask(Common, MouseScanMixin):
         if self.wait_click_ocr(match=self.lang.daily_routine_mixin.k_13eea5dd, box=self.box.left, time_out=5):
             self.log_info("进入『每周事务』页面")
 
+            reward_seen = False
+
             def find_collect():
-                # 优先点击「领取」，无法领取时仍然可能可以「一键领取」
+                nonlocal reward_seen
+                # 同帧记下「一键领取」，但继续等「领取」，避免档位按钮先加载时漏领积分。
                 frame = self.frame
-                return self.find_one(fL.week_task_collect, box=self.box.top_right, frame=frame) or self.find_one(
-                    fL.week_reward_collect, box=self.box.bottom_right, frame=frame
-                )
+                button = self.find_one(fL.week_task_collect, box=self.box.top_right, frame=frame)
+                if not button and not reward_seen:
+                    reward_seen = bool(self.find_one(fL.week_reward_collect, box=self.box.bottom_right, frame=frame))
+                return button
 
             if button := self.wait_until(find_collect, time_out=5):
-                if button.name == fL.week_task_collect:
-                    self.click_box(button, after_sleep=0)
+                self.click_box(button, after_sleep=0)
+            if button or reward_seen:
                 if self.wait_click_feature(
                     feature=fL.week_reward_collect, box=self.box.bottom_right, time_out=5, raise_if_not_found=False
                 ):
