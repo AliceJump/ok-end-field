@@ -126,6 +126,32 @@ class TestComboSkillDetector(unittest.TestCase):
                 self.assertEqual(bank.candidates([key]), bank.candidates([row["zh"]]))
         self.assertEqual(set(bank.candidates(["管理员"])), {"chr_0002_endminm", "chr_0003_endminf"})
 
+    def test_every_portrait_uses_the_same_vfs_capture_schema(self):
+        manifest = json.loads((PORTRAITS / "index.json").read_bytes())
+        self.assertEqual(manifest["capture"], "20261125-current-client-vfs5")
+        for row in manifest["portraits"]:
+            with self.subTest(native_id=row["native_id"]):
+                self.assertEqual(
+                    set(row),
+                    {
+                        "native_id",
+                        "character",
+                        "aliases",
+                        "tile",
+                        "asset_path",
+                        "source_png_sha256",
+                        "source_bundle_sha256",
+                        "vfs_path_hash",
+                    },
+                )
+                self.assertEqual(
+                    row["asset_path"],
+                    f"Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_{row['native_id']}.png",
+                )
+                self.assertRegex(row["source_png_sha256"], r"^[0-9a-f]{64}$")
+                self.assertRegex(row["source_bundle_sha256"], r"^[0-9a-f]{64}$")
+                self.assertIsInstance(row["vfs_path_hash"], int)
+
     def test_fourth_box_is_equal_pitch_and_center_anchored(self):
         boxes = combo_slot_boxes(1920, 1080)
         self.assertEqual(len(boxes), 4)

@@ -2,11 +2,11 @@
   "schema_version": 1,
   "atlas": "portraits.png",
   "tile_size": 154,
-  "atlas_sha256": "3752ecd11cb217937995114cd6d39d248c5524e32df8b39bc3872c214ed66175",
-  "capture": "20261015-current-client-vfs5",
+  "atlas_sha256": "daf2a3a9ae8fac8ec54ff14d37dbcbd13937026ee4cb68cf5ecc96b818a7241f",
+  "capture": "20261125-current-client-vfs5",
   "character_count": 35,
   "characters_sha256": "fc030a9c765fefcb41557835c7ac5211f2fa0b56673016c33efc81426f95c07c",
-  "bindings_sha256": "872762cc3e11f78b5f167304fe6dbb1532f89cf16f2ed5e6733d9856449b18c0",
+  "bindings_sha256": "9b056fcdafcba21f4d5c1b0b50f344ae1b5bcb3e74879d579eb13365d3eda713",
   "portraits": [
     {
       "native_id": "chr_0002_endminm",
@@ -23,8 +23,8 @@
         154
       ],
       "asset_path": "Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_chr_0002_endminm.png",
-      "source_png_sha256": "0fb440252bd2ba5b89b43d6d8b211f925330484bb541e3da7113d2c8dc74340b",
-      "source_bundle_sha256": "ad88c2e17c56ad63d2ebd2321a5372adad814ccc18297ded786e41846716deca",
+      "source_png_sha256": "30567a13a11f8fcd66962bcf0fedaa88e9874f72a59937638f1599fd5b7483b9",
+      "source_bundle_sha256": "bfea0f527c56a30ce70d364714ca1cafc179487fe3e783b884eaa00d7fd90ca4",
       "vfs_path_hash": 479514906085704429
     },
     {
@@ -42,8 +42,8 @@
         154
       ],
       "asset_path": "Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_chr_0003_endminf.png",
-      "source_png_sha256": "f5192cd69a71f8425d9d2d4ddc0e6fe85e19940868fefba8f1e1ddd56faacac8",
-      "source_bundle_sha256": "ad88c2e17c56ad63d2ebd2321a5372adad814ccc18297ded786e41846716deca",
+      "source_png_sha256": "df3344c5cfae58f45d6fae9cafe174b67fb63dbb7cdb16aadbf33a9973f90279",
+      "source_bundle_sha256": "bfea0f527c56a30ce70d364714ca1cafc179487fe3e783b884eaa00d7fd90ca4",
       "vfs_path_hash": 479514904943807479
     },
     {
@@ -61,8 +61,8 @@
         154
       ],
       "asset_path": "Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_chr_0004_pelica.png",
-      "source_png_sha256": "704c45814332e7711e541754b4c024d09ef3d56f338be421f798902f850884cb",
-      "source_bundle_sha256": "ad88c2e17c56ad63d2ebd2321a5372adad814ccc18297ded786e41846716deca",
+      "source_png_sha256": "f9b1ca50706a3209db3ac74ee93c7f37d2d096732fb29e95fbac1a34448bdbd2",
+      "source_bundle_sha256": "bfea0f527c56a30ce70d364714ca1cafc179487fe3e783b884eaa00d7fd90ca4",
       "vfs_path_hash": 424648616580136889
     },
     {
@@ -80,8 +80,8 @@
         154
       ],
       "asset_path": "Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_chr_0005_chen.png",
-      "source_png_sha256": "cd3d4cafbe36f3a496182a6a5e520685733ca912489b369f5b826a6045915782",
-      "source_bundle_sha256": "ad88c2e17c56ad63d2ebd2321a5372adad814ccc18297ded786e41846716deca",
+      "source_png_sha256": "a77cbd3abc90244a935c8346fcfd41cff20d9d17bd7f387986b9b158c0864686",
+      "source_bundle_sha256": "bfea0f527c56a30ce70d364714ca1cafc179487fe3e783b884eaa00d7fd90ca4",
       "vfs_path_hash": 256834592505321380
     },
     {
@@ -99,8 +99,8 @@
         154
       ],
       "asset_path": "Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_chr_0006_wolfgd.png",
-      "source_png_sha256": "42774800bfe94adc4543a6589e1da04c50168774d7de98247cc3df262bd31dde",
-      "source_bundle_sha256": "ad88c2e17c56ad63d2ebd2321a5372adad814ccc18297ded786e41846716deca",
+      "source_png_sha256": "e5f528de798c83059b48892de8fe33f6d4008033898a0c706da88a19fa02e79e",
+      "source_bundle_sha256": "bfea0f527c56a30ce70d364714ca1cafc179487fe3e783b884eaa00d7fd90ca4",
       "vfs_path_hash": 420551891570317720
     },
     {
@@ -118,8 +118,8 @@
         154
       ],
       "asset_path": "Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_chr_0007_ikut.png",
-      "source_png_sha256": "71f547b66186ad5cd2551fa9013984f9f66153e74dd32710a7e803d4adaf4f8c",
-      "source_bundle_sha256": "ad88c2e17c56ad63d2ebd2321a5372adad814ccc18297ded786e41846716deca",
+      "source_png_sha256": "b9eed05d03cad7cee364b303714975cb7f946c330b51bd37003450211ca3ad7d",
+      "source_bundle_sha256": "bfea0f527c56a30ce70d364714ca1cafc179487fe3e783b884eaa00d7fd90ca4",
       "vfs_path_hash": 257127874618380223
     },
     {
@@ -137,8 +137,8 @@
         154
       ],
       "asset_path": "Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_chr_0009_azrila.png",
-      "source_png_sha256": "7985edf712bafb143cdb88fa2e99b4c3a1de915d7f83990d1f59877ae40ee30e",
-      "source_bundle_sha256": "ad88c2e17c56ad63d2ebd2321a5372adad814ccc18297ded786e41846716deca",
+      "source_png_sha256": "c600037cb02b029b17cb834b9709a0829fcd140515a9a419e7c04282dbefdb65",
+      "source_bundle_sha256": "bfea0f527c56a30ce70d364714ca1cafc179487fe3e783b884eaa00d7fd90ca4",
       "vfs_path_hash": 445520273407541011
     },
     {
@@ -156,8 +156,8 @@
         154
       ],
       "asset_path": "Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_chr_0011_seraph.png",
-      "source_png_sha256": "04b7ed966c1cc7d1117ce59100cf2324035731eb7cd76cb8ae7abf1ac017f960",
-      "source_bundle_sha256": "ad88c2e17c56ad63d2ebd2321a5372adad814ccc18297ded786e41846716deca",
+      "source_png_sha256": "b265878dea5239b3c142abb54a7ad13d186cac84eeec4a1acc154235c0f80424",
+      "source_bundle_sha256": "bfea0f527c56a30ce70d364714ca1cafc179487fe3e783b884eaa00d7fd90ca4",
       "vfs_path_hash": 830732778858743950
     },
     {
@@ -175,8 +175,8 @@
         154
       ],
       "asset_path": "Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_chr_0012_avywen.png",
-      "source_png_sha256": "456c987d6f54b15cf6c60147650fa05bbee47f401d2d2532b97a4ba1e775d9f0",
-      "source_bundle_sha256": "ad88c2e17c56ad63d2ebd2321a5372adad814ccc18297ded786e41846716deca",
+      "source_png_sha256": "d6075bf0721f52701d549783854db36498a293c4142a0170e26fab7c8eaa53ce",
+      "source_bundle_sha256": "bfea0f527c56a30ce70d364714ca1cafc179487fe3e783b884eaa00d7fd90ca4",
       "vfs_path_hash": 868278700376938608
     },
     {
@@ -194,8 +194,8 @@
         154
       ],
       "asset_path": "Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_chr_0013_aglina.png",
-      "source_png_sha256": "0ef55f4add35fb527af7aa8a88a6ef1962971de58322c5e2cb8a9a1def6bdb9d",
-      "source_bundle_sha256": "ad88c2e17c56ad63d2ebd2321a5372adad814ccc18297ded786e41846716deca",
+      "source_png_sha256": "a5f2f7b0939f60e4c72c141f739f8d1a63569517f7d763c91f4c7a37c989b338",
+      "source_bundle_sha256": "bfea0f527c56a30ce70d364714ca1cafc179487fe3e783b884eaa00d7fd90ca4",
       "vfs_path_hash": 841209553326578969
     },
     {
@@ -213,8 +213,8 @@
         154
       ],
       "asset_path": "Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_chr_0014_aurora.png",
-      "source_png_sha256": "d1fea4309ed69bce62275d2b118723e89b726c30b53f8e2549459f4691955323",
-      "source_bundle_sha256": "ad88c2e17c56ad63d2ebd2321a5372adad814ccc18297ded786e41846716deca",
+      "source_png_sha256": "1494b02dbfc00b37b1c62f77cc2efb90b90a4ba43811806f99433da8f95841e1",
+      "source_bundle_sha256": "bfea0f527c56a30ce70d364714ca1cafc179487fe3e783b884eaa00d7fd90ca4",
       "vfs_path_hash": 860118105940231226
     },
     {
@@ -232,8 +232,8 @@
         154
       ],
       "asset_path": "Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_chr_0015_lifeng.png",
-      "source_png_sha256": "73fc852c72afb6119b8c896dcac7ffa99cd34f2d5863ed55751de2555ce84460",
-      "source_bundle_sha256": "ad88c2e17c56ad63d2ebd2321a5372adad814ccc18297ded786e41846716deca",
+      "source_png_sha256": "e8089299a72523c9c37b175f0053ee1b44ae7ba0fdf25ed0aba6c36cb732f74c",
+      "source_bundle_sha256": "bfea0f527c56a30ce70d364714ca1cafc179487fe3e783b884eaa00d7fd90ca4",
       "vfs_path_hash": 808676107287015598
     },
     {
@@ -251,8 +251,8 @@
         154
       ],
       "asset_path": "Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_chr_0016_laevat.png",
-      "source_png_sha256": "e33813fd966b4d12268387d33106db9cb92e04bae922b94158b84995fcd6fa70",
-      "source_bundle_sha256": "ad88c2e17c56ad63d2ebd2321a5372adad814ccc18297ded786e41846716deca",
+      "source_png_sha256": "35e5df017d052ade730d424730908663b175b1103109704a7e989623b4b63201",
+      "source_bundle_sha256": "bfea0f527c56a30ce70d364714ca1cafc179487fe3e783b884eaa00d7fd90ca4",
       "vfs_path_hash": 824355952958527035
     },
     {
@@ -270,8 +270,8 @@
         154
       ],
       "asset_path": "Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_chr_0017_yvonne.png",
-      "source_png_sha256": "e38eef010ea0ac263ff263e498b1f2d164508317b83dd16145c70177b8c8ca08",
-      "source_bundle_sha256": "ad88c2e17c56ad63d2ebd2321a5372adad814ccc18297ded786e41846716deca",
+      "source_png_sha256": "5db4c040920f29a5b879f0b114e96ae58ee513bcc2522d940daae6d798e5baee",
+      "source_bundle_sha256": "bfea0f527c56a30ce70d364714ca1cafc179487fe3e783b884eaa00d7fd90ca4",
       "vfs_path_hash": 868692775939706922
     },
     {
@@ -289,8 +289,8 @@
         154
       ],
       "asset_path": "Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_chr_0018_dapan.png",
-      "source_png_sha256": "1fe15ee9104227cf041c9477836c652380112de4fd04544eb78f0bf6037888a5",
-      "source_bundle_sha256": "ad88c2e17c56ad63d2ebd2321a5372adad814ccc18297ded786e41846716deca",
+      "source_png_sha256": "da64e00ed12b1eef554860bf437dde330940608c9828d84995ecce2a1c2d8f20",
+      "source_bundle_sha256": "bfea0f527c56a30ce70d364714ca1cafc179487fe3e783b884eaa00d7fd90ca4",
       "vfs_path_hash": 201349623543119310
     },
     {
@@ -308,8 +308,8 @@
         154
       ],
       "asset_path": "Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_chr_0019_karin.png",
-      "source_png_sha256": "0246890c6fa4129c115915695a388e26b0640404e0490b17bc813c02443de3ec",
-      "source_bundle_sha256": "ad88c2e17c56ad63d2ebd2321a5372adad814ccc18297ded786e41846716deca",
+      "source_png_sha256": "1f207f0f7b7556a87f87f81914fff823ef69eba6a2eaf09e7a23e054c2253d9d",
+      "source_bundle_sha256": "bfea0f527c56a30ce70d364714ca1cafc179487fe3e783b884eaa00d7fd90ca4",
       "vfs_path_hash": 201336781612194770
     },
     {
@@ -327,8 +327,8 @@
         154
       ],
       "asset_path": "Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_chr_0020_meurs.png",
-      "source_png_sha256": "8a695c555e458ec2d0d382058f63c03198a59b60238beafb2353594aacff5fcf",
-      "source_bundle_sha256": "ad88c2e17c56ad63d2ebd2321a5372adad814ccc18297ded786e41846716deca",
+      "source_png_sha256": "a697135c9249e3a601418498c96457b197e005fdfeff36ff7038ec551b6a62b5",
+      "source_bundle_sha256": "bfea0f527c56a30ce70d364714ca1cafc179487fe3e783b884eaa00d7fd90ca4",
       "vfs_path_hash": 381968445808693385
     },
     {
@@ -346,8 +346,8 @@
         154
       ],
       "asset_path": "Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_chr_0021_whiten.png",
-      "source_png_sha256": "1820e6a25656431a6f87fdcf755e76653fe901f89c4da14d28c67210f85b7837",
-      "source_bundle_sha256": "ad88c2e17c56ad63d2ebd2321a5372adad814ccc18297ded786e41846716deca",
+      "source_png_sha256": "f82c87c8e01deb019946c1c167b3e76090a5f179138d8dd27e67b5e317516d0e",
+      "source_bundle_sha256": "bfea0f527c56a30ce70d364714ca1cafc179487fe3e783b884eaa00d7fd90ca4",
       "vfs_path_hash": 999156483608190889
     },
     {
@@ -365,8 +365,8 @@
         154
       ],
       "asset_path": "Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_chr_0022_bounda.png",
-      "source_png_sha256": "5c5bc9ad9e94a74dd2dedeedcf6edfe24d24fcfb66c8abb12f8ef0db570eb6b2",
-      "source_bundle_sha256": "ad88c2e17c56ad63d2ebd2321a5372adad814ccc18297ded786e41846716deca",
+      "source_png_sha256": "2c28b66d86fe170bb695e45b709067f87df7f0aae8f3cb3582a2247dc6348855",
+      "source_bundle_sha256": "bfea0f527c56a30ce70d364714ca1cafc179487fe3e783b884eaa00d7fd90ca4",
       "vfs_path_hash": 992912516578746694
     },
     {
@@ -384,8 +384,8 @@
         154
       ],
       "asset_path": "Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_chr_0023_antal.png",
-      "source_png_sha256": "7980a6c3187ffaf015417f7ed2f9aa9b6451e69bc0e6761bd2def0f5d9e778d5",
-      "source_bundle_sha256": "ad88c2e17c56ad63d2ebd2321a5372adad814ccc18297ded786e41846716deca",
+      "source_png_sha256": "220bd62cbecf2ef57911b369feb455401f87f30612fbab508fdf604e0356fda7",
+      "source_bundle_sha256": "bfea0f527c56a30ce70d364714ca1cafc179487fe3e783b884eaa00d7fd90ca4",
       "vfs_path_hash": 381222050392979042
     },
     {
@@ -403,8 +403,8 @@
         154
       ],
       "asset_path": "Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_chr_0024_deepfin.png",
-      "source_png_sha256": "daf95392e45888936137d46627d48603e66a845f01cfe3735a06a3c110cf6dd1",
-      "source_bundle_sha256": "ad88c2e17c56ad63d2ebd2321a5372adad814ccc18297ded786e41846716deca",
+      "source_png_sha256": "b4d985a6d5c830c8770ef57d34c347d79f543764e82e1766e580674b1f7e4514",
+      "source_bundle_sha256": "bfea0f527c56a30ce70d364714ca1cafc179487fe3e783b884eaa00d7fd90ca4",
       "vfs_path_hash": 1075966709964439180
     },
     {
@@ -422,8 +422,8 @@
         154
       ],
       "asset_path": "Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_chr_0025_ardelia.png",
-      "source_png_sha256": "33890480e03d539cbcb031a3f702fb0c66eeca6784d18d33322463a3c63ca1e9",
-      "source_bundle_sha256": "ad88c2e17c56ad63d2ebd2321a5372adad814ccc18297ded786e41846716deca",
+      "source_png_sha256": "73ba206136bc63f09b8dc7288354ad7190f42965e2345c2f89aa93a3ed240330",
+      "source_bundle_sha256": "bfea0f527c56a30ce70d364714ca1cafc179487fe3e783b884eaa00d7fd90ca4",
       "vfs_path_hash": 1088348591120113922
     },
     {
@@ -441,8 +441,8 @@
         154
       ],
       "asset_path": "Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_chr_0026_lastrite.png",
-      "source_png_sha256": "44f2e03f95e8b01c355e89db0c402cb4a3c359b231440c569e399019712db869",
-      "source_bundle_sha256": "ad88c2e17c56ad63d2ebd2321a5372adad814ccc18297ded786e41846716deca",
+      "source_png_sha256": "6a17642ce6166de6ca5eb84e321e25466f73d8a887e61f1d0850bf274e1ddcd1",
+      "source_bundle_sha256": "bfea0f527c56a30ce70d364714ca1cafc179487fe3e783b884eaa00d7fd90ca4",
       "vfs_path_hash": 1122718553297192847
     },
     {
@@ -460,8 +460,8 @@
         154
       ],
       "asset_path": "Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_chr_0027_tangtang.png",
-      "source_png_sha256": "45992123a5353fe53dd094c43b061b80388738c34a84cdb8d4bfe3ee727537e4",
-      "source_bundle_sha256": "ad88c2e17c56ad63d2ebd2321a5372adad814ccc18297ded786e41846716deca",
+      "source_png_sha256": "c8dd3cb43811ae304facd6962ef2fa001534fd2f44f60987fabdad25bae054b2",
+      "source_bundle_sha256": "bfea0f527c56a30ce70d364714ca1cafc179487fe3e783b884eaa00d7fd90ca4",
       "vfs_path_hash": 1084171477499692372
     },
     {
@@ -479,8 +479,8 @@
         154
       ],
       "asset_path": "Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_chr_0028_wulfa.png",
-      "source_png_sha256": "28a148f3a612c059138e6a7ace36f5fff46343c156cf13bc303de8a3e1d7a049",
-      "source_bundle_sha256": "ad88c2e17c56ad63d2ebd2321a5372adad814ccc18297ded786e41846716deca",
+      "source_png_sha256": "1b40d408509c5fd72d7852993d83bb5d16123ed04bd3512608fe2b863bdf0e65",
+      "source_bundle_sha256": "bfea0f527c56a30ce70d364714ca1cafc179487fe3e783b884eaa00d7fd90ca4",
       "vfs_path_hash": 382835223484004542
     },
     {
@@ -498,8 +498,8 @@
         154
       ],
       "asset_path": "Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_chr_0029_pograni.png",
-      "source_png_sha256": "a63656d15bfc78173cc0a14acec7c39280987aad295713bc9494c35d31d4fb09",
-      "source_bundle_sha256": "ad88c2e17c56ad63d2ebd2321a5372adad814ccc18297ded786e41846716deca",
+      "source_png_sha256": "041a743a53d88d4e80402bd338168a1ad333a986e1952086b0bdc68412c0fc60",
+      "source_bundle_sha256": "bfea0f527c56a30ce70d364714ca1cafc179487fe3e783b884eaa00d7fd90ca4",
       "vfs_path_hash": 1050099633269309186
     },
     {
@@ -517,8 +517,8 @@
         154
       ],
       "asset_path": "Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_chr_0030_zhuangfy.png",
-      "source_png_sha256": "b2081f08158bbee9f94e1f1e6d328a5afb505c2dc2b6450b4da2048dbbdd6bf5",
-      "source_bundle_sha256": "ad88c2e17c56ad63d2ebd2321a5372adad814ccc18297ded786e41846716deca",
+      "source_png_sha256": "8bf51764757948b8bc44d9d69903f173e7ef90893c7932d7c93656d8153cd420",
+      "source_bundle_sha256": "bfea0f527c56a30ce70d364714ca1cafc179487fe3e783b884eaa00d7fd90ca4",
       "vfs_path_hash": 95227412058781562
     },
     {
@@ -536,8 +536,8 @@
         154
       ],
       "asset_path": "Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_chr_0031_mifu.png",
-      "source_png_sha256": "288aaf152604c6b717c466050c92aa1cc6f76dbeb5f62d2105a28e47e03a9d05",
-      "source_bundle_sha256": "ad88c2e17c56ad63d2ebd2321a5372adad814ccc18297ded786e41846716deca",
+      "source_png_sha256": "3e30c582865b72b5c9a7f6fce5879222ea084f1915b142e7d1aedea11519b698",
+      "source_bundle_sha256": "bfea0f527c56a30ce70d364714ca1cafc179487fe3e783b884eaa00d7fd90ca4",
       "vfs_path_hash": 322014215262304718
     },
     {
@@ -555,8 +555,8 @@
         154
       ],
       "asset_path": "Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_chr_0032_lizhiyan.png",
-      "source_png_sha256": "d3624cfa54608305c7bbda20d23d8f6479fc91add5129ac70625dba33f148e6f",
-      "source_bundle_sha256": "ad88c2e17c56ad63d2ebd2321a5372adad814ccc18297ded786e41846716deca",
+      "source_png_sha256": "e9890a5a8ea1fc6e1f5440d5c4153db116f06a7368bf2f76968aadeae7a9a69a",
+      "source_bundle_sha256": "bfea0f527c56a30ce70d364714ca1cafc179487fe3e783b884eaa00d7fd90ca4",
       "vfs_path_hash": 166121807313739114
     },
     {
@@ -574,8 +574,8 @@
         154
       ],
       "asset_path": "Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_chr_0033_camille.png",
-      "source_png_sha256": "f75ac42a46a065fea1f532bdee963f4ddedf9b386fad62c8d187f3d3d85d2e79",
-      "source_bundle_sha256": "ad88c2e17c56ad63d2ebd2321a5372adad814ccc18297ded786e41846716deca",
+      "source_png_sha256": "d29e16c162c2b4ecace8d1d785fde274759b8ed28e175b92c7f829a52bf7995d",
+      "source_bundle_sha256": "bfea0f527c56a30ce70d364714ca1cafc179487fe3e783b884eaa00d7fd90ca4",
       "vfs_path_hash": 320009346839805506
     },
     {
@@ -593,8 +593,8 @@
         154
       ],
       "asset_path": "Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_chr_0034_typhoea.png",
-      "source_png_sha256": "2ae218e87aa7626af3123e198cda43d2d0ffe4a6c4f207dbd9ce7315d5b21423",
-      "source_bundle_sha256": "ad88c2e17c56ad63d2ebd2321a5372adad814ccc18297ded786e41846716deca",
+      "source_png_sha256": "03105c497bd9b58ed34ebde10c81d25ba5ada1ad9b48e678a45ceb56a7aad16e",
+      "source_bundle_sha256": "bfea0f527c56a30ce70d364714ca1cafc179487fe3e783b884eaa00d7fd90ca4",
       "vfs_path_hash": 335805560481043960
     },
     {
@@ -612,8 +612,8 @@
         154
       ],
       "asset_path": "Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_chr_0035_liino.png",
-      "source_png_sha256": "d7c8b8e1497ed90119660a0d796363f354a74e44cdc0095890bcc723ff6a0f3b",
-      "source_bundle_sha256": "ad88c2e17c56ad63d2ebd2321a5372adad814ccc18297ded786e41846716deca",
+      "source_png_sha256": "06004493b59e9d1a2092825cac5d9dfb4b3c6feb78087766ad3f72d87a052de8",
+      "source_bundle_sha256": "bfea0f527c56a30ce70d364714ca1cafc179487fe3e783b884eaa00d7fd90ca4",
       "vfs_path_hash": 323708141923552216
     },
     {
@@ -631,8 +631,8 @@
         154
       ],
       "asset_path": "Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_chr_0036_jsspsi.png",
-      "source_png_sha256": "be46d9f7d0d36bc39711a6fbc980f40a08b5584108ed602dea05ee1299fd364a",
-      "source_bundle_sha256": "ad88c2e17c56ad63d2ebd2321a5372adad814ccc18297ded786e41846716deca",
+      "source_png_sha256": "40bcb8e40f147e34a3727b3786f2c3ae2d008be7c7f9cede2eb4c7dd47171095",
+      "source_bundle_sha256": "bfea0f527c56a30ce70d364714ca1cafc179487fe3e783b884eaa00d7fd90ca4",
       "vfs_path_hash": 281864666339504502
     },
     {
@@ -648,8 +648,8 @@
         154
       ],
       "asset_path": "Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_chr_0037_minghe.png",
-      "source_png_sha256": "6694153de523423d8cef7fdc8a21a5c4cb56f9459174ed5011232d0acb938241",
-      "source_bundle_sha256": "ad88c2e17c56ad63d2ebd2321a5372adad814ccc18297ded786e41846716deca",
+      "source_png_sha256": "d7169cb4bcc9a1d5624d73226344afe79d08a0d5508a0ee2318011900bf98c5a",
+      "source_bundle_sha256": "bfea0f527c56a30ce70d364714ca1cafc179487fe3e783b884eaa00d7fd90ca4",
       "vfs_path_hash": 249391002770841339
     },
     {
@@ -667,8 +667,8 @@
         154
       ],
       "asset_path": "Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_chr_0038_purrche.png",
-      "source_png_sha256": "8b67aed51d63b982afbb28dfbf78166dd4285b47fc6efab6f4acaa779ce7b1ef",
-      "source_bundle_sha256": "ad88c2e17c56ad63d2ebd2321a5372adad814ccc18297ded786e41846716deca",
+      "source_png_sha256": "ee783ea7fb55c7e1c92f2018f53bfe49d0a8cdabecff2b021352e66072d74edb",
+      "source_bundle_sha256": "bfea0f527c56a30ce70d364714ca1cafc179487fe3e783b884eaa00d7fd90ca4",
       "vfs_path_hash": 356392947287453587
     },
     {
@@ -685,8 +685,10 @@
         154,
         154
       ],
-      "source_url": "https://github.com/MaaEnd/MaaEnd/blob/f69b7b270e06c49305d8a4ec3634b343c7d527ef/assets/resource/image/IconRecognition/char/charroundicon/icon_round_chr_0039_mimino.png",
-      "source_png_sha256": "9632838c131c8ca70d3cb7e48e00243ecdec6b7b0b950d83ffaf51bd04f6a296"
+      "asset_path": "Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_chr_0039_mimino.png",
+      "source_png_sha256": "ddb66cc94bf77d305581d06bc2ff9bd1c1d0e8175dd73a0a3af95b3dd6dc0131",
+      "source_bundle_sha256": "bfea0f527c56a30ce70d364714ca1cafc179487fe3e783b884eaa00d7fd90ca4",
+      "vfs_path_hash": 249513376782245378
     },
     {
       "native_id": "chr_0040_sweetpie",
@@ -702,8 +704,10 @@
         154,
         154
       ],
-      "source_url": "https://github.com/MaaEnd/MaaEnd/blob/f69b7b270e06c49305d8a4ec3634b343c7d527ef/assets/resource/image/IconRecognition/char/charroundicon/icon_round_chr_0040_sweetpie.png",
-      "source_png_sha256": "6bd75cc30284ff07584dd08d26cb43b6574880840a6d6c922827c7dc6c157e3a"
+      "asset_path": "Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_chr_0040_sweetpie.png",
+      "source_png_sha256": "1b80da1510fa04da6f75aa904ad3f8c509e4a8029c61f899abc80870eafa0a6a",
+      "source_bundle_sha256": "bfea0f527c56a30ce70d364714ca1cafc179487fe3e783b884eaa00d7fd90ca4",
+      "vfs_path_hash": 438261990624019899
     }
   ],
   "scope": "round portrait identity only; not castability, timer, hit or release confirmation"
