@@ -172,7 +172,7 @@ An image-recognition-based automation tool for End Field, with partial backgroun
 ```powershell
 git clone --filter=blob:none --no-checkout https://github.com/AliceJump/ok-end-field.git
 cd ok-end-field
-git sparse-checkout set --no-cone '/*' '!/ok_templates/'
+git sparse-checkout set --no-cone "/*" "!/ok_templates/"
 git checkout
 ```
 
