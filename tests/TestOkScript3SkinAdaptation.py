@@ -104,6 +104,8 @@ class TestOkScript3SkinAdaptation(unittest.TestCase):
         startup_patches.install_startup_patches()
 
     def setUp(self):
+        # 清理回调逆序执行，等各控件调用 deleteLater 后再处理延迟删除。
+        self.addCleanup(QApplication.sendPostedEvents, None, QEvent.Type.DeferredDelete)
         self._tmp_cfg_dir = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp_cfg_dir.cleanup)
         self._cfg_folder_patch = patch.object(Config, "config_folder", self._tmp_cfg_dir.name)
