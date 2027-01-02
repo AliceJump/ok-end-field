@@ -68,7 +68,7 @@ class PortraitBank:
                 raise ValueError(f"Duplicate combo portrait ID: {native_id}")
             raw = (path / f"{native_id}.png").read_bytes()
             tile = cv2.imdecode(np.frombuffer(raw, np.uint8), cv2.IMREAD_UNCHANGED)
-            if tile is None:
+            if tile is None or tile.ndim != 3 or tile.shape[2] != 4:
                 raise ValueError(f"Invalid combo portrait image: {native_id}")
             tile.flags.writeable = False
             self.portraits[native_id] = tile
