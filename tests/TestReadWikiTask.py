@@ -77,8 +77,20 @@ class TestReadWikiTask(unittest.TestCase):
         }
         self.host._maa_nodes = {"Red": {"recognition": {"type": "ColorMatch", "param": params}}}
         self.assertFalse(self.host.run_recognition("Red", frame).hit)
-        params["connected"] = False
-        self.assertEqual(self.host.run_recognition("Red", frame).box, (12, 12, 8, 8))
+        patch = {"Red": {"recognition": {"param": {"connected": False}}}}
+        self.assertEqual(self.host.run_recognition("Red", frame, patch).box, (12, 12, 8, 8))
+        self.assertFalse(self.host.run_recognition("Red", frame).hit)
+
+    def test_max_hit_skips_exhausted_branch_and_resets_per_run(self):
+        self.host.frame = screen()
+        self.host._maa_nodes = {
+            "Start": {"next": ["[JumpBack]Scroll", "End"]},
+            "Scroll": {"max_hit": 2},
+            "End": {},
+        }
+        for _ in range(2):
+            result = self.host.run_task("Start")
+            self.assertEqual([node.name for node in result.nodes], ["Start", "Scroll", "Scroll", "End"])
 
     def test_relative_swipe(self):
         self.host.width, self.host.height = 1920, 1080

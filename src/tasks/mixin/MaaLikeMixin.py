@@ -11,7 +11,7 @@ import numpy as np
 from ok.feature.Box import Box
 from ok.feature.FeatureSet import FeatureSet
 
-from src.image.frame_processes import hsv_range_mask
+from src.image.frame_processes import isolate_by_hsv_ranges
 from src.image.stability import perceptual_hash
 
 RESOURCE_DIR = Path(__file__).resolve().parents[3] / "assets/maalike"
@@ -83,7 +83,8 @@ def _color_matches(frame, roi, params):
     lower, upper = params["lower"], params["upper"]
     if isinstance(lower[0], int):
         lower, upper = [lower], [upper]
-    mask = hsv_range_mask(image, zip(lower, upper, strict=True))
+    ranges = zip(lower, upper, strict=True)
+    mask = isolate_by_hsv_ranges(image, ranges, invert=False, kernel_size=0)[:, :, 0]
     if not params.get("connected"):
         if cv2.countNonZero(mask) < params["count"]:
             return []
@@ -198,7 +199,13 @@ class MaaLikeMixin:
     def _pipeline(self, overrides):
         if not overrides:
             return self._maa_nodes
-        return self._maa_nodes | {name: self._maa_nodes.get(name, {}) | patch for name, patch in overrides.items()}
+
+        def merge(base, patch):
+            if isinstance(base, dict) and isinstance(patch, dict):
+                return base | {key: merge(base.get(key), value) for key, value in patch.items()}
+            return patch
+
+        return merge(self._maa_nodes, overrides)
 
     def _recognize(self, entry, frame, nodes):
         kind, _ = _parts(nodes[entry], "recognition", "DirectHit")
@@ -302,12 +309,16 @@ class MaaLikeMixin:
         nodes = self._pipeline(pipeline_override)
         parent = {"next": [entry]}
         parents, results = [], []
+        counts = {}
         last_match, repeats = None, 0
 
         def choose():
             frame = self._frame(self.frame)
             for ref in parent["next"]:
                 name = ref.removeprefix("[JumpBack]")
+                limit = nodes[name].get("max_hit")
+                if limit is not None and counts.get(name, 0) >= limit:
+                    continue
                 recognition = self._recognize(name, frame, nodes)
                 if recognition.hit:
                     return ref, recognition, perceptual_hash(frame, hash_size=16)
@@ -334,6 +345,7 @@ class MaaLikeMixin:
             if ref.startswith("[JumpBack]"):
                 parents.append(parent)
             self.logger.info(f"MaaLike {name} {recognition.box}")
+            counts[name] = counts.get(name, 0) + 1
             action = self.run_action(name, recognition.box, pipeline_override=pipeline_override)
             if not action.success:
                 raise RuntimeError(f"{name} 执行动作失败")
