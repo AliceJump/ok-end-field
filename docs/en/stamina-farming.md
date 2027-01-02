@@ -72,7 +72,7 @@ If the option 『Stand still only』 for 「Heavy Energy Silt Points」 is enabl
 
 It is recommended to bring **characters with crowd-control/grouping abilities** to reduce battle time.
 
-### Low/high reward self-select
+### High/low reward tier switching
 
 Supports automatically switching reward tiers in the following stages:
 
@@ -84,8 +84,8 @@ Supports automatically switching reward tiers in the following stages:
 The 『Stamina reward tier』 option can be configured in both 『Task / Daily Tasks / Stamina Farming』 and 『Task / Stamina Farming』, with the following choices:
 
 - Keep current: do not switch the reward tier.
-- Low tier: after clicking "Go", automatically enters "Self-select" and picks the tier corresponding to the top button.
-- High tier: after clicking "Go", automatically enters "Self-select" and picks the tier corresponding to the bottom button.
+- Low tier: after clicking "Go", automatically enters "Switch Rewards" and picks the tier corresponding to the bottom button.
+- High tier: after clicking "Go", automatically enters "Switch Rewards" and picks the tier corresponding to the top button.
 
 Priority notes:
 
@@ -94,8 +94,8 @@ Priority notes:
 
 Switching flow notes:
 
-- After clicking "Go", recognizes the "Self-select" button at the bottom right and clicks it.
-- Recognizes where "Current" is: top means the current tier is low, bottom means the current tier is high.
+- After clicking "Go", recognizes the "Switch Rewards" button at the bottom right and clicks it.
+- Recognizes where "Current" is: top means the current tier is high, bottom means the current tier is low.
 - If it differs from the target tier, clicks the "Select/Current" button of the target tier.
 - Then executes Back until "Enter" is recognized at the bottom right, then returns to the main flow to continue farming.
 
