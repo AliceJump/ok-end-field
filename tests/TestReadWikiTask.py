@@ -63,6 +63,51 @@ class TestReadWikiTask(unittest.TestCase):
         self.assertIsNone(self.host.frame)
         return [step.name for step in detail.nodes]
 
+    def test_color_ranges_count_separate_regions(self):
+        frame = screen()
+        frame[12:14, 12:14] = (0, 0, 255)
+        frame[18:20, 18:20] = (30, 0, 255)
+        params = {
+            "roi": [10, 10, 20, 20],
+            "method": cv2.COLOR_BGR2HSV,
+            "lower": [[0, 80, 130], [175, 80, 130]],
+            "upper": [[5, 255, 255], [180, 255, 255]],
+            "count": 8,
+            "connected": True,
+        }
+        self.host._maa_nodes = {"Red": {"recognition": {"type": "ColorMatch", "param": params}}}
+        self.assertFalse(self.host.run_recognition("Red", frame).hit)
+        patch = {"Red": {"recognition": {"param": {"connected": False}}}}
+        self.assertEqual(self.host.run_recognition("Red", frame, patch).box, (12, 12, 8, 8))
+        self.assertFalse(self.host.run_recognition("Red", frame).hit)
+
+    def test_max_hit_skips_exhausted_branch_and_resets_per_run(self):
+        self.host.frame = screen()
+        self.host._maa_nodes = {
+            "Start": {"next": ["[JumpBack]Scroll", "End"]},
+            "Scroll": {"max_hit": 2},
+            "End": {},
+        }
+        for _ in range(2):
+            result = self.host.run_task("Start")
+            self.assertEqual([node.name for node in result.nodes], ["Start", "Scroll", "Scroll", "End"])
+
+    def test_relative_swipe(self):
+        self.host.width, self.host.height = 1920, 1080
+        self.host._maa_nodes = {
+            "Drag": {
+                "action": "Swipe",
+                "begin": True,
+                "begin_offset": [20, 0, 0, 0],
+                "end": True,
+                "end_offset": [100, 0, 0, 0],
+            },
+        }
+        with self.assertRaises(ValueError):
+            self.host.run_action("Drag")
+        self.host.run_action("Drag", box=(100, 200, 40, 20))
+        self.assertEqual(self.host.swipe.call_args.args, (210, 315, 330, 315))
+
     def test_wait_timeout_does_not_fail_swipe(self):
         self.host.active_time.side_effect = [0, 0, 0.05, 0.06]
         self.host.next_frame.side_effect = [screen("ReadWiki/WikiNextPage", 756, 675), screen()]

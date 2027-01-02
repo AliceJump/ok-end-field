@@ -1,4 +1,4 @@
-"""用当前 ok-ef 任务执行 MaaEnd 的百科 Pipeline 子集。所有识别框均使用 720p 坐标。"""
+"""用当前 ok-ef 任务执行 MaaEnd 风格的 Pipeline 子集。所有识别框均使用 720p 坐标。"""
 
 import re
 from functools import cached_property
@@ -11,6 +11,7 @@ import numpy as np
 from ok.feature.Box import Box
 from ok.feature.FeatureSet import FeatureSet
 
+from src.image.frame_processes import isolate_by_hsv_ranges
 from src.image.stability import perceptual_hash
 
 RESOURCE_DIR = Path(__file__).resolve().parents[3] / "assets/maalike"
@@ -75,11 +76,20 @@ def _region(params, boxes, frame):
     return Box(x, y, w, h)
 
 
-def _connected_colors(frame, roi, params):
-    if not params.get("connected") or params["method"] != cv2.COLOR_BGR2HSV:
-        raise NotImplementedError("ColorMatch 仅支持 HSV 连通区域")
+def _color_matches(frame, roi, params):
+    if params["method"] != cv2.COLOR_BGR2HSV:
+        raise NotImplementedError("ColorMatch 仅支持 HSV")
     image = frame[roi.y : roi.y + roi.height, roi.x : roi.x + roi.width]
-    mask = cv2.inRange(cv2.cvtColor(image, cv2.COLOR_BGR2HSV), tuple(params["lower"]), tuple(params["upper"]))
+    lower, upper = params["lower"], params["upper"]
+    if isinstance(lower[0], int):
+        lower, upper = [lower], [upper]
+    ranges = zip(lower, upper, strict=True)
+    mask = isolate_by_hsv_ranges(image, ranges, invert=False, kernel_size=0)[:, :, 0]
+    if not params.get("connected"):
+        if cv2.countNonZero(mask) < params["count"]:
+            return []
+        x, y, w, h = cv2.boundingRect(mask)
+        return [Box(roi.x + x, roi.y + y, w, h)]
     stats = cv2.connectedComponentsWithStats(mask, connectivity=8)[2]
     return [
         Box(roi.x + int(x), roi.y + int(y), int(w), int(h)) for x, y, w, h, area in stats[1:] if area >= params["count"]
@@ -137,7 +147,7 @@ class MaaLikeMixin:
             patterns = [re.compile(text) for text in params["expected"]]
             hits = self.ocr(frame=frame, box=roi, match=patterns)
         elif kind == "ColorMatch":
-            hits = _connected_colors(frame, roi, params)
+            hits = _color_matches(frame, roi, params)
         elif kind == "TemplateMatch":
             names = params["template"]
             hits = []
@@ -189,7 +199,13 @@ class MaaLikeMixin:
     def _pipeline(self, overrides):
         if not overrides:
             return self._maa_nodes
-        return self._maa_nodes | {name: self._maa_nodes.get(name, {}) | patch for name, patch in overrides.items()}
+
+        def merge(base, patch):
+            if isinstance(base, dict) and isinstance(patch, dict):
+                return base | {key: merge(base.get(key), value) for key, value in patch.items()}
+            return patch
+
+        return merge(self._maa_nodes, overrides)
 
     def _recognize(self, entry, frame, nodes):
         kind, _ = _parts(nodes[entry], "recognition", "DirectHit")
@@ -211,7 +227,17 @@ class MaaLikeMixin:
         if kind == "DoNothing":
             return
         if kind == "Swipe":
-            start, end = self._point(*params["begin"]), self._point(*params["end"])
+
+            def endpoint(key):
+                if params[key] is not True:
+                    return self._point(*params[key])
+                if not box or min(box[2:]) <= 0:
+                    raise ValueError("相对滑动缺少有效的识别框")
+                x, y, w, h = box
+                dx, dy, dw, dh = params.get(key + "_offset", (0, 0, 0, 0))
+                return self._point(x + dx + (w + dw) / 2, y + dy + (h + dh) / 2)
+
+            start, end = endpoint("begin"), endpoint("end")
             return self.swipe(
                 *start,
                 *end,
@@ -283,12 +309,16 @@ class MaaLikeMixin:
         nodes = self._pipeline(pipeline_override)
         parent = {"next": [entry]}
         parents, results = [], []
+        counts = {}
         last_match, repeats = None, 0
 
         def choose():
             frame = self._frame(self.frame)
             for ref in parent["next"]:
                 name = ref.removeprefix("[JumpBack]")
+                limit = nodes[name].get("max_hit")
+                if limit is not None and counts.get(name, 0) >= limit:
+                    continue
                 recognition = self._recognize(name, frame, nodes)
                 if recognition.hit:
                     return ref, recognition, perceptual_hash(frame, hash_size=16)
@@ -315,6 +345,7 @@ class MaaLikeMixin:
             if ref.startswith("[JumpBack]"):
                 parents.append(parent)
             self.logger.info(f"MaaLike {name} {recognition.box}")
+            counts[name] = counts.get(name, 0) + 1
             action = self.run_action(name, recognition.box, pipeline_override=pipeline_override)
             if not action.success:
                 raise RuntimeError(f"{name} 执行动作失败")
