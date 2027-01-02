@@ -54,6 +54,7 @@ TEST_GROUPS: dict[str, tuple[str, tuple[str, ...]]] = {
             "TestLiaisonAlignmentTask.py",
             "TestMatrixCleanTask.py",
             "TestReadWikiTask.py",
+            "TestOperatorGrowthTask.py",
             "TestWorkflowInitialLearning.py",
             "TestLearningBattleBoundary.py",
             "TestDailyBoatState.py",

@@ -30,6 +30,7 @@ class RecognitionDetail(NamedTuple):
     algorithm: str
     hit: bool
     box: Rect | None
+    template: str | None = None
 
 
 class ActionDetail(NamedTuple):
@@ -142,7 +143,7 @@ class PipelineMixin:
             return image
         return cv2.resize(image, (round(width * HEIGHT / height), HEIGHT), interpolation=cv2.INTER_AREA)
 
-    def _find(self, kind, params, roi, frame):
+    def _find_all(self, kind, params, roi, frame):
         if kind == "OCR":
             patterns = [re.compile(text) for text in params["expected"]]
             hits = self.ocr(frame=frame, box=roi, match=patterns)
@@ -166,35 +167,49 @@ class PipelineMixin:
                 )
         else:
             raise NotImplementedError(f"不支持的识别方式 {kind}")
-        hit = min(hits, key=lambda b: (b.y, b.x), default=None)
-        return Rect(hit.x, hit.y, hit.width, hit.height) if hit else None
+        for hit in sorted(hits, key=lambda b: (b.y, b.x)):
+            yield Rect(hit.x, hit.y, hit.width, hit.height), hit.name if kind == "TemplateMatch" else None
 
-    def _match(self, ref, frame, boxes, nodes):
+    def _custom_recognition(self, params, roi, frame, state):
+        raise NotImplementedError(params["custom_recognition"])
+
+    def _matches(self, ref, frame, boxes, nodes, states):
         node = nodes[ref] if isinstance(ref, str) else ref
         kind, params = _parts(node, "recognition", "DirectHit")
         if kind == "DirectHit":
-            return Rect(0, 0, 0, 0)
-        if kind == "And":
-            hits = []
-            for child in params["all_of"]:
-                hit = self._match(child, frame, boxes, nodes)
-                if hit is None:
-                    return None
-                hits.append(hit)
-            hit = hits[params.get("box_index", 0)]
+            yield Rect(0, 0, 0, 0), None
+        elif kind == "And":
+            yield from self._match_all(params["all_of"], params.get("box_index", 0), frame, boxes, nodes, states)
         elif kind == "Or":
             for child in params["any_of"]:
-                hit = self._match(child, frame, boxes.copy(), nodes)
-                if hit is not None:
-                    break
-            else:
-                return None
+                match = next(self._matches(child, frame, boxes, nodes, states), None)
+                if match:
+                    yield match
+                    return
         else:
             roi = _region(params, boxes, frame)
-            hit = self._find(kind, params, roi, frame) if roi else None
-        if isinstance(ref, str) and hit is not None:
-            boxes[ref] = hit
-        return hit
+            if roi and kind == "Custom":
+                if hit := self._custom_recognition(params, roi, frame, states.setdefault(id(node), {})):
+                    yield hit, None
+            elif roi:
+                yield from self._find_all(kind, params, roi, frame)
+
+    def _match_all(self, children, index, frame, boxes, nodes, states):
+        """按顺序验证相对区域，后续条件不满足时继续检查下一个候选框。"""
+        child, *rest = children
+        for box, template in self._matches(child, frame, boxes, nodes, states):
+            if not rest:
+                yield box, template
+                continue
+            scope = boxes | {child: box} if isinstance(child, str) else boxes
+            for other, name in self._match_all(rest, index - 1, frame, scope, nodes, states):
+                yield (box if index == 0 else other), template or name
+            # 只有后续搜索区域依赖当前框时，才需要换候选重试。
+            if not isinstance(child, str) or not any(
+                _parts(nodes[ref] if isinstance(ref, str) else ref, "recognition", "DirectHit")[1].get("roi") == child
+                for ref in rest
+            ):
+                return
 
     def _pipeline(self, overrides):
         if not overrides:
@@ -207,14 +222,14 @@ class PipelineMixin:
 
         return merge(self._maa_nodes, overrides)
 
-    def _recognize(self, entry, frame, nodes):
+    def _recognize(self, entry, frame, nodes, states):
         kind, _ = _parts(nodes[entry], "recognition", "DirectHit")
-        box = self._match(entry, frame, {}, nodes)
-        return RecognitionDetail(entry, kind, box is not None, box)
+        box, template = next(self._matches(entry, frame, {}, nodes, states), (None, None))
+        return RecognitionDetail(entry, kind, box is not None, box, template)
 
     def run_recognition(self, entry, image, pipeline_override=None):
         """单帧识别，不产生输入。"""
-        return self._recognize(entry, self._frame(image), self._pipeline(pipeline_override))
+        return self._recognize(entry, self._frame(image), self._pipeline(pipeline_override), {})
 
     def _point(self, x, y):
         scale = self.height / HEIGHT
@@ -245,17 +260,19 @@ class PipelineMixin:
                 settle_time=params.get("end_hold", 0) / 1000,
                 after_sleep=0,
             )
-        if not box or min(box[2:]) <= 0:
-            raise ValueError(f"{kind} 缺少有效的识别框")
-        x, y, w, h = (v + d for v, d in zip(box, params.get("target_offset", (0, 0, 0, 0)), strict=True))
         if kind == "Click":
+            x, y, w, h = self._target_box(params, box)
             return self.click(*self._point(x + w / 2, y + h / 2))
-        if kind == "Custom":
-            return self._custom_action(params, (x, y, w, h))
         raise NotImplementedError(f"不支持的动作 {kind}")
 
-    def _custom_action(self, params, box):
-        """由子类实现自定义动作，box 已应用 target_offset。"""
+    @staticmethod
+    def _target_box(params, box):
+        if not box or min(box[2:]) <= 0:
+            raise ValueError("点击缺少有效的识别框")
+        return Rect(*(v + d for v, d in zip(box, params.get("target_offset", (0, 0, 0, 0)), strict=True)))
+
+    def _custom_action(self, params, box, nodes, counts):
+        """子类可在当前流程上下文中执行自定义动作。"""
         raise NotImplementedError(f"不支持的动作 {params['custom_action']}")
 
     def _wait_freezes(self, wait):
@@ -290,10 +307,16 @@ class PipelineMixin:
         """执行单个节点的动作，box 与 run_recognition 的返回值使用同一坐标系。"""
         if reco_detail:
             raise NotImplementedError("不支持依赖序列化识别结果的动作")
-        node = self._maa_defaults | self._pipeline(pipeline_override)[entry]
+        return self._run_action(entry, box, self._pipeline(pipeline_override), {})
+
+    def _run_action(self, entry, box, nodes, counts):
+        node = self._maa_defaults | nodes[entry]
         kind, params = _parts(node, "action", "DoNothing")
         self.sleep(node["pre_delay"] / 1000)
-        success = self._act(kind, params, box) is not False
+        if kind == "Custom":
+            success = self._custom_action(params, box, nodes, counts) is not False
+        else:
+            success = self._act(kind, params, box) is not False
         if wait := node.get("post_wait_freezes"):
             self._wait_freezes(wait)
         self.sleep(node["post_delay"] / 1000)
@@ -301,10 +324,12 @@ class PipelineMixin:
 
     def run_task(self, entry, pipeline_override=None):
         """按 next 顺序在同一帧上选择分支，JumpBack 子流程结束后重新识别父节点的 next。"""
-        nodes = self._pipeline(pipeline_override)
+        return self._run_pipeline(entry, self._pipeline(pipeline_override), {})
+
+    def _run_pipeline(self, entry, nodes, counts):
         parent = {"next": [entry]}
         parents, results = [], []
-        counts = {}
+        states = {}
         last_match, repeats = None, 0
 
         def choose():
@@ -314,7 +339,7 @@ class PipelineMixin:
                 limit = nodes[name].get("max_hit")
                 if limit is not None and counts.get(name, 0) >= limit:
                     continue
-                recognition = self._recognize(name, frame, nodes)
+                recognition = self._recognize(name, frame, nodes, states)
                 if recognition.hit:
                     return ref, recognition, perceptual_hash(frame, hash_size=16)
             return None
@@ -341,7 +366,7 @@ class PipelineMixin:
                 parents.append(parent)
             self.logger.info(f"MaaLike {name} {recognition.box}")
             counts[name] = counts.get(name, 0) + 1
-            action = self.run_action(name, recognition.box, pipeline_override=pipeline_override)
+            action = self._run_action(name, recognition.box, nodes, counts)
             if not action.success:
                 raise RuntimeError(f"{name} 执行动作失败")
             results.append(NodeDetail(name, recognition, action))

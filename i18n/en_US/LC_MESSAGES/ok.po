@@ -4127,3 +4127,12 @@ msgstr "Cancel"
 
 msgid "运行耗时: {duration}"
 msgstr "Elapsed time: {duration}"
+
+msgid "培养计划"
+msgstr "Progression Plan"
+
+msgid "按游戏内培养总览补刷缺少的材料，每场单倍领取，不使用理智药。"
+msgstr "Farm missing materials from the in-game Progression Overview. Claim single rewards without using Sanity potions."
+
+msgid "目标干员"
+msgstr "Target operator"

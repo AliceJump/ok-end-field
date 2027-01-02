@@ -913,6 +913,7 @@ def reorganize_tasks_architecture(executor: Any) -> None:
         "DeliveryTask": "收尾",
         # 接取委托 / 仓库物品转移同样不在清单内，留在「收尾」作为独立任务
         "TakeDeliveryTask": "收尾",
+        "OperatorGrowthTask": "战斗",
         "DailyBattleTask": "战斗",
         "DemoBattleTask": "战斗",
         "DailyYingTuoTask": "战斗",

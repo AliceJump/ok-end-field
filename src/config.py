@@ -159,6 +159,7 @@ config = {
         ["src.tasks.onetime.CraftWeaponTask", "CraftWeaponTask"],
         ["src.tasks.onetime.CreditCollectTask", "CreditCollectTask"],
         ["src.tasks.onetime.CreditShopTask", "CreditShopTask"],
+        ["src.tasks.onetime.OperatorGrowthTask", "OperatorGrowthTask"],
         ["src.tasks.onetime.DailyBattleTask", "DailyBattleTask"],
         ["src.tasks.onetime.DemoBattleTask", "DemoBattleTask"],
         ["src.tasks.onetime.DailyWarEchoTask", "DailyWarEchoTask"],

@@ -35,6 +35,7 @@ from src.tasks.onetime.HomePointTask import HomePointTask
 from src.tasks.onetime.LiaisonGiftTask import LiaisonGiftTask
 from src.tasks.onetime.MailTask import MailTask
 from src.tasks.onetime.MatrixCleanTask import MatrixCleanTask
+from src.tasks.onetime.OperatorGrowthTask import OperatorGrowthTask
 from src.tasks.onetime.RegionalBuildTask import RegionalBuildTask
 
 
@@ -78,7 +79,7 @@ class DailyTask(Common, EndCommandMixin, AccountMixin):
         "收信用",
         "买信用商店",
     ]
-    BATTLE_TASKS: ClassVar[list[str]] = ["刷体力", "演算", "战争回响"]
+    BATTLE_TASKS: ClassVar[list[str]] = ["培养计划", "刷体力", "演算", "战争回响"]
     REWARD_TASKS: ClassVar[list[str]] = ["活动奖励", "日常奖励"]
     FARM_TASKS: ClassVar[list[str]] = ["农牧相关"]
     DELIVERY_TASKS: ClassVar[list[str]] = ["自动送货"]
@@ -108,6 +109,7 @@ class DailyTask(Common, EndCommandMixin, AccountMixin):
         **dict.fromkeys(BOAT_TASKS + OTHER_TASKS + BATTLE_TASKS + REWARD_TASKS + FARM_TASKS, True),
         # 清理基质会分解库存，默认关闭，仅用户主动勾选后执行
         "清理基质": False,
+        "培养计划": False,
         "环境监测": False,
         "自动送货": False,
         "传送到帝江号右侧传送点": True,
@@ -285,6 +287,12 @@ class DailyTask(Common, EndCommandMixin, AccountMixin):
             run_method="credit_shop",
             predicate=lambda: self._task_selected(self.CFG_OTHER_TASKS, "买信用商店"),
         )
+        self.growth_feature = DailyFeature(
+            self,
+            OperatorGrowthTask,
+            switch_key="⭐培养计划",
+            predicate=lambda: self._task_selected(self.CFG_BATTLE_TASKS, "培养计划"),
+        )
         self.battle_feature = DailyFeature(
             self,
             DailyBattleTask,
@@ -385,7 +393,7 @@ class DailyTask(Common, EndCommandMixin, AccountMixin):
                 self.CFG_BOAT_TASKS: list(self.BOAT_TASKS),
                 # 清理基质默认不勾选：分解不可回滚，须用户主动开启
                 self.CFG_OTHER_TASKS: [task for task in self.OTHER_TASKS if task != "清理基质" and task != "环境监测"],
-                self.CFG_BATTLE_TASKS: list(self.BATTLE_TASKS),
+                self.CFG_BATTLE_TASKS: [task for task in self.BATTLE_TASKS if task != "培养计划"],
                 self.CFG_REWARD_TASKS: list(self.REWARD_TASKS),
                 self.CFG_FARM_TASKS: list(self.FARM_TASKS),
                 self.CFG_DELIVERY_TASKS: [],
@@ -466,6 +474,7 @@ class DailyTask(Common, EndCommandMixin, AccountMixin):
             self.craft_feature.plan_item(),
             self.credit_feature.plan_item(),
             self.shop_feature.plan_item(),
+            self.growth_feature.plan_item(),
             self.battle_feature.plan_item(),
             self.demo_feature.plan_item(),
             self.war_echo_feature.plan_item(),

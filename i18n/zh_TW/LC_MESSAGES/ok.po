@@ -3733,3 +3733,12 @@ msgstr "取消"
 
 msgid "运行耗时: {duration}"
 msgstr "執行耗時: {duration}"
+
+msgid "培养计划"
+msgstr "培養計畫"
+
+msgid "按游戏内培养总览补刷缺少的材料，每场单倍领取，不使用理智药。"
+msgstr "依遊戲內培養總覽補刷缺少的材料，每場單倍領取，不使用理智藥。"
+
+msgid "目标干员"
+msgstr "目標幹員"

@@ -6,6 +6,7 @@ import numpy as np
 from ok.feature.Box import Box
 from ok.task.exceptions import TaskDisabledException
 
+from src.image.combo_skill_detector import load_combo_portraits
 from src.tasks.mixin.CustomPipelineMixin import CustomPipelineMixin
 from src.tasks.mixin.PipelineMixin import RESOURCE_DIR, PipelineMixin
 
@@ -93,6 +94,34 @@ class TestReadWikiTask(unittest.TestCase):
             result = self.host.run_task("Start")
             self.assertEqual([node.name for node in result.nodes], ["Start", "Scroll", "Scroll", "End"])
 
+    def test_relative_color_checks_each_template_hit(self):
+        icon = "ReadWiki/WikiNextPage"
+        frame = screen(icon, 200, 100)
+        stamp(frame, icon, 400, 100)
+        frame[132:136, 405:409] = (0, 0, 255)
+        self.host._maa_nodes = {
+            "Icon": {
+                "recognition": "TemplateMatch",
+                "template": ["ReadWiki/WikiBackButton.png", icon + ".png"],
+                "roi": [100, 50, 500, 150],
+            },
+            "Mark": {
+                "recognition": "ColorMatch",
+                "roi": "Icon",
+                "roi_offset": [0, 30, 0, 0],
+                "method": cv2.COLOR_BGR2HSV,
+                "lower": [0, 200, 200],
+                "upper": [5, 255, 255],
+                "count": 8,
+            },
+            "Marked": {"recognition": "And", "all_of": ["Icon", "Mark"], "box_index": 1},
+        }
+        self.assertEqual(self.host.run_recognition("Icon", frame).box.x, 200)
+        result = self.host.run_recognition("Marked", frame)
+        self.assertEqual(result.template, icon + ".png")
+        self.assertEqual(result.box, (405, 132, 4, 4))
+        self.assertEqual(self.host.run_recognition("Marked", frame, {"Marked": {"box_index": 0}}).box.x, 400)
+
     def test_relative_swipe(self):
         self.host.width, self.host.height = 1920, 1080
         self.host._maa_nodes = {
@@ -117,6 +146,37 @@ class TestReadWikiTask(unittest.TestCase):
         self.assertTrue(result.success)
         self.host.log_info.assert_called_once()
         self.host.swipe.assert_called_once_with(700, 400, 700, 200, duration=0.5, settle_time=0.2, after_sleep=0)
+
+    def test_sidebar_uses_combo_portrait_inside_roi(self):
+        self.host._maa_nodes = {
+            "Avatar": {
+                "recognition": "Custom",
+                "custom_recognition": "CharacterRecognition",
+                "custom_recognition_param": {"grid_type": "character_sidebar", "char_ids": ["chr_0004_pelica"]},
+                "roi": [30, 70, 350, 565],
+            }
+        }
+        tile = cv2.resize(load_combo_portraits().portraits["chr_0004_pelica"], (86, 86))[:, :, :3]
+        frame = screen()
+        frame[160:246, 800:886] = tile
+        self.assertFalse(self.host.run_recognition("Avatar", frame).hit)
+        frame[160:246, 120:206] = tile
+        self.assertEqual(self.host.run_recognition("Avatar", frame).box[:2], (140, 180))
+
+    def test_scroll_compares_previous_view_only_within_run(self):
+        self.host._maa_nodes = {
+            "Scroll": {"action": "Swipe", "begin": [100, 300], "end": [100, 500], "next": ["Done", "Scroll"]},
+            "Done": {"recognition": "Custom", "custom_recognition": "ListCompleteRecognition", "roi": [0, 0, 200, 200]},
+        }
+        first, last = screen(), screen()
+        first[:100, :100] = 0
+        last[100:200, :100] = 0
+        for frames in ([first, last, last], [last, last]):
+            self.host.frame = first
+            remaining = iter(frames)
+            self.host.swipe.side_effect = lambda *args, it=remaining, **kwargs: setattr(self.host, "frame", next(it))
+            result = self.host.run_task("Scroll")
+            self.assertEqual([node.name for node in result.nodes], ["Scroll"] * len(frames) + ["Done"])
 
     def test_world_menu_and_no_unread_at_1080p(self):
         world = self.feature_screen("terminal_enter", 1215, 19)
@@ -198,6 +258,25 @@ class TestReadWikiTask(unittest.TestCase):
             self.host.run_task("WikiReadAll")
         self.host.click.assert_not_called()
         self.host.click_with_alt.assert_not_called()
+
+    def test_subtask_resets_only_named_hit_counts_with_parent_overrides(self):
+        self.host.frame = screen()
+        self.host._maa_nodes = {
+            "Start": {"next": ["[JumpBack]Scroll", "[JumpBack]Reset", "End"]},
+            "Scroll": {"max_hit": 1},
+            "Reset": {
+                "max_hit": 1,
+                "action": "Custom",
+                "custom_action": "SubTask",
+                "custom_action_param": {"sub": ["Clear"]},
+            },
+            "Clear": {"action": "Custom", "custom_action": "ClearHitCount"},
+            "End": {},
+        }
+        patch = {"Clear": {"custom_action_param": {"nodes": ["Scroll"]}}}
+        result = self.host.run_task("Start", patch)
+        self.assertEqual([node.name for node in result.nodes], ["Start", "Scroll", "Reset", "Scroll", "End"])
+        self.host.click.assert_not_called()
 
     def test_pipeline_without_extensions_rejects_menu_action(self):
         host = PipelineMixin()
