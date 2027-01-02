@@ -167,7 +167,7 @@ An image-recognition-based automation tool for End Field, with partial backgroun
 
 本项目仅支持 Python 3.12 版本, 必须以管理员权限启动CMD, PyCharm, VSCode。依赖管理使用 [uv](https://docs.astral.sh/uv/)（需先安装 uv）。
 
-首次克隆请先安装 Git 和 Git LFS。日常开发可用以下命令跳过模板原图，保留运行所需的模板。
+如果不需要模板原图，可以这样克隆：
 
 ```powershell
 git clone --filter=blob:none --no-checkout https://github.com/AliceJump/ok-end-field.git
