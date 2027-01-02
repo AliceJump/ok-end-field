@@ -167,7 +167,7 @@ An image-recognition-based automation tool for End Field, with partial backgroun
 
 本项目仅支持 Python 3.12 版本, 必须以管理员权限启动CMD, PyCharm, VSCode。依赖管理使用 [uv](https://docs.astral.sh/uv/)（需先安装 uv）。
 
-如果不需要模板原图，可以这样克隆：
+轻量克隆（跳过模板原图）：
 
 ```powershell
 git clone --filter=blob:none --no-checkout https://github.com/AliceJump/ok-end-field.git
@@ -176,11 +176,9 @@ git sparse-checkout set --no-cone "/*" "!/ok_templates/"
 git checkout
 ```
 
-如需编辑或导出模板、运行完整测试，请在仓库根目录执行 `git sparse-checkout disable` 补齐原图。
-
-克隆后，在仓库根目录初始化子模块并安装依赖。
-
 ```powershell
+# 如需补齐模板原图，执行 git sparse-checkout disable
+# 若模型仅为 LFS 指针，依次执行 git lfs install 和 git lfs pull
 git submodule update --init --recursive
 
 # 创建虚拟环境并安装/更新依赖
