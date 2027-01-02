@@ -134,6 +134,12 @@ def daily_group_map() -> dict[str, tuple[str, str]]:
     feature_classes = _daily_feature_classes(daily)
 
     roster_items: list[tuple[str, str]] = []
+    # 按完整清单排序，默认未勾选的任务也保留执行位置。
+    for attr in DAILY_ROSTER_ATTRS:
+        group_key = getattr(daily, "CFG_" + attr, None)
+        if not group_key:
+            continue
+        roster_items.extend((name, group_key) for name in (getattr(daily, attr, []) or []))
     for attr in DAILY_GROUP_KEY_ATTRS:
         group_key = getattr(daily, attr, None)
         if not group_key:
@@ -144,11 +150,6 @@ def daily_group_map() -> dict[str, tuple[str, str]]:
             value = source.get(group_key, [])
             if isinstance(value, (list, tuple)):
                 roster_items.extend((name, group_key) for name in value)
-    for attr in DAILY_ROSTER_ATTRS:
-        group_key = getattr(daily, "CFG_" + attr, None)
-        if not group_key:
-            continue
-        roster_items.extend((name, group_key) for name in (getattr(daily, attr, []) or []))
 
     mapping: dict[str, tuple[str, str]] = {}
     for roster, group_key in roster_items:
