@@ -526,5 +526,49 @@
     "vi_VN": {
       "string": "giờ"
     }
+  },
+  "k_reward_select": {
+    "zh_CN": {
+      "string": "奖励选择"
+    },
+    "zh_TW": {
+      "string": "獎勵選擇"
+    },
+    "en_US": {
+      "string": "Rewards Options"
+    },
+    "ja_JP": {
+      "string": "報酬選択"
+    },
+    "ko_KR": {
+      "string": "보상 선택"
+    },
+    "es_ES": {
+      "string": "Opciones de recompensas"
+    },
+    "pt_BR": {
+      "string": "Opções de Recompensas"
+    },
+    "de_DE": {
+      "string": "Belohnungsoptionen"
+    },
+    "fr_FR": {
+      "string": "Options de récompenses"
+    },
+    "id_ID": {
+      "string": "Opsi Imbalan"
+    },
+    "it_IT": {
+      "string": "Opzioni ricompense"
+    },
+    "ru_RU": {
+      "string": "Варианты наград"
+    },
+    "th_TH": {
+      "string": "ตัวเลือก​รางวัล"
+    },
+    "vi_VN": {
+      "string": "Tùy Chọn Phần Thưởng"
+    }
   }
 }

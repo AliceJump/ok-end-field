@@ -1,4 +1,3 @@
-import re
 import threading
 import types
 import unittest
@@ -110,33 +109,15 @@ def _make_impl(task):
 
 
 class TestDailyBattleToEnd(unittest.TestCase):
-    def test_reward_tier_requires_current_on_target_row(self):
+    def test_reward_tier_order(self):
         task = _ToEndTaskHarness()
-        task.REWARD_TIER_STAGE_SET = BattleTask.REWARD_TIER_STAGE_SET
-        task.REWARD_TIER_KEEP = BattleTask.REWARD_TIER_KEEP
-        task.REWARD_TIER_LOW = BattleTask.REWARD_TIER_LOW
+        task.box = SimpleNamespace(top="top", bottom="bottom")
+        task.lang.daily_battle_mixin.k_25e74dce = "当前"
         task.REWARD_TIER_HIGH = BattleTask.REWARD_TIER_HIGH
-        task.battle_ctx = BattleContext(stage_name="技能提升", stage_reward_tier_override="高阶")
-        task.lang.daily_battle_mixin = SimpleNamespace(
-            k_a6ee3a67=re.compile("切换奖励"), k_25e74dce=re.compile("当前"), k_70b20820=re.compile("选择")
-        )
-        task.wait_click_ocr = Mock(return_value=False)
-        task.wait_until = lambda condition, **kwargs: condition()
-        task.safe_back = Mock(return_value=True)
-        task.click = Mock()
-        self.assertFalse(BattleTask._switch_stage_reward_tier(task))
-
-        task.wait_click_ocr.return_value = True
-        high = SimpleNamespace(name="当前", center=lambda: (480, 415))
-        low = SimpleNamespace(name="选择", center=lambda: (480, 705))
-        task.ocr = Mock(return_value=[high, low])
-        self.assertTrue(BattleTask._switch_stage_reward_tier(task))
-        task.click.assert_not_called()
-
-        task.battle_ctx.stage_reward_tier_override = "低阶"
-        task.ocr.side_effect = [[high, low], [high]]
-        self.assertFalse(BattleTask._switch_stage_reward_tier(task))
-        task.click.assert_called_once_with(low)
+        task.REWARD_TIER_LOW = BattleTask.REWARD_TIER_LOW
+        for row, tier in [("top", "高阶"), ("bottom", "低阶")]:
+            task.wait_ocr = Mock(side_effect=lambda box, row=row, **kwargs: box == row)
+            self.assertEqual(BattleTask._get_current_stage_reward_tier(task), tier)
 
     def test_double_claim_uses_selected_multiplier_and_keeps_last_single_run(self):
         for stamina, permit, expected, clicks in [

@@ -181,6 +181,9 @@ class DailyBattleMixinModule(_LangModuleBaseT):
     k_unit_hour: str
     """小时"""
 
+    k_reward_select: str
+    """奖励选择"""
+
 
 class DailyBuyMixinModule(_LangModuleBaseT):
     """daily_buy_mixin — OCR 语言节点（值取自 zh_CN）"""
