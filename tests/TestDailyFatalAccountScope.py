@@ -1,5 +1,5 @@
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from ok import TaskDisabledException
 
@@ -48,6 +48,20 @@ class _MultiAccountHarness:
 
 
 class TestDailyFatalAccountScope(unittest.TestCase):
+    def test_runner_records_elapsed_time_on_success_and_exception(self):
+        for fails in (False, True):
+            with self.subTest(fails=fails):
+                action = Mock(side_effect=RuntimeError("unexpected")) if fails else Mock(return_value=True)
+                runner = DailyTaskRunner(_MultiAccountHarness(account_count=1), [("critical", action)])
+                with patch("src.tasks.daily.daily_task_runner.time") as clock:
+                    clock.monotonic.side_effect = [100.0, 117.5]
+                    if fails:
+                        with self.assertRaisesRegex(RuntimeError, "unexpected"):
+                            runner.run()
+                    else:
+                        runner.run()
+                self.assertEqual(runner.final_summary["elapsed_seconds"], 17.5)
+
     def test_unmanaged_exception_counts_failed_and_remaining_tasks(self):
         def fail():
             raise RuntimeError("unexpected")

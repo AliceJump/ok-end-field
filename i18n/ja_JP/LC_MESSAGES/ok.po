@@ -3762,3 +3762,6 @@ msgstr "入力を確定"
 
 msgid "取消"
 msgstr "キャンセル"
+
+msgid "运行耗时: {duration}"
+msgstr "実行時間: {duration}"

@@ -78,6 +78,21 @@ class TestTaskSummaryReport(unittest.TestCase):
             self.assertIn("第 1 轮 (账号: alice)", content)
             self.assertIn("总任务数: 1 | 成功: 1", content)
 
+    def test_report_shows_elapsed_time_in_header(self):
+        for seconds, expected in ((0, "00:00"), (1045.9, "17:25"), (3599, "59:59"),
+                                  (3600, "01:00:00"), (4645, "01:17:25"), (90065, "25:01:05")):
+            with self.subTest(seconds=seconds), tempfile.TemporaryDirectory() as temp_dir:
+                report = create_task_summary_report(
+                    _MockTask(), Path(temp_dir), {"actual_repeat_total": 2, "elapsed_seconds": seconds}
+                )
+                content = report.read_text(encoding="utf-8")
+                self.assertIn(f"运行耗时: {expected}\n执行轮数: 2", content)
+
+    def test_report_omits_elapsed_time_when_unavailable(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            report = create_task_summary_report(_MockTask(), Path(temp_dir), {"actual_repeat_total": 1})
+            self.assertNotIn("运行耗时", report.read_text(encoding="utf-8"))
+
     def test_create_summary_report_with_failures(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             base_dir = Path(temp_dir)

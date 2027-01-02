@@ -4124,3 +4124,6 @@ msgstr "Confirm"
 
 msgid "取消"
 msgstr "Cancel"
+
+msgid "运行耗时: {duration}"
+msgstr "Elapsed time: {duration}"

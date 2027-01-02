@@ -3730,3 +3730,6 @@ msgstr "确认填入"
 
 msgid "取消"
 msgstr "取消"
+
+msgid "运行耗时: {duration}"
+msgstr "运行耗时: {duration}"

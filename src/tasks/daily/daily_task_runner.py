@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import contextlib
+import time
 from collections.abc import Callable, Iterable, Mapping
 
 from ok import TaskDisabledException
@@ -219,6 +220,7 @@ class DailyTaskRunner:
         )
 
     def run(self, repeat_times: int = 1):
+        started = time.monotonic()
         self.task.log_info("开始执行日常任务...", notify=True)
         self.final_summary["status"] = "运行中"
         self._reset_task_status()
@@ -325,6 +327,8 @@ class DailyTaskRunner:
                 raise Exception("任务完成，仅退出游戏, 终止其他过程")
         except Exception as e:
             self.handle_exception(e)
+        finally:
+            self.final_summary["elapsed_seconds"] = time.monotonic() - started
 
     def handle_exception(self, e: Exception):
         self.final_summary["status"] = "异常结束"
