@@ -8,6 +8,7 @@ from ok.feature.FeatureSet import FeatureSet, crop_filename
 
 from src.config import config
 from src.data.FeatureList import FeatureList
+from src.image.contact_portrait import contact_portrait
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -48,6 +49,20 @@ class TestEssenceImageFeatures(unittest.TestCase):
                 exported = cv2.imdecode(np.fromfile(folder / filename, np.uint8), cv2.IMREAD_COLOR)
                 np.testing.assert_array_equal(exported, crop, err_msg=filename)
         self.assertCountEqual(expected, [path.name for path in folder.glob("*.png")])
+
+    def test_contact_portraits_match_liaison_cards(self):
+        for filename, name, center_x in (
+            ("Windows Graphics Capture_1920x1080_1770919195152.9165_original.png", "xaihi", 900),
+            ("contact_mimino_kay_purrchena.png", "kay", 1193),
+            ("contact_mimino_kay_purrchena.png", "purrchena", 1306),
+        ):
+            with self.subTest(name=name):
+                frame = cv2.imdecode(np.fromfile(ROOT / "ok_templates" / filename, np.uint8), cv2.IMREAD_COLOR)
+                template = contact_portrait(name, frame.shape[0])
+                scores = cv2.matchTemplate(frame, template, cv2.TM_CCOEFF_NORMED)
+                _, score, _, (x, _) = cv2.minMaxLoc(scores)
+                self.assertGreater(score, 0.8)
+                self.assertAlmostEqual(x + template.shape[1] / 2, center_x, delta=40)
 
     def test_release_excludes_template_sources(self):
         entries = (ROOT / "deploy.txt").read_text(encoding="utf-8").splitlines()
