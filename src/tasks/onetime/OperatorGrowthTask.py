@@ -64,7 +64,9 @@ class OperatorGrowthTask(CustomPipelineMixin, BattleTask):
         last = result.nodes[-1]
         if last.name == "OperatorGrowthOverviewUnavailable":
             self.log_info("未找到培养总览入口")
-        return Path(last.recognition.template).stem if last.recognition.template else None
+        if last.name != "OperatorGrowthClickInsufficientMaterial":
+            return None
+        return Path(last.recognition.template).stem
 
     def get_claim(self):
         # 领取成功后走现有离场分支，禁止直接重开。

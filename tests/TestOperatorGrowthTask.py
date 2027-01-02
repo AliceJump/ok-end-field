@@ -60,6 +60,16 @@ class TestOperatorGrowthTask(unittest.TestCase):
         self.assertEqual(host.swipe.call_count, 3)
         self.assertIn("OperatorGrowthClickSkills", [step.name for step in result.nodes])
 
+    def test_unavailable_overview_does_not_treat_operator_icon_as_material(self):
+        task = self.task
+        task.ensure_main = Mock()
+        task.log_info = Mock()
+        node = Mock()
+        node.name = "OperatorGrowthOverviewUnavailable"
+        node.recognition.template = "SceneManager/MenuInOperator.png"
+        task.run_task = Mock(return_value=Mock(nodes=[node]))
+        self.assertIsNone(task._demand("佩丽卡"))
+
     def test_recheck_after_claim(self):
         task = self.task
         task.log_info = Mock()
