@@ -6,7 +6,7 @@ import numpy as np
 from ok.feature.Box import Box
 from ok.task.exceptions import TaskDisabledException
 
-from src.tasks.mixin.MaaLikeMixin import MaaLikeMixin
+from src.tasks.mixin.CustomPipelineMixin import CustomPipelineMixin
 from src.tasks.mixin.PipelineMixin import RESOURCE_DIR, PipelineMixin
 
 
@@ -28,7 +28,7 @@ def badge(frame, x, y):
     cv2.circle(frame, (x, y), 6, (0, 119, 255), -1)
 
 
-class ReplayTask(MaaLikeMixin, Mock):
+class ReplayTask(CustomPipelineMixin, Mock):
     """用模拟的宿主输入回放百科页面。"""
 
 

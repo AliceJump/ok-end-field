@@ -3,8 +3,8 @@
 from src.tasks.mixin.PipelineMixin import PipelineMixin
 
 
-class MaaLikeMixin(PipelineMixin):
-    """提供 MaaEnd 各任务共用的自定义扩展。"""
+class CustomPipelineMixin(PipelineMixin):
+    """提供跨任务复用的自定义识别与动作。"""
 
     def _custom_action(self, params, box):
         name = params["custom_action"]

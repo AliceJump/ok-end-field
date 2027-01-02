@@ -8,4 +8,4 @@
 - `default_pipeline.json` 和 [三张百科模板](../patterns/ReadWiki) 来自上述版本的同名文件，图片原目录为 `image/ReadWiki/`。
 - `pipeline/SceneMenu.json` 由 ok-ef 改编自上游 `pipeline/SceneManager/SceneMenu.json` 中的 `__ScenePrivateWorldEnterMenuList` 和 `__ScenePrivateMenuListEnterMenuWiki`。任务先调用 `ensure_main()` 回到大世界，再打开百科。清理结束后由 Pipeline 的 `WikiExitButton` 点击关闭按钮。
 
-执行入口为 `ReadWikiTask`。截图、OCR、模板匹配和输入使用 ok-ef 的任务环境，无需安装 MaaFramework 或单独下载 MaaEnd。`PipelineMixin` 负责解析与执行 MaaFramework 的 Pipeline 协议子集。`MaaLikeMixin` 继承它，提供 MaaEnd 的 Alt 点击和菜单图标点击等共用动作。更新后请运行 `uv run --locked python -m unittest tests.TestReadWikiTask` 验证入口、翻页和结束状态。
+执行入口为 `ReadWikiTask`。截图、OCR、模板匹配和输入使用 ok-ef 的任务环境，无需安装 MaaFramework 或单独下载 MaaEnd。`PipelineMixin` 负责解析与执行 MaaFramework 的 Pipeline 协议子集。`CustomPipelineMixin` 继承它，提供 MaaEnd 的 Alt 点击和菜单图标点击等共用动作。更新后请运行 `uv run --locked python -m unittest tests.TestReadWikiTask` 验证入口、翻页和结束状态。
