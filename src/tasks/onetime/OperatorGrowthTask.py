@@ -5,7 +5,6 @@ from pathlib import Path
 from qfluentwidgets import FluentIcon
 
 from src.data.characters_utils import get_localized_name_by_canonical
-from src.data.world_map_utils import get_stage_category
 from src.image.combo_skill_detector import load_combo_portraits
 from src.tasks.mixin.CustomPipelineMixin import CustomPipelineMixin
 from src.tasks.onetime.BattleTask import BattleTask
@@ -68,40 +67,35 @@ class OperatorGrowthTask(CustomPipelineMixin, BattleTask):
             return None
         return Path(last.recognition.template).stem
 
+    def _resolve_stage_from_sequence(self):
+        ctx = self.battle_ctx
+        ctx.stage_name, ctx.stage_reward_tier_override = _STAGES[self._material]
+        ctx.ignore_config_reward_tier = True
+
     def get_claim(self):
-        # 领取成功后走现有离场分支，禁止直接重开。
-        return 0 if super().get_claim() is not None else None
+        self._claimed = super().get_claim() is not None
+        return 0 if self._claimed else None
 
     def run(self):
         target = self.config.get("目标干员") or self.default_config["目标干员"]
         if not self.active_and_send_mouse_delta(0, 0, activate=True, only_activate=True):  # 激活窗口
             self.mark_task_failure("无法激活游戏窗口", self.name)  # 提示激活失败
             return False  # 避免后台操作
-        try:  # 确保释放战斗资源
+        try:  # 处理培养总览识别超时
             return self._farm(target)  # 逐场检查
         except TimeoutError as exc:  # 页面识别超时
             self.mark_task_failure(str(exc))  # 保留失败节点
             return False  # 停止刷取
-        finally:  # 清理检测器
-            self.release_yolo_detector()  # 复用战斗任务清理逻辑
 
     def _farm(self, target):
         while material := self._demand(target):
-            stage, tier = _STAGES[material]
-            self._reset_battle_state()
-            ctx = self.battle_ctx
-            ctx.stage_name = stage
-            ctx.category_name = get_stage_category(stage)
-            ctx.stage_reward_tier_override = tier
-            ctx.today_reward_tier = tier or self.REWARD_TIER_KEEP
-            cost = self._battle_stage_cost
-            self.log_info(f"{target} 缺少 {material}，目标 {stage}{tier or ''}")
-            self._open_index()
-            ctx.left_ticket = self.detect_ticket_number()
-            if ctx.left_ticket < cost:
-                self.log_info("理智不足")
-                break
-            if not self.to_stage() or not self.battle_space():
-                self.mark_task_failure(f"培养计划刷取失败 {stage}")
+            self._material = material
+            self._claimed = False
+            self.log_info(f"{target} 缺少 {material}")
+            if not self.battle():
+                self.mark_task_failure(f"培养计划刷取失败 {self.battle_ctx.stage_name}")
                 return False
+            # 理智不足时 battle() 也会正常返回，只有实际领奖才重新扫描。
+            if not self._claimed:
+                break
         return True

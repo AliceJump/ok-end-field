@@ -14,6 +14,7 @@ from src.tasks.onetime.OperatorGrowthTask import _STAGES, OperatorGrowthTask
 class TestOperatorGrowthTask(unittest.TestCase):
     def setUp(self):
         self.task = OperatorGrowthTask(MagicMock(), MagicMock())
+        self.task.config = {}
 
     def test_only_material_with_red_quantity_matches(self):
         task = self.task
@@ -76,12 +77,23 @@ class TestOperatorGrowthTask(unittest.TestCase):
         task._open_index = Mock()
         task.detect_ticket_number = Mock(return_value=360)
         task.to_stage = Mock(return_value=True)
-        task.battle_space = Mock(return_value=True)
+        task.battle_space = Mock(side_effect=lambda: task.get_claim() == 0)
         task._demand = Mock(side_effect=["item_char_break_stage_3_4", None])
-        self.assertTrue(task._farm("佩丽卡"))
+        with patch.object(BattleTask, "get_claim", return_value=240):
+            self.assertTrue(task._farm("佩丽卡"))
         self.assertEqual(task._demand.call_count, 2)
         task.battle_space.assert_called_once()
         self.assertEqual(task.battle_ctx.stage_reward_tier_override, "高阶")
+
+    def test_low_sanity_stops_without_rescanning(self):
+        task = self.task
+        task.log_info = Mock()
+        task._open_index = Mock()
+        task.detect_ticket_number = Mock(return_value=0)
+        task.to_stage = Mock()
+        task._demand = Mock(side_effect=["item_gold"])
+        self.assertTrue(task._farm("佩丽卡"))
+        task.to_stage.assert_not_called()
 
     def test_leave_after_one_claim(self):
         with patch.object(BattleTask, "get_claim", side_effect=[240, None]):
