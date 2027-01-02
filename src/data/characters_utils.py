@@ -2,7 +2,7 @@ from typing import Any
 
 from src.data.characters import characters
 from src.data.lang import get_lang_module_value
-from src.image.contact_portrait import CONTACT_WIDTHS
+from src.image.combo_skill_detector import load_combo_portraits
 
 
 def _get_localized_character_name(lang_accessor: Any, char_key: str, fallback: str) -> str:
@@ -34,10 +34,11 @@ def _get_localized_character_name(lang_accessor: Any, char_key: str, fallback: s
 
 def get_contact_list_with_feature_list(lang_accessor=None) -> dict[str, str]:
     """Get a mapping of localized character names to their feature labels for contact interactions."""
+    aliases = load_combo_portraits().aliases
     return {
         _get_localized_character_name(lang_accessor, key, info["zh"]): "contact_" + info["en"]
         for key, info in characters.items()
-        if info["en"] in CONTACT_WIDTHS
+        if len(aliases.get(info["en"], ())) == 1
     }
 
 

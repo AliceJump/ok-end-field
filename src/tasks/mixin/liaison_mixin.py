@@ -23,7 +23,7 @@ from src.core.learning.policy import learning_epoch
 from src.data.characters import characters
 from src.data.characters_utils import get_contact_list_with_feature_list, get_localized_name_by_canonical
 from src.data.FeatureList import FeatureList as fL
-from src.image.contact_portrait import contact_portrait
+from src.image.contact_portrait import contact_portraits
 from src.tasks.mixin.common import LiaisonResult, build_name_patterns
 from src.tasks.mixin.workflow_learning import liaison_entry_after_transfer, liaison_entry_after_walk
 from src.tasks.navigation.mixin.navigation_mixin import NavigationMixin
@@ -268,8 +268,10 @@ class LiaisonMixin(NavigationMixin):
 
     def _find_contact_portrait(self, feature_name, box, threshold=0):
         """在指定区域识别联络卡头像，沿用任务的匹配阈值。"""
-        template = contact_portrait(feature_name.removeprefix("contact_"), self.height)
-        return self.find_one(feature_name, box=box, threshold=threshold, template=template)
+        for template in contact_portraits(feature_name.removeprefix("contact_"), self.height):
+            if found := self.find_one(feature_name, box=box, threshold=threshold, template=template):
+                return found
+        return None
 
     def _resolve_contact_feature_name(self, target_name: str | None) -> str | None:
         if not target_name:

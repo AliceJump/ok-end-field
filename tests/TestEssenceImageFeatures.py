@@ -8,7 +8,7 @@ from ok.feature.FeatureSet import FeatureSet, crop_filename
 
 from src.config import config
 from src.data.FeatureList import FeatureList
-from src.image.contact_portrait import contact_portrait
+from src.image.contact_portrait import contact_portraits
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -58,11 +58,14 @@ class TestEssenceImageFeatures(unittest.TestCase):
         ):
             with self.subTest(name=name):
                 frame = cv2.imdecode(np.fromfile(ROOT / "ok_templates" / filename, np.uint8), cv2.IMREAD_COLOR)
-                template = contact_portrait(name, frame.shape[0])
-                scores = cv2.matchTemplate(frame, template, cv2.TM_CCOEFF_NORMED)
-                _, score, _, (x, _) = cv2.minMaxLoc(scores)
-                self.assertGreater(score, 0.8)
-                self.assertAlmostEqual(x + template.shape[1] / 2, center_x, delta=40)
+                matches = []
+                for template in contact_portraits(name, frame.shape[0]):
+                    scores = cv2.matchTemplate(frame, template, cv2.TM_CCOEFF_NORMED)
+                    _, score, _, (x, _) = cv2.minMaxLoc(scores)
+                    matches.append((score, x + template.shape[1] / 2))
+                best, center = max(matches)
+                self.assertGreater(best, 0.8)
+                self.assertAlmostEqual(center, center_x, delta=40)
 
     def test_release_excludes_template_sources(self):
         entries = (ROOT / "deploy.txt").read_text(encoding="utf-8").splitlines()
