@@ -363,7 +363,7 @@ jobs:
           show_author: true #在更新日志中加入作者
 
   build:
-    needs: sync
+    needs: [test, sync]
     runs-on: windows-latest
     permissions:
       contents: read
@@ -412,6 +412,11 @@ jobs:
         with:
           # 用 test job 输出的不可变 commit SHA，确保与 test 校验的是同一源码
           ref: ${{ needs.test.outputs.sha }}
+          # 打包只使用已导出的模板，原图一致性由 test 任务验证。
+          sparse-checkout: |
+            /*
+            !/ok_templates/
+          sparse-checkout-cone-mode: false
           lfs: true
           # 拉全量历史与 tag：repository_dispatch 触发时默认只拉单次提交，
           # 后续 partial-sync-repo 需要本地 tag 执行 git rev-parse
