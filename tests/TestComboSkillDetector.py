@@ -117,7 +117,7 @@ class TestComboSkillDetector(unittest.TestCase):
     def test_portrait_bank_covers_catalog_and_both_administrators(self):
         bank = load_combo_portraits()
         catalog = json.loads((PORTRAITS.parents[2] / "assets/data/characters.json").read_bytes())
-        self.assertEqual(len(bank.portraits), 39)
+        self.assertEqual(set(bank.portraits), {path.stem for path in PORTRAITS.glob("*.png")})
         for key, row in catalog.items():
             with self.subTest(character=key):
                 self.assertTrue(bank.candidates([key]))
@@ -441,9 +441,9 @@ class TestComboPortraitExportBoundary(unittest.TestCase):
             path = Path(directory)
             output = root / "assets/data/combo_portraits"
             outside = path / "outside"
-            with self.assertRaisesRegex(ValueError, "main checkout"):
-                module.reviewed_locations(path, output)
             with patch.object(module.subprocess, "check_output", return_value=str(path / ".git")):
+                with self.assertRaisesRegex(ValueError, "main checkout"):
+                    module.reviewed_locations(outside, output)
                 source = path / "tmp/capture"
                 with self.assertRaisesRegex(ValueError, "Output must"):
                     module.reviewed_locations(source, outside)
