@@ -245,17 +245,19 @@ class PipelineMixin:
                 settle_time=params.get("end_hold", 0) / 1000,
                 after_sleep=0,
             )
-        if not box or min(box[2:]) <= 0:
-            raise ValueError(f"{kind} 缺少有效的识别框")
-        x, y, w, h = (v + d for v, d in zip(box, params.get("target_offset", (0, 0, 0, 0)), strict=True))
         if kind == "Click":
+            x, y, w, h = self._target_box(params, box)
             return self.click(*self._point(x + w / 2, y + h / 2))
-        if kind == "Custom":
-            return self._custom_action(params, (x, y, w, h))
         raise NotImplementedError(f"不支持的动作 {kind}")
 
-    def _custom_action(self, params, box):
-        """由子类实现自定义动作，box 已应用 target_offset。"""
+    @staticmethod
+    def _target_box(params, box):
+        if not box or min(box[2:]) <= 0:
+            raise ValueError("点击缺少有效的识别框")
+        return Rect(*(v + d for v, d in zip(box, params.get("target_offset", (0, 0, 0, 0)), strict=True)))
+
+    def _custom_action(self, params, box, nodes, counts):
+        """子类可在当前流程上下文中执行自定义动作。"""
         raise NotImplementedError(f"不支持的动作 {params['custom_action']}")
 
     def _wait_freezes(self, wait):
@@ -290,10 +292,16 @@ class PipelineMixin:
         """执行单个节点的动作，box 与 run_recognition 的返回值使用同一坐标系。"""
         if reco_detail:
             raise NotImplementedError("不支持依赖序列化识别结果的动作")
-        node = self._maa_defaults | self._pipeline(pipeline_override)[entry]
+        return self._run_action(entry, box, self._pipeline(pipeline_override), {})
+
+    def _run_action(self, entry, box, nodes, counts):
+        node = self._maa_defaults | nodes[entry]
         kind, params = _parts(node, "action", "DoNothing")
         self.sleep(node["pre_delay"] / 1000)
-        success = self._act(kind, params, box) is not False
+        if kind == "Custom":
+            success = self._custom_action(params, box, nodes, counts) is not False
+        else:
+            success = self._act(kind, params, box) is not False
         if wait := node.get("post_wait_freezes"):
             self._wait_freezes(wait)
         self.sleep(node["post_delay"] / 1000)
@@ -301,10 +309,11 @@ class PipelineMixin:
 
     def run_task(self, entry, pipeline_override=None):
         """按 next 顺序在同一帧上选择分支，JumpBack 子流程结束后重新识别父节点的 next。"""
-        nodes = self._pipeline(pipeline_override)
+        return self._run_pipeline(entry, self._pipeline(pipeline_override), {})
+
+    def _run_pipeline(self, entry, nodes, counts):
         parent = {"next": [entry]}
         parents, results = [], []
-        counts = {}
         last_match, repeats = None, 0
 
         def choose():
@@ -341,7 +350,7 @@ class PipelineMixin:
                 parents.append(parent)
             self.logger.info(f"MaaLike {name} {recognition.box}")
             counts[name] = counts.get(name, 0) + 1
-            action = self.run_action(name, recognition.box, pipeline_override=pipeline_override)
+            action = self._run_action(name, recognition.box, nodes, counts)
             if not action.success:
                 raise RuntimeError(f"{name} 执行动作失败")
             results.append(NodeDetail(name, recognition, action))
