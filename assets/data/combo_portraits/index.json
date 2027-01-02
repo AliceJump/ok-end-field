@@ -2,11 +2,11 @@
   "schema_version": 1,
   "atlas": "portraits.png",
   "tile_size": 154,
-  "atlas_sha256": "daf2a3a9ae8fac8ec54ff14d37dbcbd13937026ee4cb68cf5ecc96b818a7241f",
+  "atlas_sha256": "a3b0952bfe132730501aa55d29ac006a35bc990bf8878ad7034387c003cced71",
   "capture": "20261125-current-client-vfs5",
   "character_count": 35,
   "characters_sha256": "fc030a9c765fefcb41557835c7ac5211f2fa0b56673016c33efc81426f95c07c",
-  "bindings_sha256": "9b056fcdafcba21f4d5c1b0b50f344ae1b5bcb3e74879d579eb13365d3eda713",
+  "bindings_sha256": "6aeeafa9819637ed9547f3668cb882a56031c0966e1569a4711aee0ddabb06b1",
   "portraits": [
     {
       "native_id": "chr_0002_endminm",
@@ -637,8 +637,11 @@
     },
     {
       "native_id": "chr_0037_minghe",
-      "character": null,
+      "character": "明河",
       "aliases": [
+        "minghe",
+        "明河",
+        "夜明河",
         "chr_0037_minghe"
       ],
       "tile": [
@@ -708,6 +711,44 @@
       "source_png_sha256": "1b80da1510fa04da6f75aa904ad3f8c509e4a8029c61f899abc80870eafa0a6a",
       "source_bundle_sha256": "bfea0f527c56a30ce70d364714ca1cafc179487fe3e783b884eaa00d7fd90ca4",
       "vfs_path_hash": 438261990624019899
+    },
+    {
+      "native_id": "chr_0041_warfarin",
+      "character": "华法琳",
+      "aliases": [
+        "warfarin",
+        "华法琳",
+        "chr_0041_warfarin"
+      ],
+      "tile": [
+        308,
+        1078,
+        154,
+        154
+      ],
+      "asset_path": "Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_chr_0041_warfarin.png",
+      "source_png_sha256": "c7ca0321fe79c2507468f85b7dedb7fdd1b664b61ca708170545b0a4c0981a6d",
+      "source_bundle_sha256": "bfea0f527c56a30ce70d364714ca1cafc179487fe3e783b884eaa00d7fd90ca4",
+      "vfs_path_hash": 477001273806963656
+    },
+    {
+      "native_id": "chr_0042_namtch",
+      "character": "南契",
+      "aliases": [
+        "namtch",
+        "南契",
+        "chr_0042_namtch"
+      ],
+      "tile": [
+        462,
+        1078,
+        154,
+        154
+      ],
+      "asset_path": "Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_chr_0042_namtch.png",
+      "source_png_sha256": "5db5903eb52dd29c3c591eda1f5584b03cb48b1874c8565adf4899fafa710113",
+      "source_bundle_sha256": "bfea0f527c56a30ce70d364714ca1cafc179487fe3e783b884eaa00d7fd90ca4",
+      "vfs_path_hash": 888841363970562532
     }
   ],
   "scope": "round portrait identity only; not castability, timer, hit or release confirmation"
