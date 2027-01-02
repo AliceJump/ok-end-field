@@ -41,6 +41,15 @@ def iter_daily_finally_candidates(base_name: str):
         index += 1
 
 
+def _format_elapsed_time(seconds: float) -> str:
+    """不足一小时显示分秒，满一小时显示时分秒。"""
+    hours, remainder = divmod(max(0, int(seconds)), 3600)
+    minutes, seconds = divmod(remainder, 60)
+    if hours:
+        return f"{hours:02d}:{minutes:02d}:{seconds:02d}"
+    return f"{minutes:02d}:{seconds:02d}"
+
+
 def create_task_summary_report(task, base_dir: Path, summary_info: dict, keep_days: int = 7) -> Path:
     """创建任务执行情况汇总文件（自动读取任务名和软件名构建目录）。
 
@@ -83,6 +92,7 @@ def create_task_summary_report(task, base_dir: Path, summary_info: dict, keep_da
     actual_repeat_total = summary_info.get("actual_repeat_total", 0)
     per_round = summary_info.get("per_round")
     status = summary_info.get("status", "")
+    elapsed_seconds = summary_info.get("elapsed_seconds")
     exception_text = summary_info.get("exception", "")
     current_task = summary_info.get("current_task", "")
     failure_details = summary_info.get("failure_details") or {}
@@ -91,9 +101,11 @@ def create_task_summary_report(task, base_dir: Path, summary_info: dict, keep_da
         f"{_tr(task_name)}{_tr('执行情况汇总')} - {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}",
         "=" * 50,
         _tr("执行状态: {status}").format(status=_tr(status) if status else _tr("未知")),
-        _tr("执行轮数: {rounds}").format(rounds=actual_repeat_total),
-        "",
     ]
+
+    if elapsed_seconds is not None:
+        lines.append(_tr("运行耗时: {duration}").format(duration=_format_elapsed_time(elapsed_seconds)))
+    lines.extend([_tr("执行轮数: {rounds}").format(rounds=actual_repeat_total), ""])
 
     if exception_text:
         lines.extend(

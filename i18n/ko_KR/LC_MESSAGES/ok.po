@@ -3800,3 +3800,6 @@ msgstr "입력 확인"
 
 msgid "取消"
 msgstr "취소"
+
+msgid "运行耗时: {duration}"
+msgstr "실행 시간: {duration}"
