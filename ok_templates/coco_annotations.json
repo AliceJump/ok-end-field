@@ -222,15 +222,6 @@
     {
       "license": 0,
       "url": null,
-      "file_name": "Windows Graphics Capture_1920x1080_1770919187775.0085_original.png",
-      "height": 1080,
-      "width": 1920,
-      "date_captured": null,
-      "id": 48
-    },
-    {
-      "license": 0,
-      "url": null,
       "file_name": "Windows Graphics Capture_1920x1080_1770919195152.9165_original.png",
       "height": 1080,
       "width": 1920,
@@ -366,15 +357,6 @@
     {
       "license": 0,
       "url": null,
-      "file_name": "Windows Graphics Capture_1920x1080_1773112173802.69_original.png",
-      "height": 1080,
-      "width": 1920,
-      "date_captured": null,
-      "id": 80
-    },
-    {
-      "license": 0,
-      "url": null,
       "file_name": "Windows Graphics Capture_1920x1080_1773207461020.1726_original.png",
       "height": 1080,
       "width": 1920,
@@ -429,29 +411,11 @@
     {
       "license": 0,
       "url": null,
-      "file_name": "Windows Graphics Capture_1920x1080_1773583378504.349_original.png",
-      "height": 1080,
-      "width": 1920,
-      "date_captured": null,
-      "id": 94
-    },
-    {
-      "license": 0,
-      "url": null,
       "file_name": "Windows Graphics Capture_1920x1080_1773705622758.0596_original.png",
       "height": 1080,
       "width": 1920,
       "date_captured": null,
       "id": 96
-    },
-    {
-      "license": 0,
-      "url": null,
-      "file_name": "Windows Graphics Capture_1920x1080_1774762137596.4102_original.png",
-      "height": 1080,
-      "width": 1920,
-      "date_captured": null,
-      "id": 98
     },
     {
       "license": 0,
@@ -775,12 +739,6 @@
       "height": 1080
     },
     {
-      "id": 168,
-      "file_name": "26.png",
-      "width": 1920,
-      "height": 1080
-    },
-    {
       "id": 169,
       "file_name": "34.png",
       "width": 1920,
@@ -911,12 +869,6 @@
       "file_name": "61.png",
       "width": 1920,
       "height": 1080
-    },
-    {
-      "id": 194,
-      "file_name": "63.png",
-      "width": 2560,
-      "height": 1440
     },
     {
       "id": 196,
@@ -1153,12 +1105,6 @@
       "height": 1080
     },
     {
-      "id": 238,
-      "file_name": "screenshot_20261015_144313.png",
-      "width": 1920,
-      "height": 1080
-    },
-    {
       "id": 240,
       "file_name": "screenshot_20261015_144634.png",
       "width": 1920,
@@ -1265,12 +1211,6 @@
       "file_name": "wiki_home.png",
       "width": 1920,
       "height": 1080
-    },
-    {
-      "id": 257,
-      "file_name": "contact_mimino_kay_purrchena.png",
-      "width": 1600,
-      "height": 900
     },
     {
       "id": 258,

@@ -51,13 +51,13 @@ class TestEssenceImageFeatures(unittest.TestCase):
         self.assertCountEqual(expected, [path.name for path in folder.glob("*.png")])
 
     def test_contact_portraits_match_liaison_cards(self):
-        for filename, name, center_x in (
-            ("Windows Graphics Capture_1920x1080_1770919195152.9165_original.png", "xaihi", 900),
-            ("contact_mimino_kay_purrchena.png", "kay", 1193),
-            ("contact_mimino_kay_purrchena.png", "purrchena", 1306),
+        path = ROOT / "ok_templates" / "Windows Graphics Capture_1920x1080_1770919195152.9165_original.png"
+        original = cv2.imdecode(np.fromfile(path, np.uint8), cv2.IMREAD_COLOR)
+        for name, frame, center_x in (
+            ("xaihi", original, 900),
+            ("snowshine", cv2.resize(original, (1600, 900), interpolation=cv2.INTER_AREA), 850),
         ):
             with self.subTest(name=name):
-                frame = cv2.imdecode(np.fromfile(ROOT / "ok_templates" / filename, np.uint8), cv2.IMREAD_COLOR)
                 matches = []
                 for template in contact_portraits(name, frame.shape[0]):
                     scores = cv2.matchTemplate(frame, template, cv2.TM_CCOEFF_NORMED)
