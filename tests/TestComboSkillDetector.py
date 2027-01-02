@@ -120,6 +120,8 @@ class TestComboSkillDetector(unittest.TestCase):
         self.assertEqual(set(bank.portraits), {path.stem for path in PORTRAITS.glob("*.png")})
         for key, row in catalog.items():
             with self.subTest(character=key):
+                if key != "endministrator":
+                    self.assertEqual(len(bank.aliases[row["en"]]), 1)
                 self.assertTrue(bank.candidates([key]))
                 self.assertEqual(bank.candidates([key]), bank.candidates([row["zh"]]))
         self.assertEqual(set(bank.candidates(["管理员"])), {"chr_0002_endminm", "chr_0003_endminf"})

@@ -7,8 +7,8 @@ import numpy as np
 from ok.feature.FeatureSet import FeatureSet, crop_filename
 
 from src.config import config
+from src.data.characters_utils import contact_portraits
 from src.data.FeatureList import FeatureList
-from src.image.contact_portrait import contact_portraits
 
 ROOT = Path(__file__).resolve().parents[1]
 

@@ -21,9 +21,12 @@ import random
 
 from src.core.learning.policy import learning_epoch
 from src.data.characters import characters
-from src.data.characters_utils import get_contact_list_with_feature_list, get_localized_name_by_canonical
+from src.data.characters_utils import (
+    contact_portraits,
+    get_contact_list_with_feature_list,
+    get_localized_name_by_canonical,
+)
 from src.data.FeatureList import FeatureList as fL
-from src.image.contact_portrait import contact_portraits
 from src.tasks.mixin.common import LiaisonResult, build_name_patterns
 from src.tasks.mixin.workflow_learning import liaison_entry_after_transfer, liaison_entry_after_walk
 from src.tasks.navigation.mixin.navigation_mixin import NavigationMixin
