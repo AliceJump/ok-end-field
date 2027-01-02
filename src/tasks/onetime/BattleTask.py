@@ -135,7 +135,7 @@ class BattleTask(Common, MapMixin, ZipLineMixin, BattleMixin):
                 self.CFG_STAGE_REWARD_TIER: (
                     "用于『干员经验/干员进阶/技能提升/武器进阶』的奖励档位选择。\n"
                     "保持当前：不切换。\n"
-                    "低阶选择奖励组 B，高阶选择奖励组 A。"
+                    "低阶/高阶：点击『前往』后自动打开『切换奖励』并切换。"
                 ),
                 "仅站桩": (
                     "若启用，则开始挑战后角色原地不动（不输出），\n"
@@ -984,8 +984,8 @@ class BattleTask(Common, MapMixin, ZipLineMixin, BattleMixin):
         if not self.wait_click_ocr(
             match=self.lang.daily_battle_mixin.k_a6ee3a67, box=self.box.bottom_right, time_out=6
         ):
-            self.log_info(f"{self.battle_ctx.stage_name} 未识别到『切换奖励』，停止入场")
-            return False
+            self.log_info(f"{self.battle_ctx.stage_name} 未识别到『切换奖励』，跳过奖励档位切换")
+            return True
         self.wait_ui_stable(refresh_interval=0.5)
         current_tier = self._get_current_stage_reward_tier()
         if current_tier == target_tier:
@@ -1005,8 +1005,7 @@ class BattleTask(Common, MapMixin, ZipLineMixin, BattleMixin):
             if valid_candidates:
                 self.click(valid_candidates[0])
             else:
-                self.log_info(f"{self.battle_ctx.stage_name} 未识别到{target_tier}对应按钮，停止入场")
-                return False
+                self.log_info(f"{self.battle_ctx.stage_name} 未识别到{target_tier}对应按钮，保持当前档位")
 
         if not self.safe_back(feature=fL.double_ticket, time_out=10, once_time_out=1):
             self.log_info("切换奖励档位后未返回到『进入』界面")
