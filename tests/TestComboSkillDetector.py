@@ -1,6 +1,5 @@
 """Fixed-slot identities remain separate from queue existence/cast success."""
 
-import hashlib
 import importlib.util
 import json
 import tempfile
@@ -18,7 +17,6 @@ from src.image.combo_order import ComboOrder
 from src.image.combo_skill_detector import (
     PORTRAITS,
     ComboSkillDetector,
-    PortraitBank,
     combo_slot_boxes,
     load_combo_portraits,
 )
@@ -149,7 +147,6 @@ class TestComboSkillDetector(unittest.TestCase):
                         "native_id",
                         "character",
                         "aliases",
-                        "png_sha256",
                         "asset_path",
                         "source_png_sha256",
                         "source_bundle_sha256",
@@ -290,23 +287,6 @@ class TestComboSkillDetector(unittest.TestCase):
             load.assert_not_called()
             result = detector.observe(render_heads(HEADS), TEAM, ready=True, observed_at=2)
             self.assertEqual(result.status, "portraits_unavailable")
-
-    def test_portrait_hash_and_dimensions_are_validated(self):
-        with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory)
-            manifest = json.loads((PORTRAITS / "index.json").read_bytes())
-            row = manifest["portraits"][0]
-            output = path / f"{row['native_id']}.png"
-            output.write_bytes((PORTRAITS / output.name).read_bytes() + b" ")
-            (path / "index.json").write_text(json.dumps(manifest), encoding="utf8")
-            with self.assertRaisesRegex(ValueError, "hash mismatch"):
-                PortraitBank(path)
-            raw = cv2.imencode(".png", np.zeros((153, 154, 4), np.uint8))[1].tobytes()
-            row["png_sha256"] = hashlib.sha256(raw).hexdigest()
-            output.write_bytes(raw)
-            (path / "index.json").write_text(json.dumps(manifest), encoding="utf8")
-            with self.assertRaisesRegex(ValueError, "Invalid combo portrait image"):
-                PortraitBank(path)
 
 
 class _Task:

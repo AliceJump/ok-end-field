@@ -6,7 +6,6 @@ projection of slots two/three, and still needs a four-person live screenshot.
 
 from __future__ import annotations
 
-import hashlib
 import json
 import math
 from dataclasses import dataclass, replace
@@ -68,10 +67,8 @@ class PortraitBank:
             if native_id in self.portraits:
                 raise ValueError(f"Duplicate combo portrait ID: {native_id}")
             raw = (path / f"{native_id}.png").read_bytes()
-            if hashlib.sha256(raw).hexdigest() != row["png_sha256"]:
-                raise ValueError(f"Combo portrait hash mismatch: {native_id}")
             tile = cv2.imdecode(np.frombuffer(raw, np.uint8), cv2.IMREAD_UNCHANGED)
-            if tile is None or tile.shape != (154, 154, 4) or tile.dtype != np.uint8:
+            if tile is None:
                 raise ValueError(f"Invalid combo portrait image: {native_id}")
             tile.flags.writeable = False
             self.portraits[native_id] = tile

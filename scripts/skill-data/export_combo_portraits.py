@@ -123,11 +123,8 @@ def export(source: Path, destination: Path):
     if not set(owners) <= portraits.keys():
         raise ValueError("Current character portraits are missing")
     destination.mkdir(parents=True, exist_ok=True)
-    for row in records:
-        native_id = row["native_id"]
-        output = contained_file(destination, f"{native_id}.png")
-        portraits[native_id].save(output)
-        row["png_sha256"] = hashlib.sha256(output.read_bytes()).hexdigest()
+    for native_id, portrait in portraits.items():
+        portrait.save(contained_file(destination, f"{native_id}.png"))
     manifest = {
         "schema_version": 2,
         "capture": "20261125-current-client-vfs5",
