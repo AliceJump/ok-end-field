@@ -164,7 +164,7 @@ class DailyBattleMixinModule(_LangModuleBaseT):
     """索引"""
 
     k_a6ee3a67: re.Pattern[str]
-    """自选"""
+    """切换奖励"""
 
     k_4cc61900: re.Pattern[str]
     """触碰"""

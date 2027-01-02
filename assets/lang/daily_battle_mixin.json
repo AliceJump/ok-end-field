@@ -265,46 +265,46 @@
   },
   "k_a6ee3a67": {
     "zh_CN": {
-      "pattern": "自选"
+      "pattern": "切换奖励"
     },
     "zh_TW": {
-      "pattern": "自選"
+      "pattern": "切換獎勵"
     },
     "en_US": {
-      "pattern": "Options"
+      "pattern": "Switch Rewards"
     },
     "ja_JP": {
-      "pattern": "選択"
+      "pattern": "報酬切替"
     },
     "ko_KR": {
-      "pattern": "자유 선택"
+      "pattern": "보상 전환"
     },
     "es_ES": {
-      "pattern": "Opciones"
+      "pattern": "Cambiar recompensas"
     },
     "pt_BR": {
-      "pattern": "Opções"
+      "pattern": "Trocar Recompensas"
     },
     "de_DE": {
-      "pattern": "Optionen"
+      "pattern": "Belohnungen wechseln"
     },
     "fr_FR": {
-      "pattern": "Options"
+      "pattern": "Changer de récompenses"
     },
     "id_ID": {
-      "pattern": "Opsi"
+      "pattern": "Ganti Imbalan"
     },
     "it_IT": {
-      "pattern": "Opzioni"
+      "pattern": "Cambia ricompense"
     },
     "ru_RU": {
-      "pattern": "Варианты"
+      "pattern": "Сменить награды"
     },
     "th_TH": {
-      "pattern": "ตัวเลือก"
+      "pattern": "เปลี่ยน​รางวัล"
     },
     "vi_VN": {
-      "pattern": "Tùy Chọn"
+      "pattern": "Chuyển sang Phần Thưởng"
     }
   },
   "k_4cc61900": {

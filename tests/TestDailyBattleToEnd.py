@@ -109,6 +109,16 @@ def _make_impl(task):
 
 
 class TestDailyBattleToEnd(unittest.TestCase):
+    def test_reward_tier_order(self):
+        task = _ToEndTaskHarness()
+        task.box = SimpleNamespace(top="top", bottom="bottom")
+        task.lang.daily_battle_mixin.k_25e74dce = "当前"
+        task.REWARD_TIER_HIGH = BattleTask.REWARD_TIER_HIGH
+        task.REWARD_TIER_LOW = BattleTask.REWARD_TIER_LOW
+        for row, tier in [("top", "高阶"), ("bottom", "低阶")]:
+            task.wait_ocr = Mock(side_effect=lambda box, row=row, **kwargs: box == row)
+            self.assertEqual(BattleTask._get_current_stage_reward_tier(task), tier)
+
     def test_double_claim_uses_selected_multiplier_and_keeps_last_single_run(self):
         for stamina, permit, expected, clicks in [
             (120, True, 40, [1, 2]),
