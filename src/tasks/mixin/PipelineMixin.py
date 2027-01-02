@@ -1,4 +1,4 @@
-"""用当前 ok-ef 任务执行 MaaEnd 风格的 Pipeline 子集。所有识别框均使用 720p 坐标。"""
+"""用当前 ok-ef 任务执行 MaaFramework 的 Pipeline 协议子集。所有识别框均使用 720p 坐标。"""
 
 import re
 from functools import cached_property
@@ -52,7 +52,7 @@ class TaskDetail(NamedTuple):
 
 
 def _parts(node, key, default):
-    # MaaEnd 混用了扁平写法和 {"type": ..., "param": {...}} 写法。
+    # 兼容扁平写法和 {"type": ..., "param": {...}} 写法。
     value = node.get(key, default)
     if isinstance(value, str):
         return value, node
@@ -96,7 +96,7 @@ def _color_matches(frame, roi, params):
     ]
 
 
-class MaaLikeMixin:
+class PipelineMixin:
     """仅解释受信任的本地资源，截图、OCR、动作和暂停均由宿主任务管理。"""
 
     @cached_property
@@ -250,18 +250,13 @@ class MaaLikeMixin:
         x, y, w, h = (v + d for v, d in zip(box, params.get("target_offset", (0, 0, 0, 0)), strict=True))
         if kind == "Click":
             return self.click(*self._point(x + w / 2, y + h / 2))
-        if kind == "Custom" and params["custom_action"] == "SceneManagerMenuListClickItemAction":
-            # MaaEnd 的菜单点位取文字上边中点再上移 15px，点到图标上。
-            return self.click(*self._point(x + w / 2, y - 15))
-        if kind == "Custom" and params["custom_action"] == "AutoAltClickAction":
-            point = self._point(x + w / 2, y + h / 2)
-            try:
-                return self.click_with_alt(*point)
-            except Exception:
-                # 中途停止时任务层已禁用，仍须释放刚按下的 Alt。
-                self.executor.interaction.send_key_up("alt")
-                raise
-        raise NotImplementedError(f"不支持的动作 {params.get('custom_action', kind)}")
+        if kind == "Custom":
+            return self._custom_action(params, (x, y, w, h))
+        raise NotImplementedError(f"不支持的动作 {kind}")
+
+    def _custom_action(self, params, box):
+        """由子类实现自定义动作，box 已应用 target_offset。"""
+        raise NotImplementedError(f"不支持的动作 {params['custom_action']}")
 
     def _wait_freezes(self, wait):
         """按 Pipeline 的毫秒参数比较目标区域，超时只结束等待。"""

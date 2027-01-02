@@ -6,7 +6,8 @@ import numpy as np
 from ok.feature.Box import Box
 from ok.task.exceptions import TaskDisabledException
 
-from src.tasks.mixin.MaaLikeMixin import RESOURCE_DIR, MaaLikeMixin
+from src.tasks.mixin.CustomPipelineMixin import CustomPipelineMixin
+from src.tasks.mixin.PipelineMixin import RESOURCE_DIR, PipelineMixin
 
 
 def screen(icon=None, x=1210, y=6):
@@ -27,7 +28,7 @@ def badge(frame, x, y):
     cv2.circle(frame, (x, y), 6, (0, 119, 255), -1)
 
 
-class ReplayTask(MaaLikeMixin, Mock):
+class ReplayTask(CustomPipelineMixin, Mock):
     """用模拟的宿主输入回放百科页面。"""
 
 
@@ -197,6 +198,12 @@ class TestReadWikiTask(unittest.TestCase):
             self.host.run_task("WikiReadAll")
         self.host.click.assert_not_called()
         self.host.click_with_alt.assert_not_called()
+
+    def test_pipeline_without_extensions_rejects_menu_action(self):
+        host = PipelineMixin()
+        host.sleep = Mock()
+        with self.assertRaisesRegex(NotImplementedError, "AutoAltClickAction"):
+            host.run_action("SceneEnterMenuWiki", (1215, 19, 51, 42))
 
     def test_cancel_during_alt_click_releases_key(self):
         self.host.click_with_alt.side_effect = TaskDisabledException()
