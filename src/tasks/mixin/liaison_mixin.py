@@ -21,7 +21,11 @@ import random
 
 from src.core.learning.policy import learning_epoch
 from src.data.characters import characters
-from src.data.characters_utils import get_contact_list_with_feature_list, get_localized_name_by_canonical
+from src.data.characters_utils import (
+    contact_portraits,
+    get_contact_list_with_feature_list,
+    get_localized_name_by_canonical,
+)
 from src.data.FeatureList import FeatureList as fL
 from src.tasks.mixin.common import LiaisonResult, build_name_patterns
 from src.tasks.mixin.workflow_learning import liaison_entry_after_transfer, liaison_entry_after_walk
@@ -265,6 +269,13 @@ class LiaisonMixin(NavigationMixin):
             found_special_callback=special_chat_detect,
         )
 
+    def _find_contact_portrait(self, feature_name, box, threshold=0):
+        """在指定区域识别联络卡头像，沿用任务的匹配阈值。"""
+        for template in contact_portraits(feature_name.removeprefix("contact_"), self.height):
+            if found := self.find_one(feature_name, box=box, threshold=threshold, template=template):
+                return found
+        return None
+
     def _resolve_contact_feature_name(self, target_name: str | None) -> str | None:
         if not target_name:
             return None
@@ -327,7 +338,7 @@ class LiaisonMixin(NavigationMixin):
             for _ in range(3):
                 self.next_frame()
 
-                found = self.find_one(feature=target_feature_name, box=search_char_box, threshold=0.7)
+                found = self._find_contact_portrait(target_feature_name, box=search_char_box, threshold=0.7)
 
                 if found:
                     result[target_feature_name] = found
@@ -351,7 +362,7 @@ class LiaisonMixin(NavigationMixin):
 
                     self.next_frame()
 
-                    found = self.find_one(feature=other_feature, box=search_char_box, threshold=0.7)
+                    found = self._find_contact_portrait(other_feature, box=search_char_box, threshold=0.7)
 
                     if found:
                         other_results[other_feature] = found

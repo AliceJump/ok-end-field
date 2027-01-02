@@ -457,7 +457,7 @@ class RuntimeMixin:
             mask_function = self.make_hsv_isolator(hR.WHITE, invert=False)
         if isinstance(feature_name, (list, tuple)):
             feature_name = [self.get_feature_by_resolution(name) for name in feature_name]
-        else:
+        elif template is None:
             feature_name = self.get_feature_by_resolution(feature_name)
         result = super().find_feature(
             feature_name,

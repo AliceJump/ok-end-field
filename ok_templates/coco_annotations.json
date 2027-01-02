@@ -1296,19 +1296,6 @@
       "segmentation": []
     },
     {
-      "id": 1,
-      "image_id": 98,
-      "category_id": 92,
-      "bbox": [
-        1412,
-        317,
-        60,
-        64
-      ],
-      "area": 3840,
-      "iscrowd": 0
-    },
-    {
       "id": 2,
       "image_id": 2,
       "category_id": 77,
@@ -1322,19 +1309,6 @@
       "iscrowd": 0,
       "ignore": 0,
       "segmentation": []
-    },
-    {
-      "id": 3,
-      "image_id": 94,
-      "category_id": 133,
-      "bbox": [
-        1413,
-        317,
-        60,
-        64
-      ],
-      "area": 3840,
-      "iscrowd": 0
     },
     {
       "id": 4,
@@ -1352,19 +1326,6 @@
       "segmentation": []
     },
     {
-      "id": 5,
-      "image_id": 94,
-      "category_id": 107,
-      "bbox": [
-        1004,
-        317,
-        61,
-        63
-      ],
-      "area": 3843,
-      "iscrowd": 0
-    },
-    {
       "id": 6,
       "image_id": 6,
       "category_id": 85,
@@ -1380,19 +1341,6 @@
       "segmentation": []
     },
     {
-      "id": 7,
-      "image_id": 80,
-      "category_id": 63,
-      "bbox": [
-        1276,
-        318,
-        61,
-        64
-      ],
-      "area": 3904,
-      "iscrowd": 0
-    },
-    {
       "id": 8,
       "image_id": 8,
       "category_id": 78,
@@ -1406,19 +1354,6 @@
       "iscrowd": 0,
       "ignore": 0,
       "segmentation": []
-    },
-    {
-      "id": 9,
-      "image_id": 50,
-      "category_id": 132,
-      "bbox": [
-        870,
-        342,
-        60,
-        62
-      ],
-      "area": 3720,
-      "iscrowd": 0
     },
     {
       "id": 10,
@@ -1451,32 +1386,6 @@
       "segmentation": []
     },
     {
-      "id": 12,
-      "image_id": 50,
-      "category_id": 104,
-      "bbox": [
-        1004,
-        342,
-        61,
-        63
-      ],
-      "area": 3843,
-      "iscrowd": 0
-    },
-    {
-      "id": 13,
-      "image_id": 50,
-      "category_id": 4,
-      "bbox": [
-        1139,
-        341,
-        63,
-        64
-      ],
-      "area": 4032,
-      "iscrowd": 0
-    },
-    {
       "id": 14,
       "image_id": 12,
       "category_id": 79,
@@ -1490,19 +1399,6 @@
       "iscrowd": 0,
       "ignore": 0,
       "segmentation": []
-    },
-    {
-      "id": 15,
-      "image_id": 50,
-      "category_id": 50,
-      "bbox": [
-        1277,
-        342,
-        61,
-        63
-      ],
-      "area": 3843,
-      "iscrowd": 0
     },
     {
       "id": 16,
@@ -1520,19 +1416,6 @@
       "segmentation": []
     },
     {
-      "id": 17,
-      "image_id": 50,
-      "category_id": 3,
-      "bbox": [
-        1413,
-        343,
-        61,
-        63
-      ],
-      "area": 3843,
-      "iscrowd": 0
-    },
-    {
       "id": 18,
       "image_id": 16,
       "category_id": 83,
@@ -1546,19 +1429,6 @@
       "iscrowd": 0,
       "ignore": 0,
       "segmentation": []
-    },
-    {
-      "id": 19,
-      "image_id": 50,
-      "category_id": 49,
-      "bbox": [
-        869,
-        535,
-        60,
-        63
-      ],
-      "area": 3780,
-      "iscrowd": 0
     },
     {
       "id": 20,
@@ -1584,32 +1454,6 @@
         23
       ],
       "area": 1219,
-      "iscrowd": 0
-    },
-    {
-      "id": 22,
-      "image_id": 50,
-      "category_id": 1,
-      "bbox": [
-        1004,
-        534,
-        60,
-        64
-      ],
-      "area": 3840,
-      "iscrowd": 0
-    },
-    {
-      "id": 23,
-      "image_id": 48,
-      "category_id": 37,
-      "bbox": [
-        842,
-        356,
-        107,
-        26
-      ],
-      "area": 2782,
       "iscrowd": 0
     },
     {
@@ -1643,32 +1487,6 @@
       "segmentation": []
     },
     {
-      "id": 26,
-      "image_id": 48,
-      "category_id": 86,
-      "bbox": [
-        1003,
-        318,
-        61,
-        63
-      ],
-      "area": 3843,
-      "iscrowd": 0
-    },
-    {
-      "id": 27,
-      "image_id": 48,
-      "category_id": 55,
-      "bbox": [
-        1239,
-        355,
-        109,
-        32
-      ],
-      "area": 3488,
-      "iscrowd": 0
-    },
-    {
       "id": 28,
       "image_id": 22,
       "category_id": 75,
@@ -1684,19 +1502,6 @@
       "segmentation": []
     },
     {
-      "id": 29,
-      "image_id": 48,
-      "category_id": 65,
-      "bbox": [
-        1128,
-        355,
-        85,
-        26
-      ],
-      "area": 2210,
-      "iscrowd": 0
-    },
-    {
       "id": 30,
       "image_id": 24,
       "category_id": 6,
@@ -1707,19 +1512,6 @@
         56
       ],
       "area": 3360,
-      "iscrowd": 0
-    },
-    {
-      "id": 31,
-      "image_id": 48,
-      "category_id": 64,
-      "bbox": [
-        1413,
-        317,
-        60,
-        64
-      ],
-      "area": 3840,
       "iscrowd": 0
     },
     {
@@ -1753,32 +1545,6 @@
       "segmentation": []
     },
     {
-      "id": 34,
-      "image_id": 48,
-      "category_id": 5,
-      "bbox": [
-        1548,
-        316,
-        61,
-        63
-      ],
-      "area": 3843,
-      "iscrowd": 0
-    },
-    {
-      "id": 35,
-      "image_id": 48,
-      "category_id": 7,
-      "bbox": [
-        868,
-        510,
-        61,
-        63
-      ],
-      "area": 3843,
-      "iscrowd": 0
-    },
-    {
       "id": 36,
       "image_id": 28,
       "category_id": 17,
@@ -1792,19 +1558,6 @@
       "iscrowd": 0,
       "ignore": 0,
       "segmentation": []
-    },
-    {
-      "id": 37,
-      "image_id": 48,
-      "category_id": 2,
-      "bbox": [
-        1005,
-        510,
-        61,
-        63
-      ],
-      "area": 3843,
-      "iscrowd": 0
     },
     {
       "id": 38,
@@ -1822,19 +1575,6 @@
       "segmentation": []
     },
     {
-      "id": 39,
-      "image_id": 48,
-      "category_id": 28,
-      "bbox": [
-        1142,
-        509,
-        60,
-        64
-      ],
-      "area": 3840,
-      "iscrowd": 0
-    },
-    {
       "id": 40,
       "image_id": 32,
       "category_id": 13,
@@ -1850,19 +1590,6 @@
       "segmentation": []
     },
     {
-      "id": 41,
-      "image_id": 48,
-      "category_id": 118,
-      "bbox": [
-        1271,
-        497,
-        73,
-        79
-      ],
-      "area": 5767,
-      "iscrowd": 0
-    },
-    {
       "id": 42,
       "image_id": 34,
       "category_id": 11,
@@ -1876,19 +1603,6 @@
       "iscrowd": 0,
       "ignore": 0,
       "segmentation": []
-    },
-    {
-      "id": 43,
-      "image_id": 48,
-      "category_id": 15,
-      "bbox": [
-        1412,
-        510,
-        61,
-        64
-      ],
-      "area": 3904,
-      "iscrowd": 0
     },
     {
       "id": 44,
@@ -1996,19 +1710,6 @@
       "segmentation": []
     },
     {
-      "id": 51,
-      "image_id": 48,
-      "category_id": 81,
-      "bbox": [
-        1547,
-        510,
-        63,
-        64
-      ],
-      "area": 4032,
-      "iscrowd": 0
-    },
-    {
       "id": 52,
       "image_id": 146,
       "category_id": 134,
@@ -2071,19 +1772,6 @@
         47
       ],
       "area": 5922,
-      "iscrowd": 0
-    },
-    {
-      "id": 57,
-      "image_id": 151,
-      "category_id": 139,
-      "bbox": [
-        1540,
-        303,
-        74,
-        80
-      ],
-      "area": 5920,
       "iscrowd": 0
     },
     {
@@ -3636,19 +3324,6 @@
       "segmentation": []
     },
     {
-      "id": 173,
-      "image_id": 194,
-      "category_id": 269,
-      "bbox": [
-        1700,
-        456,
-        83,
-        84
-      ],
-      "area": 6972,
-      "iscrowd": 0
-    },
-    {
       "id": 174,
       "image_id": 108,
       "category_id": 130,
@@ -3674,19 +3349,6 @@
         37
       ],
       "area": 1332,
-      "iscrowd": 0
-    },
-    {
-      "id": 176,
-      "image_id": 194,
-      "category_id": 270,
-      "bbox": [
-        1521,
-        713,
-        83,
-        85
-      ],
-      "area": 7055,
       "iscrowd": 0
     },
     {
@@ -4048,58 +3710,6 @@
         23
       ],
       "area": 529,
-      "iscrowd": 0
-    },
-    {
-      "id": 204,
-      "image_id": 168,
-      "category_id": 230,
-      "bbox": [
-        1005,
-        354,
-        61,
-        53
-      ],
-      "area": 3233,
-      "iscrowd": 0
-    },
-    {
-      "id": 205,
-      "image_id": 168,
-      "category_id": 231,
-      "bbox": [
-        1139,
-        342,
-        63,
-        64
-      ],
-      "area": 4032,
-      "iscrowd": 0
-    },
-    {
-      "id": 206,
-      "image_id": 168,
-      "category_id": 232,
-      "bbox": [
-        1276,
-        342,
-        61,
-        63
-      ],
-      "area": 3843,
-      "iscrowd": 0
-    },
-    {
-      "id": 207,
-      "image_id": 168,
-      "category_id": 233,
-      "bbox": [
-        1139,
-        534,
-        61,
-        63
-      ],
-      "area": 3843,
       "iscrowd": 0
     },
     {
@@ -5232,19 +4842,6 @@
       "iscrowd": 0
     },
     {
-      "id": 312,
-      "image_id": 238,
-      "category_id": 286,
-      "bbox": [
-        868,
-        523,
-        60,
-        52
-      ],
-      "area": 3120,
-      "iscrowd": 0
-    },
-    {
       "id": 313,
       "image_id": 240,
       "category_id": 288,
@@ -5505,45 +5102,6 @@
       "iscrowd": 0
     },
     {
-      "id": 333,
-      "image_id": 257,
-      "category_id": 311,
-      "bbox": [
-        1035,
-        273,
-        88,
-        48
-      ],
-      "area": 4224,
-      "iscrowd": 0
-    },
-    {
-      "id": 334,
-      "image_id": 257,
-      "category_id": 312,
-      "bbox": [
-        1159,
-        274,
-        68,
-        43
-      ],
-      "area": 2924,
-      "iscrowd": 0
-    },
-    {
-      "id": 335,
-      "image_id": 257,
-      "category_id": 313,
-      "bbox": [
-        1272,
-        274,
-        68,
-        43
-      ],
-      "area": 2924,
-      "iscrowd": 0
-    },
-    {
       "id": 336,
       "image_id": 258,
       "category_id": 314,
@@ -5572,38 +5130,8 @@
   ],
   "categories": [
     {
-      "id": 1,
-      "name": "contact_akekuri",
-      "supercategory": ""
-    },
-    {
-      "id": 2,
-      "name": "contact_alesh",
-      "supercategory": ""
-    },
-    {
-      "id": 3,
-      "name": "contact_antal",
-      "supercategory": ""
-    },
-    {
-      "id": 4,
-      "name": "contact_arclight",
-      "supercategory": ""
-    },
-    {
-      "id": 5,
-      "name": "contact_ardelia",
-      "supercategory": ""
-    },
-    {
       "id": 6,
       "name": "assist_friend",
-      "supercategory": ""
-    },
-    {
-      "id": 7,
-      "name": "contact_avywenna",
       "supercategory": ""
     },
     {
@@ -5639,11 +5167,6 @@
     {
       "id": 14,
       "name": "check_in_close",
-      "supercategory": ""
-    },
-    {
-      "id": 15,
-      "name": "contact_chen_qianyu",
       "supercategory": ""
     },
     {
@@ -5707,11 +5230,6 @@
       "supercategory": ""
     },
     {
-      "id": 28,
-      "name": "contact_da_pan",
-      "supercategory": ""
-    },
-    {
       "id": 29,
       "name": "danger_1_2k",
       "supercategory": ""
@@ -5749,11 +5267,6 @@
     {
       "id": 36,
       "name": "e",
-      "supercategory": ""
-    },
-    {
-      "id": 37,
-      "name": "contact_ember",
       "supercategory": ""
     },
     {
@@ -5812,16 +5325,6 @@
       "supercategory": ""
     },
     {
-      "id": 49,
-      "name": "contact_estella",
-      "supercategory": ""
-    },
-    {
-      "id": 50,
-      "name": "contact_fluorite",
-      "supercategory": ""
-    },
-    {
       "id": 51,
       "name": "friend_chat_icon",
       "supercategory": ""
@@ -5839,11 +5342,6 @@
     {
       "id": 54,
       "name": "gathering_materials_icon",
-      "supercategory": ""
-    },
-    {
-      "id": 55,
-      "name": "contact_gilberta",
       "supercategory": ""
     },
     {
@@ -5879,21 +5377,6 @@
     {
       "id": 62,
       "name": "industrial_equipment_icon",
-      "supercategory": ""
-    },
-    {
-      "id": 63,
-      "name": "contact_laevatain",
-      "supercategory": ""
-    },
-    {
-      "id": 64,
-      "name": "contact_last_rite",
-      "supercategory": ""
-    },
-    {
-      "id": 65,
-      "name": "contact_lifeng",
       "supercategory": ""
     },
     {
@@ -5972,11 +5455,6 @@
       "supercategory": ""
     },
     {
-      "id": 81,
-      "name": "contact_perlica",
-      "supercategory": ""
-    },
-    {
       "id": 82,
       "name": "pick_f",
       "supercategory": ""
@@ -5994,11 +5472,6 @@
     {
       "id": 85,
       "name": "plus_button",
-      "supercategory": ""
-    },
-    {
-      "id": 86,
-      "name": "contact_pogranichnik",
       "supercategory": ""
     },
     {
@@ -6024,11 +5497,6 @@
     {
       "id": 91,
       "name": "reward_ok",
-      "supercategory": ""
-    },
-    {
-      "id": 92,
-      "name": "contact_rossi",
       "supercategory": ""
     },
     {
@@ -6087,11 +5555,6 @@
       "supercategory": ""
     },
     {
-      "id": 104,
-      "name": "contact_snowshine",
-      "supercategory": ""
-    },
-    {
       "id": 105,
       "name": "source_ore",
       "supercategory": ""
@@ -6099,11 +5562,6 @@
     {
       "id": 106,
       "name": "switch_q",
-      "supercategory": ""
-    },
-    {
-      "id": 107,
-      "name": "contact_tangtang",
       "supercategory": ""
     },
     {
@@ -6154,11 +5612,6 @@
     {
       "id": 117,
       "name": "weapon_quota",
-      "supercategory": ""
-    },
-    {
-      "id": 118,
-      "name": "contact_wulfgard",
       "supercategory": ""
     },
     {
@@ -6227,16 +5680,6 @@
       "supercategory": ""
     },
     {
-      "id": 132,
-      "name": "contact_xaihi",
-      "supercategory": ""
-    },
-    {
-      "id": 133,
-      "name": "contact_yvonne",
-      "supercategory": ""
-    },
-    {
       "id": 134,
       "name": "gather_icon_in_map",
       "supercategory": ""
@@ -6259,11 +5702,6 @@
     {
       "id": 138,
       "name": "monthly_card2",
-      "supercategory": ""
-    },
-    {
-      "id": 139,
-      "name": "contact_zhuang_fangyi",
       "supercategory": ""
     },
     {
@@ -6717,26 +6155,6 @@
       "supercategory": ""
     },
     {
-      "id": 230,
-      "name": "contact_liino",
-      "supercategory": ""
-    },
-    {
-      "id": 231,
-      "name": "contact_mi_fu",
-      "supercategory": ""
-    },
-    {
-      "id": 232,
-      "name": "contact_arcane",
-      "supercategory": ""
-    },
-    {
-      "id": 233,
-      "name": "contact_catcher",
-      "supercategory": ""
-    },
-    {
       "id": 234,
       "name": "products_collect_icon",
       "supercategory": ""
@@ -6912,16 +6330,6 @@
       "supercategory": ""
     },
     {
-      "id": 269,
-      "name": "contact_typhoeus",
-      "supercategory": ""
-    },
-    {
-      "id": 270,
-      "name": "contact_camille",
-      "supercategory": ""
-    },
-    {
       "id": 271,
       "name": "pass_task_collect",
       "supercategory": ""
@@ -6994,11 +6402,6 @@
     {
       "id": 285,
       "name": "auto_farmer_on_map",
-      "supercategory": ""
-    },
-    {
-      "id": 286,
-      "name": "contact_si",
       "supercategory": ""
     },
     {
@@ -7119,21 +6522,6 @@
     {
       "id": 310,
       "name": "wiki_exit",
-      "supercategory": ""
-    },
-    {
-      "id": 311,
-      "name": "contact_mimino",
-      "supercategory": ""
-    },
-    {
-      "id": 312,
-      "name": "contact_kay",
-      "supercategory": ""
-    },
-    {
-      "id": 313,
-      "name": "contact_purrchena",
       "supercategory": ""
     },
     {

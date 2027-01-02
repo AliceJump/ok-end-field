@@ -71,12 +71,13 @@ def export(source: Path, destination: Path):
     bindings = {row["path"]: row for row in json.loads(bindings_raw)}
     owners = {}
     store = load_skill_timings()
+    mapped_keys = set(NATIVE_KEYS.values()) | {entry[0] for entry in NAME_ONLY_PORTRAITS.values()}
     for key, row in characters.items():
-        if key in NATIVE_KEYS.values():
+        if key in mapped_keys:
             continue
         profiles = store.profiles(row["zh"], "ult")
         if not profiles:
-            raise ValueError(f"No native character mapping: {key}")
+            raise ValueError(f"No native character mapping for {key}. Register its native ID in NATIVE_KEYS.")
         for profile in profiles:
             native_id = profile.skill_id.split("_ultimate_skill", 1)[0]
             if re.fullmatch(r"chr_\d{4}_[a-z0-9]+", native_id) is None:
@@ -87,11 +88,9 @@ def export(source: Path, destination: Path):
             raise ValueError(f"Unknown native character key: {key}")
         owners[native_id] = (key, characters[key]["zh"])
     for native_id, (key, name, _extra) in NAME_ONLY_PORTRAITS.items():
-        owners[native_id] = (key, name)
+        owners[native_id] = (key, characters[key]["zh"] if key in characters else name)
     portrait_directory = contained_file(source, "media/Texture2D")
     paths = sorted(portrait_directory.glob("icon_round_chr_*.png"))
-    if len(paths) != 39:
-        raise ValueError("Review the portrait capture before changing the 39-image boundary")
     portraits = {}
     records = []
     for path in paths:
@@ -106,7 +105,9 @@ def export(source: Path, destination: Path):
         if native_id in portraits or not re.fullmatch(r"chr_\d{4}_[a-z0-9]+", native_id):
             raise ValueError(f"Invalid combo portrait ID: {native_id}")
         portraits[native_id] = tile
-        key, name = owners.get(native_id, (None, None))
+        if native_id not in owners:
+            raise ValueError(f"Register {native_id} in NATIVE_KEYS or NAME_ONLY_PORTRAITS before export")
+        key, name = owners[native_id]
         extra = NAME_ONLY_PORTRAITS.get(native_id, (None, None, ()))[2]
         aliases = [value for value in (key, name, *extra, native_id) if value]
         records.append(
@@ -120,8 +121,8 @@ def export(source: Path, destination: Path):
                 "vfs_path_hash": binding["hash"],
             }
         )
-    if not set(owners) <= portraits.keys():
-        raise ValueError("Current character portraits are missing")
+    if missing := owners.keys() - portraits.keys():
+        raise ValueError(f"Missing portraits: {sorted(missing)}")
     destination.mkdir(parents=True, exist_ok=True)
     for native_id, portrait in portraits.items():
         portrait.save(contained_file(destination, f"{native_id}.png"))
