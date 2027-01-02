@@ -227,6 +227,25 @@ class TestReadWikiTask(unittest.TestCase):
         self.host.click.assert_not_called()
         self.host.click_with_alt.assert_not_called()
 
+    def test_subtask_resets_only_named_hit_counts_with_parent_overrides(self):
+        self.host.frame = screen()
+        self.host._maa_nodes = {
+            "Start": {"next": ["[JumpBack]Scroll", "[JumpBack]Reset", "End"]},
+            "Scroll": {"max_hit": 1},
+            "Reset": {
+                "max_hit": 1,
+                "action": "Custom",
+                "custom_action": "SubTask",
+                "custom_action_param": {"sub": ["Clear"]},
+            },
+            "Clear": {"action": "Custom", "custom_action": "ClearHitCount"},
+            "End": {},
+        }
+        patch = {"Clear": {"custom_action_param": {"nodes": ["Scroll"]}}}
+        result = self.host.run_task("Start", patch)
+        self.assertEqual([node.name for node in result.nodes], ["Start", "Scroll", "Reset", "Scroll", "End"])
+        self.host.click.assert_not_called()
+
     def test_pipeline_without_extensions_rejects_menu_action(self):
         host = PipelineMixin()
         host.sleep = Mock()
