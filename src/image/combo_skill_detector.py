@@ -9,7 +9,6 @@ from __future__ import annotations
 import hashlib
 import json
 import math
-import re
 from dataclasses import dataclass, replace
 from functools import lru_cache
 from pathlib import Path
@@ -66,8 +65,8 @@ class PortraitBank:
         self.aliases = {}
         for row in manifest["portraits"]:
             native_id = row["native_id"]
-            if native_id in self.portraits or not re.fullmatch(r"chr_\d{4}_[a-z0-9]+", native_id):
-                raise ValueError(f"Invalid combo portrait ID: {native_id}")
+            if native_id in self.portraits:
+                raise ValueError(f"Duplicate combo portrait ID: {native_id}")
             raw = (path / f"{native_id}.png").read_bytes()
             if hashlib.sha256(raw).hexdigest() != row["png_sha256"]:
                 raise ValueError(f"Combo portrait hash mismatch: {native_id}")
