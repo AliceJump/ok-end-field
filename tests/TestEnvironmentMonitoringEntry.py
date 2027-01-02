@@ -150,7 +150,7 @@ class TestEnvironmentMonitoringEntry(unittest.TestCase):
         task.ensure_runtime_position_service = Mock(return_value=service)
         task.get_runtime_position_service = Mock(return_value=service)
         task.selected_observation = {"name": "previous run"}
-        task.completed_observations = set()
+        task.next_card = 0
         return task
 
     def test_peach_tree_uses_stationary_navigation(self):
@@ -210,43 +210,45 @@ class TestEnvironmentMonitoringEntry(unittest.TestCase):
         )
         return task
 
-    def test_completed_card_is_skipped_across_terminals(self):
-        task = self.task()
-        task.completed_observations = {"pool_lotus"}
-        task.open_monitoring = Mock()
-        task.select_terminal = Mock()
-        task.available_observations = Mock(
-            side_effect=[
-                [{"name": "“小池荷”", "action_box": Box(0, 0, 1, 1)}],
-                [{"name": "小池荷", "action_box": Box(1, 0, 1, 1)}],
-            ]
-        )
-        task.enter_observation = Mock()
-        task.open_observation_map = Mock()
-        result = task.prepare_observation()
-        self.assertIsNone(result)
-        task.enter_observation.assert_not_called()
-
-    def test_failed_tianshi_title_variant_is_skipped(self):
-        task = self.task()
-        task.lang.environment_monitoring.collapsed_tianshi_pillar = "倒塌的天师桩"
-        task.completed_observations = {task.observation_key("倒的天师桩")}
-        task.open_monitoring = Mock()
-        task.select_terminal = Mock()
-        task.available_observations = Mock(side_effect=[[{"name": "倒塌的天师桩"}], []])
-        task.enter_observation = Mock()
+    def test_resume_after_last_outskirts_card_skips_first_terminal(self):
+        task = self.prepare_task([], [])
+        task.next_card = 3
         self.assertIsNone(task.prepare_observation())
-        task.enter_observation.assert_not_called()
+        task.select_terminal.assert_called_once_with("marker_stone")
+        task.available_observations.assert_called_once_with(0)
 
-    def test_failed_navigation_skips_same_point_with_corrected_title(self):
+    def test_resume_uses_physical_column_and_defers_later_cards(self):
+        task = self.task()
+        task.open_monitoring = Mock()
+        task.select_terminal = Mock()
+        task.enter_observation = Mock()
+        task._observation_action = Mock(side_effect=[None, "go", "accept"])
+        task.ocr.side_effect = [
+            [Box(710, 320, 100, 25, name="小池荷")],
+            [Box(1290, 320, 100, 25, name="桃树")],
+        ]
+        self.assertEqual(task.prepare_observation()["name"], "小池荷")
+        self.assertEqual(task.next_card, 2)
+        task.ocr.assert_called_once()
+        self.assertEqual(task.prepare_observation()["name"], "桃树")
+        self.assertEqual(task.next_card, 3)
+        self.assertEqual(task._observation_action.call_count, 3)
+
+    def test_last_card_does_not_reopen_list(self):
+        task = self.prepare_task([], [])
+        task.next_card = 6
+        self.assertIsNone(task.prepare_observation())
+        task.open_monitoring.assert_not_called()
+
+    def test_failed_navigation_resumes_at_next_card(self):
         task = self.task()
         task.lang.environment_monitoring.collapsed_tianshi_pillar = "倒塌的天师桩"
         task.open_monitoring = Mock()
         task.select_terminal = Mock()
         task.available_observations = Mock(
             side_effect=[
-                [{"name": "倒的天师桩"}],
-                [{"name": "倒塌的天师桩"}],
+                [{"name": "倒的天师桩", "index": 1}],
+                [],
                 [],
             ]
         )
@@ -265,7 +267,7 @@ class TestEnvironmentMonitoringEntry(unittest.TestCase):
         transfer.assert_called_once()
         task.enter_observation.assert_called_once()
         task.photograph_observation.assert_not_called()
-        self.assertEqual(task.completed_observations, {"collapsed_tianshi_pillar"})
+        self.assertEqual(task.available_observations.call_args_list, [call(0), call(2), call(0)])
         self.assertIn("导航失败", task.mark_task_failure.call_args.args[0])
 
     def test_available_cards_bind_buttons_to_their_own_titles_at_multiple_sizes(self):
@@ -280,8 +282,8 @@ class TestEnvironmentMonitoringEntry(unittest.TestCase):
                 # The completed first card has a title but no action; the second and third are actionable.
                 task.ocr.return_value = [*titles, Box(10, 10, 100, 20, name="环境监测终端")]
                 task._observation_action = Mock(side_effect=[None, "accept", "go"])
-                candidates = task.available_observations()
-                task.ocr.assert_called_once_with()
+                candidates = list(task.available_observations())
+                self.assertEqual(task.ocr.call_count, len(candidates))
                 self.assertEqual([item["name"] for item in candidates], ["“小池荷”", "枯枝"])
                 for candidate, title in zip(candidates, titles[1:], strict=True):
                     area = candidate["action_box"]
@@ -317,8 +319,8 @@ class TestEnvironmentMonitoringEntry(unittest.TestCase):
                         for i in range(3)
                     ]
                     task._observation_action = Mock(return_value="go")
-                    candidates = task.available_observations()
-                    task.ocr.assert_called_once_with()
+                    candidates = list(task.available_observations())
+                    self.assertEqual(task.ocr.call_count, len(candidates))
                     matches = [item for item in candidates if task.normalize_title(item["name"]) == "小池荷"]
                     self.assertEqual(len(matches), 1)
                     expected_left = round(width * (0.049 + target_column * 0.304))
@@ -415,17 +417,17 @@ class TestEnvironmentMonitoringEntry(unittest.TestCase):
                 task.click_relative.assert_not_called()
                 task.wait_click_ocr.assert_not_called()
 
-    def test_completed_terminal_logs_titles_without_action_buttons(self):
+    def test_completed_terminal_skips_ocr(self):
         task = self.task()
         task._observation_action = Mock(return_value=None)
-        self.assertEqual(task.available_observations(), [])
-        task.ocr.assert_called_once()
+        self.assertEqual(list(task.available_observations()), [])
+        task.ocr.assert_not_called()
 
     def test_split_short_title_uses_one_character_edit_distance(self):
         task = self.task()
         task.ocr.return_value = [Box(120, 325, 100, 20, name="小池"), Box(240, 325, 40, 20, name="荷")]
         task._observation_action = Mock(side_effect=["accept", None, None])
-        candidate = task.available_observations()[0]
+        candidate = next(task.available_observations())
         self.assertIs(task.observation_route(candidate["name"]), PoolLotusRoute)
 
     def test_accept_and_go_remain_inside_the_selected_card(self):
@@ -615,6 +617,9 @@ class TestEnvironmentMonitoringEntry(unittest.TestCase):
         task = self.task()
         task.open_monitoring = Mock()
         task.select_terminal = Mock()
+        for page in (first, second):
+            for index, card in enumerate(page):
+                card["index"] = index
         task.available_observations = Mock(side_effect=[first, second])
         task.enter_observation = Mock()
         task.open_observation_map = Mock()
