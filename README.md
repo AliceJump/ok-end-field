@@ -177,7 +177,7 @@ git checkout
 ```
 
 ```powershell
-# 如需补齐模板原图，执行 git sparse-checkout disable
+# 如需模板原图或运行完整测试，执行 git sparse-checkout disable
 # 若模型仅为 LFS 指针，依次执行 git lfs install 和 git lfs pull
 git submodule update --init --recursive
 
