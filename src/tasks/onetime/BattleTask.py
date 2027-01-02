@@ -135,7 +135,7 @@ class BattleTask(Common, MapMixin, ZipLineMixin, BattleMixin):
                 self.CFG_STAGE_REWARD_TIER: (
                     "用于『干员经验/干员进阶/技能提升/武器进阶』的奖励档位选择。\n"
                     "保持当前：不切换。\n"
-                    "低阶/高阶：点击『前往』后自动打开『自选』并切换。"
+                    "低阶选择奖励组 B，高阶选择奖励组 A。"
                 ),
                 "仅站桩": (
                     "若启用，则开始挑战后角色原地不动（不输出），\n"
@@ -958,13 +958,6 @@ class BattleTask(Common, MapMixin, ZipLineMixin, BattleMixin):
             self.wait_ui_stable(refresh_interval=0.5)
         return False
 
-    def _get_current_stage_reward_tier(self):
-        if self.wait_ocr(match=self.lang.daily_battle_mixin.k_25e74dce, box=self.box.top, time_out=1, log=True):
-            return self.REWARD_TIER_LOW
-        if self.wait_ocr(match=self.lang.daily_battle_mixin.k_25e74dce, box=self.box.bottom, time_out=1, log=True):
-            return self.REWARD_TIER_HIGH
-        return None
-
     def _switch_stage_reward_tier(self):
         if self.battle_ctx.stage_name not in self.REWARD_TIER_STAGE_SET:
             if self.battle_ctx.stage_reward_tier_override:
@@ -982,30 +975,30 @@ class BattleTask(Common, MapMixin, ZipLineMixin, BattleMixin):
             return True
 
         if not self.wait_click_ocr(
-            match=self.lang.daily_battle_mixin.k_a6ee3a67, box=self.box.bottom_right, time_out=6
+            match=self.lang.daily_battle_mixin.k_a6ee3a67, box=self.box_of_screen(0.47, 0.69, 0.86, 0.91), time_out=6
         ):
-            self.log_info(f"{self.battle_ctx.stage_name} 未识别到『自选』，跳过奖励档位切换")
-            return True
-        self.wait_ui_stable(refresh_interval=0.5)
-        current_tier = self._get_current_stage_reward_tier()
-        if current_tier == target_tier:
-            self.log_info(f"{self.battle_ctx.stage_name} 已是{target_tier}奖励")
-        else:
-            target_box = self.box.top if target_tier == self.REWARD_TIER_LOW else self.box.bottom
-            candidates = (
-                self.wait_ocr(
-                    match=[self.lang.daily_battle_mixin.k_25e74dce, self.lang.daily_battle_mixin.k_70b20820],
-                    box=target_box,
-                    time_out=4,
-                    log=True,
-                )
-                or []
-            )
-            valid_candidates = [c for c in candidates if self.lang.daily_battle_mixin.k_reward_select not in c.name]
-            if valid_candidates:
-                self.click(valid_candidates[0])
-            else:
-                self.log_info(f"{self.battle_ctx.stage_name} 未识别到{target_tier}对应按钮，保持当前档位")
+            self.log_info(f"{self.battle_ctx.stage_name} 未找到『切换奖励』，停止入场")
+            return False
+
+        # 上方 A 为高阶，下方 B 为低阶。只检查按钮行，排除标题里的「选择」。
+        top, bottom = (0.34, 0.43) if target_tier == self.REWARD_TIER_HIGH else (0.61, 0.70)
+        current = self.lang.daily_battle_mixin.k_25e74dce
+        select = self.lang.daily_battle_mixin.k_70b20820
+        panel = self.box_of_screen(0.117, 0.208, 0.344, 0.764)
+
+        def target_button(match):
+            for hit in self.ocr(box=panel, match=match):
+                if top < hit.center()[1] / self.height < bottom:
+                    return hit
+            return None
+
+        button = self.wait_until(lambda: target_button([current, select]), time_out=4)
+        if button and select.search(button.name):
+            self.click(button)
+            button = self.wait_until(lambda: target_button(current), time_out=4)
+        if not button:
+            self.log_info(f"{self.battle_ctx.stage_name} 未确认{target_tier}奖励，停止入场")
+            return False
 
         if not self.safe_back(feature=fL.double_ticket, time_out=10, once_time_out=1):
             self.log_info("切换奖励档位后未返回到『进入』界面")

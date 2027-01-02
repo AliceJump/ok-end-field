@@ -265,19 +265,19 @@
   },
   "k_a6ee3a67": {
     "zh_CN": {
-      "pattern": "自选"
+      "pattern": "切换奖励"
     },
     "zh_TW": {
-      "pattern": "自選"
+      "pattern": "切換獎勵"
     },
     "en_US": {
-      "pattern": "Options"
+      "pattern": "Switch Rewards"
     },
     "ja_JP": {
-      "pattern": "選択"
+      "pattern": "報酬切替"
     },
     "ko_KR": {
-      "pattern": "자유 선택"
+      "pattern": "보상 전환"
     },
     "es_ES": {
       "pattern": "Opciones"
@@ -525,50 +525,6 @@
     },
     "vi_VN": {
       "string": "giờ"
-    }
-  },
-  "k_reward_select": {
-    "zh_CN": {
-      "string": "奖励选择"
-    },
-    "zh_TW": {
-      "string": "獎勵選擇"
-    },
-    "en_US": {
-      "string": "Rewards Options"
-    },
-    "ja_JP": {
-      "string": "報酬選択"
-    },
-    "ko_KR": {
-      "string": "보상 선택"
-    },
-    "es_ES": {
-      "string": "Opciones de recompensas"
-    },
-    "pt_BR": {
-      "string": "Opções de Recompensas"
-    },
-    "de_DE": {
-      "string": "Belohnungsoptionen"
-    },
-    "fr_FR": {
-      "string": "Options de récompenses"
-    },
-    "id_ID": {
-      "string": "Opsi Imbalan"
-    },
-    "it_IT": {
-      "string": "Opzioni ricompense"
-    },
-    "ru_RU": {
-      "string": "Варианты наград"
-    },
-    "th_TH": {
-      "string": "ตัวเลือก​รางวัล"
-    },
-    "vi_VN": {
-      "string": "Tùy Chọn Phần Thưởng"
     }
   }
 }

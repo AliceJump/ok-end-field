@@ -164,7 +164,7 @@ class DailyBattleMixinModule(_LangModuleBaseT):
     """索引"""
 
     k_a6ee3a67: re.Pattern[str]
-    """自选"""
+    """切换奖励"""
 
     k_4cc61900: re.Pattern[str]
     """触碰"""
@@ -180,9 +180,6 @@ class DailyBattleMixinModule(_LangModuleBaseT):
 
     k_unit_hour: str
     """小时"""
-
-    k_reward_select: str
-    """奖励选择"""
 
 
 class DailyBuyMixinModule(_LangModuleBaseT):
