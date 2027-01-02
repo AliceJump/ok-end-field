@@ -11,20 +11,6 @@
 | 权限     | 建议管理员权限运行终端/IDE，以与游戏权限一致        |
 | 游戏窗口 | 16:9，最低 `1600x900`（900P）；见 `src/config.py` |
 
-请先安装 Git 和 Git LFS。日常开发可以跳过模板原图，运行时使用的 `assets/templates/` 和导航子模块仍会下载。
-
-```powershell
-git clone --filter=blob:none --no-checkout https://github.com/AliceJump/ok-end-field.git
-Set-Location ok-end-field
-git sparse-checkout set --no-cone '/*' '!/ok_templates/'
-git checkout
-git submodule update --init --recursive
-```
-
-需要编辑模板、重新导出或运行完整测试时，在仓库根目录执行 `git sparse-checkout disable` 补齐原图。
-
-也可以直接完整克隆。
-
 ```powershell
 git clone --recurse-submodules https://github.com/AliceJump/ok-end-field.git
 Set-Location ok-end-field

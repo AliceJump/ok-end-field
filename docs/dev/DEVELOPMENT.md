@@ -191,8 +191,6 @@ ok-end-field/
 
 ## 5. 开发环境
 
-日常开发可以按[快速开始](./QUICKSTART.md)跳过模板原图。以下命令会完整克隆仓库。
-
 ```powershell
 git clone --recurse-submodules https://github.com/AliceJump/ok-end-field.git
 Set-Location ok-end-field
