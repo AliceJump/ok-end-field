@@ -30,6 +30,7 @@ class RecognitionDetail(NamedTuple):
     algorithm: str
     hit: bool
     box: Rect | None
+    template: str | None = None
 
 
 class ActionDetail(NamedTuple):
@@ -142,7 +143,7 @@ class PipelineMixin:
             return image
         return cv2.resize(image, (round(width * HEIGHT / height), HEIGHT), interpolation=cv2.INTER_AREA)
 
-    def _find(self, kind, params, roi, frame):
+    def _find_all(self, kind, params, roi, frame):
         if kind == "OCR":
             patterns = [re.compile(text) for text in params["expected"]]
             hits = self.ocr(frame=frame, box=roi, match=patterns)
@@ -166,35 +167,43 @@ class PipelineMixin:
                 )
         else:
             raise NotImplementedError(f"不支持的识别方式 {kind}")
-        hit = min(hits, key=lambda b: (b.y, b.x), default=None)
-        return Rect(hit.x, hit.y, hit.width, hit.height) if hit else None
+        for hit in sorted(hits, key=lambda b: (b.y, b.x)):
+            yield Rect(hit.x, hit.y, hit.width, hit.height), hit.name if kind == "TemplateMatch" else None
 
-    def _match(self, ref, frame, boxes, nodes):
+    def _matches(self, ref, frame, boxes, nodes):
         node = nodes[ref] if isinstance(ref, str) else ref
         kind, params = _parts(node, "recognition", "DirectHit")
         if kind == "DirectHit":
-            return Rect(0, 0, 0, 0)
-        if kind == "And":
-            hits = []
-            for child in params["all_of"]:
-                hit = self._match(child, frame, boxes, nodes)
-                if hit is None:
-                    return None
-                hits.append(hit)
-            hit = hits[params.get("box_index", 0)]
+            yield Rect(0, 0, 0, 0), None
+        elif kind == "And":
+            yield from self._match_all(params["all_of"], params.get("box_index", 0), frame, boxes, nodes)
         elif kind == "Or":
             for child in params["any_of"]:
-                hit = self._match(child, frame, boxes.copy(), nodes)
-                if hit is not None:
-                    break
-            else:
-                return None
+                match = next(self._matches(child, frame, boxes, nodes), None)
+                if match:
+                    yield match
+                    return
         else:
             roi = _region(params, boxes, frame)
-            hit = self._find(kind, params, roi, frame) if roi else None
-        if isinstance(ref, str) and hit is not None:
-            boxes[ref] = hit
-        return hit
+            if roi:
+                yield from self._find_all(kind, params, roi, frame)
+
+    def _match_all(self, children, index, frame, boxes, nodes):
+        """按顺序验证相对区域，后续条件不满足时继续检查下一个候选框。"""
+        child, *rest = children
+        for box, template in self._matches(child, frame, boxes, nodes):
+            if not rest:
+                yield box, template
+                continue
+            scope = boxes | {child: box} if isinstance(child, str) else boxes
+            for other, name in self._match_all(rest, index - 1, frame, scope, nodes):
+                yield (box if index == 0 else other), template or name
+            # 只有后续搜索区域依赖当前框时，才需要换候选重试。
+            if not isinstance(child, str) or not any(
+                _parts(nodes[ref] if isinstance(ref, str) else ref, "recognition", "DirectHit")[1].get("roi") == child
+                for ref in rest
+            ):
+                return
 
     def _pipeline(self, overrides):
         if not overrides:
@@ -209,8 +218,8 @@ class PipelineMixin:
 
     def _recognize(self, entry, frame, nodes):
         kind, _ = _parts(nodes[entry], "recognition", "DirectHit")
-        box = self._match(entry, frame, {}, nodes)
-        return RecognitionDetail(entry, kind, box is not None, box)
+        box, template = next(self._matches(entry, frame, {}, nodes), (None, None))
+        return RecognitionDetail(entry, kind, box is not None, box, template)
 
     def run_recognition(self, entry, image, pipeline_override=None):
         """单帧识别，不产生输入。"""

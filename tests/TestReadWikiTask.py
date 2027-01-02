@@ -93,6 +93,34 @@ class TestReadWikiTask(unittest.TestCase):
             result = self.host.run_task("Start")
             self.assertEqual([node.name for node in result.nodes], ["Start", "Scroll", "Scroll", "End"])
 
+    def test_relative_color_checks_each_template_hit(self):
+        icon = "ReadWiki/WikiNextPage"
+        frame = screen(icon, 200, 100)
+        stamp(frame, icon, 400, 100)
+        frame[132:136, 405:409] = (0, 0, 255)
+        self.host._maa_nodes = {
+            "Icon": {
+                "recognition": "TemplateMatch",
+                "template": ["ReadWiki/WikiBackButton.png", icon + ".png"],
+                "roi": [100, 50, 500, 150],
+            },
+            "Mark": {
+                "recognition": "ColorMatch",
+                "roi": "Icon",
+                "roi_offset": [0, 30, 0, 0],
+                "method": cv2.COLOR_BGR2HSV,
+                "lower": [0, 200, 200],
+                "upper": [5, 255, 255],
+                "count": 8,
+            },
+            "Marked": {"recognition": "And", "all_of": ["Icon", "Mark"], "box_index": 1},
+        }
+        self.assertEqual(self.host.run_recognition("Icon", frame).box.x, 200)
+        result = self.host.run_recognition("Marked", frame)
+        self.assertEqual(result.template, icon + ".png")
+        self.assertEqual(result.box, (405, 132, 4, 4))
+        self.assertEqual(self.host.run_recognition("Marked", frame, {"Marked": {"box_index": 0}}).box.x, 400)
+
     def test_relative_swipe(self):
         self.host.width, self.host.height = 1920, 1080
         self.host._maa_nodes = {
