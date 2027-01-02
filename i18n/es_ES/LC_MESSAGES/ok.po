@@ -4274,3 +4274,12 @@ msgstr "Cancelar"
 
 msgid "运行耗时: {duration}"
 msgstr "Tiempo de ejecución: {duration}"
+
+msgid "培养计划"
+msgstr "Plan de desarrollo"
+
+msgid "按游戏内培养总览补刷缺少的材料，每场单倍领取，不使用理智药。"
+msgstr "Consigue los materiales que faltan según el resumen de desarrollo del juego. Recoge recompensas simples sin usar pociones de cordura."
+
+msgid "目标干员"
+msgstr "Agente objetivo"

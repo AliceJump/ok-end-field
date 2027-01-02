@@ -1,10 +1,47 @@
 """用当前 ok-ef 任务执行 MaaEnd 风格的 Pipeline 子集。所有识别框均使用 720p 坐标。"""
 
-from src.tasks.mixin.PipelineMixin import PipelineMixin
+import cv2
+
+from src.image.combo_skill_detector import load_combo_portraits
+from src.tasks.mixin.PipelineMixin import PipelineMixin, Rect
 
 
 class CustomPipelineMixin(PipelineMixin):
     """提供跨任务复用的自定义识别与动作。"""
+
+    @staticmethod
+    def _sidebar_avatar(roi, frame, config):
+        """以连携技头像中心匹配侧栏卡片，避开圆形边框。"""
+        view = cv2.cvtColor(roi.crop_frame(frame), cv2.COLOR_BGR2GRAY)
+        best, result = config.get("threshold", 0.74), None
+        for key in config["char_ids"]:
+            portrait = load_combo_portraits().portraits[key]
+            for size in (70, 76, 82, 86, 90, 94):
+                center, radius = size // 2, round(size * 0.27)
+                face = slice(center - radius, center + radius)
+                template = cv2.cvtColor(cv2.resize(portrait, (size, size))[face, face], cv2.COLOR_BGRA2GRAY)
+                scores = cv2.matchTemplate(view, template, cv2.TM_CCOEFF_NORMED)
+                _, score, _, (x, y) = cv2.minMaxLoc(scores)
+                if score >= best:
+                    best = score
+                    result = Rect(roi.x + x, roi.y + y, radius * 2, radius * 2)
+        return result
+
+    def _custom_recognition(self, params, roi, frame, state):
+        name = params["custom_recognition"]
+        config = params.get("custom_recognition_param", {})
+        if name == "CharacterRecognition" and config.get("grid_type") == "character_sidebar":
+            return self._sidebar_avatar(roi, frame, config)
+        if name == "ListCompleteRecognition":
+            current = roi.crop_frame(frame)
+            previous = state.get("previous")
+            if previous is not None and previous.shape == current.shape:
+                score = cv2.matchTemplate(current, previous, cv2.TM_CCOEFF_NORMED)[0, 0]
+                if score >= (config.get("threshold") or 0.9):
+                    return Rect(roi.x, roi.y, roi.width, roi.height)
+            state["previous"] = current.copy()
+            return None
+        return super()._custom_recognition(params, roi, frame, state)
 
     def _custom_action(self, params, box, nodes, counts):
         name = params["custom_action"]

@@ -98,6 +98,9 @@ class BattleTask(Common, MapMixin, ZipLineMixin, BattleMixin):
         self.icon = Icons.Battle
         self.stages_list = stages_list
         self._reset_battle_state()
+        self._init_battle_config()
+
+    def _init_battle_config(self):
         today_str = datetime.now().strftime("%Y-%m-%d")
         self.default_config.update(
             {

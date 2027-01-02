@@ -6,6 +6,7 @@ import numpy as np
 from ok.feature.Box import Box
 from ok.task.exceptions import TaskDisabledException
 
+from src.image.combo_skill_detector import load_combo_portraits
 from src.tasks.mixin.CustomPipelineMixin import CustomPipelineMixin
 from src.tasks.mixin.PipelineMixin import RESOURCE_DIR, PipelineMixin
 
@@ -145,6 +146,37 @@ class TestReadWikiTask(unittest.TestCase):
         self.assertTrue(result.success)
         self.host.log_info.assert_called_once()
         self.host.swipe.assert_called_once_with(700, 400, 700, 200, duration=0.5, settle_time=0.2, after_sleep=0)
+
+    def test_sidebar_uses_combo_portrait_inside_roi(self):
+        self.host._maa_nodes = {
+            "Avatar": {
+                "recognition": "Custom",
+                "custom_recognition": "CharacterRecognition",
+                "custom_recognition_param": {"grid_type": "character_sidebar", "char_ids": ["chr_0004_pelica"]},
+                "roi": [30, 70, 350, 565],
+            }
+        }
+        tile = cv2.resize(load_combo_portraits().portraits["chr_0004_pelica"], (86, 86))[:, :, :3]
+        frame = screen()
+        frame[160:246, 800:886] = tile
+        self.assertFalse(self.host.run_recognition("Avatar", frame).hit)
+        frame[160:246, 120:206] = tile
+        self.assertEqual(self.host.run_recognition("Avatar", frame).box[:2], (140, 180))
+
+    def test_scroll_compares_previous_view_only_within_run(self):
+        self.host._maa_nodes = {
+            "Scroll": {"action": "Swipe", "begin": [100, 300], "end": [100, 500], "next": ["Done", "Scroll"]},
+            "Done": {"recognition": "Custom", "custom_recognition": "ListCompleteRecognition", "roi": [0, 0, 200, 200]},
+        }
+        first, last = screen(), screen()
+        first[:100, :100] = 0
+        last[100:200, :100] = 0
+        for frames in ([first, last, last], [last, last]):
+            self.host.frame = first
+            remaining = iter(frames)
+            self.host.swipe.side_effect = lambda *args, it=remaining, **kwargs: setattr(self.host, "frame", next(it))
+            result = self.host.run_task("Scroll")
+            self.assertEqual([node.name for node in result.nodes], ["Scroll"] * len(frames) + ["Done"])
 
     def test_world_menu_and_no_unread_at_1080p(self):
         world = self.feature_screen("terminal_enter", 1215, 19)

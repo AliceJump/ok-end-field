@@ -170,33 +170,39 @@ class PipelineMixin:
         for hit in sorted(hits, key=lambda b: (b.y, b.x)):
             yield Rect(hit.x, hit.y, hit.width, hit.height), hit.name if kind == "TemplateMatch" else None
 
-    def _matches(self, ref, frame, boxes, nodes):
+    def _custom_recognition(self, params, roi, frame, state):
+        raise NotImplementedError(params["custom_recognition"])
+
+    def _matches(self, ref, frame, boxes, nodes, states):
         node = nodes[ref] if isinstance(ref, str) else ref
         kind, params = _parts(node, "recognition", "DirectHit")
         if kind == "DirectHit":
             yield Rect(0, 0, 0, 0), None
         elif kind == "And":
-            yield from self._match_all(params["all_of"], params.get("box_index", 0), frame, boxes, nodes)
+            yield from self._match_all(params["all_of"], params.get("box_index", 0), frame, boxes, nodes, states)
         elif kind == "Or":
             for child in params["any_of"]:
-                match = next(self._matches(child, frame, boxes, nodes), None)
+                match = next(self._matches(child, frame, boxes, nodes, states), None)
                 if match:
                     yield match
                     return
         else:
             roi = _region(params, boxes, frame)
-            if roi:
+            if roi and kind == "Custom":
+                if hit := self._custom_recognition(params, roi, frame, states.setdefault(id(node), {})):
+                    yield hit, None
+            elif roi:
                 yield from self._find_all(kind, params, roi, frame)
 
-    def _match_all(self, children, index, frame, boxes, nodes):
+    def _match_all(self, children, index, frame, boxes, nodes, states):
         """按顺序验证相对区域，后续条件不满足时继续检查下一个候选框。"""
         child, *rest = children
-        for box, template in self._matches(child, frame, boxes, nodes):
+        for box, template in self._matches(child, frame, boxes, nodes, states):
             if not rest:
                 yield box, template
                 continue
             scope = boxes | {child: box} if isinstance(child, str) else boxes
-            for other, name in self._match_all(rest, index - 1, frame, scope, nodes):
+            for other, name in self._match_all(rest, index - 1, frame, scope, nodes, states):
                 yield (box if index == 0 else other), template or name
             # 只有后续搜索区域依赖当前框时，才需要换候选重试。
             if not isinstance(child, str) or not any(
@@ -216,14 +222,14 @@ class PipelineMixin:
 
         return merge(self._maa_nodes, overrides)
 
-    def _recognize(self, entry, frame, nodes):
+    def _recognize(self, entry, frame, nodes, states):
         kind, _ = _parts(nodes[entry], "recognition", "DirectHit")
-        box, template = next(self._matches(entry, frame, {}, nodes), (None, None))
+        box, template = next(self._matches(entry, frame, {}, nodes, states), (None, None))
         return RecognitionDetail(entry, kind, box is not None, box, template)
 
     def run_recognition(self, entry, image, pipeline_override=None):
         """单帧识别，不产生输入。"""
-        return self._recognize(entry, self._frame(image), self._pipeline(pipeline_override))
+        return self._recognize(entry, self._frame(image), self._pipeline(pipeline_override), {})
 
     def _point(self, x, y):
         scale = self.height / HEIGHT
@@ -323,6 +329,7 @@ class PipelineMixin:
     def _run_pipeline(self, entry, nodes, counts):
         parent = {"next": [entry]}
         parents, results = [], []
+        states = {}
         last_match, repeats = None, 0
 
         def choose():
@@ -332,7 +339,7 @@ class PipelineMixin:
                 limit = nodes[name].get("max_hit")
                 if limit is not None and counts.get(name, 0) >= limit:
                     continue
-                recognition = self._recognize(name, frame, nodes)
+                recognition = self._recognize(name, frame, nodes, states)
                 if recognition.hit:
                     return ref, recognition, perceptual_hash(frame, hash_size=16)
             return None
