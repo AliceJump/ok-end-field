@@ -135,6 +135,12 @@ class CharactersModule(_LangModuleBaseT):
     si: str
     """祀"""
 
+    mimino: str
+    """米米诺"""
+
+    kay: str
+    """小刻"""
+
 
 class DailyBattleMixinModule(_LangModuleBaseT):
     """daily_battle_mixin — OCR 语言节点（值取自 zh_CN）"""

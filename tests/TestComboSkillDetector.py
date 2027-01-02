@@ -119,12 +119,38 @@ class TestComboSkillDetector(unittest.TestCase):
     def test_atlas_covers_catalog_and_both_administrators(self):
         bank = load_combo_portraits()
         catalog = json.loads((PORTRAITS.parents[2] / "assets/data/characters.json").read_bytes())
-        self.assertEqual(len(bank.portraits), 35)
+        self.assertEqual(len(bank.portraits), 37)
         for key, row in catalog.items():
             with self.subTest(character=key):
                 self.assertTrue(bank.candidates([key]))
                 self.assertEqual(bank.candidates([key]), bank.candidates([row["zh"]]))
         self.assertEqual(set(bank.candidates(["管理员"])), {"chr_0002_endminm", "chr_0003_endminf"})
+
+    def test_every_portrait_uses_the_same_vfs_capture_schema(self):
+        manifest = json.loads((PORTRAITS / "index.json").read_bytes())
+        self.assertEqual(manifest["capture"], "20261125-current-client-vfs5")
+        for row in manifest["portraits"]:
+            with self.subTest(native_id=row["native_id"]):
+                self.assertEqual(
+                    set(row),
+                    {
+                        "native_id",
+                        "character",
+                        "aliases",
+                        "tile",
+                        "asset_path",
+                        "source_png_sha256",
+                        "source_bundle_sha256",
+                        "vfs_path_hash",
+                    },
+                )
+                self.assertEqual(
+                    row["asset_path"],
+                    f"Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_{row['native_id']}.png",
+                )
+                self.assertRegex(row["source_png_sha256"], r"^[0-9a-f]{64}$")
+                self.assertRegex(row["source_bundle_sha256"], r"^[0-9a-f]{64}$")
+                self.assertIsInstance(row["vfs_path_hash"], int)
 
     def test_fourth_box_is_equal_pitch_and_center_anchored(self):
         boxes = combo_slot_boxes(1920, 1080)
@@ -188,7 +214,7 @@ class TestComboSkillDetector(unittest.TestCase):
         detector.reset()
         self.assertFalse(detector._slots)
 
-    def test_team_change_and_missing_team_do_not_reuse_or_search_all_35(self):
+    def test_team_change_and_missing_team_do_not_reuse_or_search_all_portraits(self):
         detector = ComboSkillDetector()
         frame = render_heads(HEADS)
         detector.observe(frame, TEAM, ready=True, observed_at=1)

@@ -40,6 +40,11 @@ def contained_file(directory, relative):
     return path
 
 
+# Native portrait ids that are not yet present in the packaged ultimate-profile
+# snapshot; the character ids come from the product catalog.
+NATIVE_KEYS = {"chr_0039_mimino": "mimino", "chr_0040_sweetpie": "kay"}
+
+
 def export(source: Path, destination: Path):
     source, destination = reviewed_locations(source, destination)
     # Import only the product's character/profile mapping, never research code.
@@ -55,6 +60,8 @@ def export(source: Path, destination: Path):
     owners = {}
     store = load_skill_timings()
     for key, row in characters.items():
+        if key in NATIVE_KEYS.values():
+            continue
         profiles = store.profiles(row["zh"], "ult")
         if not profiles:
             raise ValueError(f"No native character mapping: {key}")
@@ -63,15 +70,19 @@ def export(source: Path, destination: Path):
             if re.fullmatch(r"chr_\d{4}_[a-z0-9]+", native_id) is None:
                 raise ValueError(f"Unreviewed native id: {native_id}")
             owners[native_id] = (key, row["zh"])
+    for native_id, key in NATIVE_KEYS.items():
+        if key not in characters:
+            raise ValueError(f"Unknown native character key: {key}")
+        owners[native_id] = (key, characters[key]["zh"])
     portrait_directory = contained_file(source, "media/Texture2D")
     paths = sorted(portrait_directory.glob("icon_round_chr_*.png"))
-    if len(paths) != 35:
-        raise ValueError("Review the portrait capture before changing the 35-image boundary")
-    atlas = Image.new("RGBA", (154 * 5, 154 * 7))
+    if len(paths) != 37:
+        raise ValueError("Review the portrait capture before changing the 37-image boundary")
+    atlas = Image.new("RGBA", (154 * 5, 154 * 8))
     records = []
     for index, path in enumerate(paths):
         path = contained_file(portrait_directory, path.name)
-        native_id = path.stem.rsplit("_p", 1)[0].removeprefix("icon_round_")
+        native_id = re.sub(r"_p\d+$", "", path.stem.removeprefix("icon_round_"))
         asset_path = f"Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_{native_id}.png"
         binding = bindings[asset_path]
         with Image.open(path) as image:
@@ -103,7 +114,7 @@ def export(source: Path, destination: Path):
         "atlas": "portraits.png",
         "tile_size": 154,
         "atlas_sha256": hashlib.sha256(atlas_path.read_bytes()).hexdigest(),
-        "capture": "20261015-current-client-vfs5",
+        "capture": "20261125-current-client-vfs5",
         "character_count": len(characters),
         "characters_sha256": hashlib.sha256(characters_raw).hexdigest(),
         "bindings_sha256": hashlib.sha256(bindings_raw).hexdigest(),
