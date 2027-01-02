@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import re
 from dataclasses import dataclass, replace
 from functools import lru_cache
 from pathlib import Path
@@ -58,32 +59,21 @@ class ComboObservation:
 class PortraitBank:
     def __init__(self, path: Path = PORTRAITS):
         manifest = json.loads((path / "index.json").read_bytes())
-        raw = (path / "portraits.png").read_bytes()
-        if (
-            manifest["schema_version"] != 1
-            or manifest["atlas"] != "portraits.png"
-            or manifest["tile_size"] != 154
-            or hashlib.sha256(raw).hexdigest() != manifest["atlas_sha256"]
-        ):
-            raise ValueError("Combo portrait atlas provenance/hash mismatch")
-        atlas = cv2.imdecode(np.frombuffer(raw, np.uint8), cv2.IMREAD_UNCHANGED)
-        if atlas is None or atlas.ndim != 3 or atlas.shape[2] != 4:
-            raise ValueError("Invalid combo portrait atlas")
+        if manifest["schema_version"] != 2:
+            raise ValueError("Unsupported combo portrait schema")
         self.portraits = {}
         self.characters = {}
         self.aliases = {}
         for row in manifest["portraits"]:
             native_id = row["native_id"]
-            x, y, width, height = row["tile"]
-            if (
-                native_id in self.portraits
-                or width != 154
-                or height != 154
-                or not 0 <= x < x + width <= atlas.shape[1]
-                or not 0 <= y < y + height <= atlas.shape[0]
-            ):
-                raise ValueError("Invalid combo portrait tile")
-            tile = atlas[y : y + height, x : x + width].copy()
+            if native_id in self.portraits or not re.fullmatch(r"chr_\d{4}_[a-z0-9]+", native_id):
+                raise ValueError(f"Invalid combo portrait ID: {native_id}")
+            raw = (path / f"{native_id}.png").read_bytes()
+            if hashlib.sha256(raw).hexdigest() != row["png_sha256"]:
+                raise ValueError(f"Combo portrait hash mismatch: {native_id}")
+            tile = cv2.imdecode(np.frombuffer(raw, np.uint8), cv2.IMREAD_UNCHANGED)
+            if tile is None or tile.shape != (154, 154, 4) or tile.dtype != np.uint8:
+                raise ValueError(f"Invalid combo portrait image: {native_id}")
             tile.flags.writeable = False
             self.portraits[native_id] = tile
             self.characters[native_id] = row["character"]
