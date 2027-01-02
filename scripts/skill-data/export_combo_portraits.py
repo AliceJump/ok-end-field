@@ -40,9 +40,21 @@ def contained_file(directory, relative):
     return path
 
 
-# Native portrait ids that are not yet present in the packaged ultimate-profile
-# snapshot; the character ids come from the product catalog.
-NATIVE_KEYS = {"chr_0039_mimino": "mimino", "chr_0040_sweetpie": "kay"}
+# Native portraits carried by the current client bundle that have no
+# ultimate-profile row in the packaged skill-timing snapshot yet: the character
+# ids come from the product catalog.
+NATIVE_KEYS = {
+    "chr_0039_mimino": "mimino",
+    "chr_0040_sweetpie": "kay",
+}
+# Native portraits whose catalog row has not shipped: keep the official display
+# name and known aliases so the atlas stays complete without adding them to the
+# runtime team candidate catalog.
+NAME_ONLY_PORTRAITS = {
+    "chr_0037_minghe": ("minghe", "明河", ("夜明河",)),
+    "chr_0041_warfarin": ("warfarin", "华法琳", ()),
+    "chr_0042_namtch": ("namtch", "南契", ()),
+}
 
 
 def export(source: Path, destination: Path):
@@ -74,10 +86,12 @@ def export(source: Path, destination: Path):
         if key not in characters:
             raise ValueError(f"Unknown native character key: {key}")
         owners[native_id] = (key, characters[key]["zh"])
+    for native_id, (key, name, _extra) in NAME_ONLY_PORTRAITS.items():
+        owners[native_id] = (key, name)
     portrait_directory = contained_file(source, "media/Texture2D")
     paths = sorted(portrait_directory.glob("icon_round_chr_*.png"))
-    if len(paths) != 37:
-        raise ValueError("Review the portrait capture before changing the 37-image boundary")
+    if len(paths) != 39:
+        raise ValueError("Review the portrait capture before changing the 39-image boundary")
     atlas = Image.new("RGBA", (154 * 5, 154 * 8))
     records = []
     for index, path in enumerate(paths):
@@ -92,11 +106,13 @@ def export(source: Path, destination: Path):
         x, y = index % 5 * 154, index // 5 * 154
         atlas.paste(tile, (x, y))
         key, name = owners.get(native_id, (None, None))
+        extra = NAME_ONLY_PORTRAITS.get(native_id, (None, None, ()))[2]
+        aliases = [value for value in (key, name, *extra, native_id) if value]
         records.append(
             {
                 "native_id": native_id,
                 "character": name,
-                "aliases": [key, name, native_id] if name else [native_id],
+                "aliases": aliases,
                 "tile": [x, y, 154, 154],
                 "asset_path": asset_path,
                 "source_png_sha256": hashlib.sha256(path.read_bytes()).hexdigest(),

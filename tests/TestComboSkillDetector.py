@@ -119,12 +119,24 @@ class TestComboSkillDetector(unittest.TestCase):
     def test_atlas_covers_catalog_and_both_administrators(self):
         bank = load_combo_portraits()
         catalog = json.loads((PORTRAITS.parents[2] / "assets/data/characters.json").read_bytes())
-        self.assertEqual(len(bank.portraits), 37)
+        self.assertEqual(len(bank.portraits), 39)
         for key, row in catalog.items():
             with self.subTest(character=key):
                 self.assertTrue(bank.candidates([key]))
                 self.assertEqual(bank.candidates([key]), bank.candidates([row["zh"]]))
         self.assertEqual(set(bank.candidates(["管理员"])), {"chr_0002_endminm", "chr_0003_endminf"})
+        # Current-client portraits whose catalog row has not shipped yet stay in
+        # the atlas with a display name, but are not implied by any catalog key.
+        for native_id, name, alias in (
+            ("chr_0037_minghe", "明河", "夜明河"),
+            ("chr_0041_warfarin", "华法琳", None),
+            ("chr_0042_namtch", "南契", None),
+        ):
+            with self.subTest(pending=native_id):
+                self.assertEqual(bank.characters[native_id], name)
+                self.assertIn(native_id, bank.candidates([name]))
+                if alias:
+                    self.assertIn(native_id, bank.candidates([alias]))
 
     def test_every_portrait_uses_the_same_vfs_capture_schema(self):
         manifest = json.loads((PORTRAITS / "index.json").read_bytes())
