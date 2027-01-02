@@ -329,6 +329,7 @@ class CombatSettingsTest(unittest.TestCase):
         communicate.task.disconnect(self.page._on_task_state_changed)  # type: ignore[attr-defined]
         self.page.close()
         self.page.deleteLater()
+        QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
         self.app.processEvents()
         for mock_patch in reversed(self.patches):
             mock_patch.stop()
