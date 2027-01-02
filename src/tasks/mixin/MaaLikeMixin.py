@@ -1,4 +1,4 @@
-"""用当前 ok-ef 任务执行 MaaEnd 的 Pipeline 子集。所有识别框均使用 720p 坐标。"""
+"""用当前 ok-ef 任务执行 MaaEnd 风格的 Pipeline 子集。所有识别框均使用 720p 坐标。"""
 
 import re
 from functools import cached_property
