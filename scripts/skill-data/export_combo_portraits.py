@@ -48,7 +48,7 @@ NATIVE_KEYS = {
     "chr_0040_sweetpie": "kay",
 }
 # Native portraits whose catalog row has not shipped: keep the official display
-# name and known aliases so the atlas stays complete without adding them to the
+# name and known aliases so the set stays complete without adding them to the
 # runtime team candidate catalog.
 NAME_ONLY_PORTRAITS = {
     "chr_0037_minghe": ("minghe", "明河", ("夜明河",)),
@@ -92,9 +92,9 @@ def export(source: Path, destination: Path):
     paths = sorted(portrait_directory.glob("icon_round_chr_*.png"))
     if len(paths) != 39:
         raise ValueError("Review the portrait capture before changing the 39-image boundary")
-    atlas = Image.new("RGBA", (154 * 5, 154 * 8))
+    portraits = {}
     records = []
-    for index, path in enumerate(paths):
+    for path in paths:
         path = contained_file(portrait_directory, path.name)
         native_id = re.sub(r"_p\d+$", "", path.stem.removeprefix("icon_round_"))
         asset_path = f"Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_{native_id}.png"
@@ -103,8 +103,9 @@ def export(source: Path, destination: Path):
             if image.size != (156, 156):
                 raise ValueError(f"Unreviewed portrait dimensions: {native_id}")
             tile = image.convert("RGBA").crop((1, 1, 155, 155))
-        x, y = index % 5 * 154, index // 5 * 154
-        atlas.paste(tile, (x, y))
+        if native_id in portraits or not re.fullmatch(r"chr_\d{4}_[a-z0-9]+", native_id):
+            raise ValueError(f"Invalid combo portrait ID: {native_id}")
+        portraits[native_id] = tile
         key, name = owners.get(native_id, (None, None))
         extra = NAME_ONLY_PORTRAITS.get(native_id, (None, None, ()))[2]
         aliases = [value for value in (key, name, *extra, native_id) if value]
@@ -113,23 +114,19 @@ def export(source: Path, destination: Path):
                 "native_id": native_id,
                 "character": name,
                 "aliases": aliases,
-                "tile": [x, y, 154, 154],
                 "asset_path": asset_path,
                 "source_png_sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
                 "source_bundle_sha256": binding["sha256"],
                 "vfs_path_hash": binding["hash"],
             }
         )
-    if not set(owners) <= {r["native_id"] for r in records}:
+    if not set(owners) <= portraits.keys():
         raise ValueError("Current character portraits are missing")
     destination.mkdir(parents=True, exist_ok=True)
-    atlas_path = contained_file(destination, "portraits.png")
-    atlas.save(atlas_path)
+    for native_id, portrait in portraits.items():
+        portrait.save(contained_file(destination, f"{native_id}.png"))
     manifest = {
-        "schema_version": 1,
-        "atlas": "portraits.png",
-        "tile_size": 154,
-        "atlas_sha256": hashlib.sha256(atlas_path.read_bytes()).hexdigest(),
+        "schema_version": 2,
         "capture": "20261125-current-client-vfs5",
         "character_count": len(characters),
         "characters_sha256": hashlib.sha256(characters_raw).hexdigest(),

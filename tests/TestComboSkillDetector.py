@@ -1,6 +1,5 @@
 """Fixed-slot identities remain separate from queue existence/cast success."""
 
-import hashlib
 import importlib.util
 import json
 import tempfile
@@ -18,7 +17,6 @@ from src.image.combo_order import ComboOrder
 from src.image.combo_skill_detector import (
     PORTRAITS,
     ComboSkillDetector,
-    PortraitBank,
     combo_slot_boxes,
     load_combo_portraits,
 )
@@ -116,7 +114,7 @@ class TestComboSkillDetector(unittest.TestCase):
         order.learn(slots(("a", "a", "b")))
         self.assertFalse(order.before)
 
-    def test_atlas_covers_catalog_and_both_administrators(self):
+    def test_portrait_bank_covers_catalog_and_both_administrators(self):
         bank = load_combo_portraits()
         catalog = json.loads((PORTRAITS.parents[2] / "assets/data/characters.json").read_bytes())
         self.assertEqual(len(bank.portraits), 39)
@@ -126,7 +124,7 @@ class TestComboSkillDetector(unittest.TestCase):
                 self.assertEqual(bank.candidates([key]), bank.candidates([row["zh"]]))
         self.assertEqual(set(bank.candidates(["管理员"])), {"chr_0002_endminm", "chr_0003_endminf"})
         # Current-client portraits whose catalog row has not shipped yet stay in
-        # the atlas with a display name, but are not implied by any catalog key.
+        # the bank with a display name, but are not implied by any catalog key.
         for native_id, name, alias in (
             ("chr_0037_minghe", "明河", "夜明河"),
             ("chr_0041_warfarin", "华法琳", None),
@@ -149,7 +147,6 @@ class TestComboSkillDetector(unittest.TestCase):
                         "native_id",
                         "character",
                         "aliases",
-                        "tile",
                         "asset_path",
                         "source_png_sha256",
                         "source_bundle_sha256",
@@ -290,22 +287,6 @@ class TestComboSkillDetector(unittest.TestCase):
             load.assert_not_called()
             result = detector.observe(render_heads(HEADS), TEAM, ready=True, observed_at=2)
             self.assertEqual(result.status, "portraits_unavailable")
-
-    def test_atlas_hash_and_tile_bounds_are_validated(self):
-        with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory)
-            manifest = json.loads((PORTRAITS / "index.json").read_bytes())
-            raw = (PORTRAITS / "portraits.png").read_bytes()
-            (path / "portraits.png").write_bytes(raw + b" ")
-            (path / "index.json").write_text(json.dumps(manifest), encoding="utf8")
-            with self.assertRaisesRegex(ValueError, "hash mismatch"):
-                PortraitBank(path)
-            manifest["atlas_sha256"] = hashlib.sha256(raw).hexdigest()
-            manifest["portraits"][0]["tile"][0] = -1
-            (path / "portraits.png").write_bytes(raw)
-            (path / "index.json").write_text(json.dumps(manifest), encoding="utf8")
-            with self.assertRaisesRegex(ValueError, "tile"):
-                PortraitBank(path)
 
 
 class _Task:

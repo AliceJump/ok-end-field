@@ -1,8 +1,5 @@
 {
-  "schema_version": 1,
-  "atlas": "portraits.png",
-  "tile_size": 154,
-  "atlas_sha256": "a3b0952bfe132730501aa55d29ac006a35bc990bf8878ad7034387c003cced71",
+  "schema_version": 2,
   "capture": "20261125-current-client-vfs5",
   "character_count": 35,
   "characters_sha256": "fc030a9c765fefcb41557835c7ac5211f2fa0b56673016c33efc81426f95c07c",
@@ -15,12 +12,6 @@
         "endministrator",
         "管理员",
         "chr_0002_endminm"
-      ],
-      "tile": [
-        0,
-        0,
-        154,
-        154
       ],
       "asset_path": "Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_chr_0002_endminm.png",
       "source_png_sha256": "30567a13a11f8fcd66962bcf0fedaa88e9874f72a59937638f1599fd5b7483b9",
@@ -35,12 +26,6 @@
         "管理员",
         "chr_0003_endminf"
       ],
-      "tile": [
-        154,
-        0,
-        154,
-        154
-      ],
       "asset_path": "Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_chr_0003_endminf.png",
       "source_png_sha256": "df3344c5cfae58f45d6fae9cafe174b67fb63dbb7cdb16aadbf33a9973f90279",
       "source_bundle_sha256": "bfea0f527c56a30ce70d364714ca1cafc179487fe3e783b884eaa00d7fd90ca4",
@@ -53,12 +38,6 @@
         "perlica",
         "佩丽卡",
         "chr_0004_pelica"
-      ],
-      "tile": [
-        308,
-        0,
-        154,
-        154
       ],
       "asset_path": "Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_chr_0004_pelica.png",
       "source_png_sha256": "f9b1ca50706a3209db3ac74ee93c7f37d2d096732fb29e95fbac1a34448bdbd2",
@@ -73,12 +52,6 @@
         "陈千语",
         "chr_0005_chen"
       ],
-      "tile": [
-        462,
-        0,
-        154,
-        154
-      ],
       "asset_path": "Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_chr_0005_chen.png",
       "source_png_sha256": "a77cbd3abc90244a935c8346fcfd41cff20d9d17bd7f387986b9b158c0864686",
       "source_bundle_sha256": "bfea0f527c56a30ce70d364714ca1cafc179487fe3e783b884eaa00d7fd90ca4",
@@ -91,12 +64,6 @@
         "wulfgard",
         "狼卫",
         "chr_0006_wolfgd"
-      ],
-      "tile": [
-        616,
-        0,
-        154,
-        154
       ],
       "asset_path": "Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_chr_0006_wolfgd.png",
       "source_png_sha256": "e5f528de798c83059b48892de8fe33f6d4008033898a0c706da88a19fa02e79e",
@@ -111,12 +78,6 @@
         "弧光",
         "chr_0007_ikut"
       ],
-      "tile": [
-        0,
-        154,
-        154,
-        154
-      ],
       "asset_path": "Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_chr_0007_ikut.png",
       "source_png_sha256": "b9eed05d03cad7cee364b303714975cb7f946c330b51bd37003450211ca3ad7d",
       "source_bundle_sha256": "bfea0f527c56a30ce70d364714ca1cafc179487fe3e783b884eaa00d7fd90ca4",
@@ -129,12 +90,6 @@
         "ember",
         "余烬",
         "chr_0009_azrila"
-      ],
-      "tile": [
-        154,
-        154,
-        154,
-        154
       ],
       "asset_path": "Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_chr_0009_azrila.png",
       "source_png_sha256": "c600037cb02b029b17cb834b9709a0829fcd140515a9a419e7c04282dbefdb65",
@@ -149,12 +104,6 @@
         "赛希",
         "chr_0011_seraph"
       ],
-      "tile": [
-        308,
-        154,
-        154,
-        154
-      ],
       "asset_path": "Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_chr_0011_seraph.png",
       "source_png_sha256": "b265878dea5239b3c142abb54a7ad13d186cac84eeec4a1acc154235c0f80424",
       "source_bundle_sha256": "bfea0f527c56a30ce70d364714ca1cafc179487fe3e783b884eaa00d7fd90ca4",
@@ -167,12 +116,6 @@
         "avywenna",
         "艾维文娜",
         "chr_0012_avywen"
-      ],
-      "tile": [
-        462,
-        154,
-        154,
-        154
       ],
       "asset_path": "Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_chr_0012_avywen.png",
       "source_png_sha256": "d6075bf0721f52701d549783854db36498a293c4142a0170e26fab7c8eaa53ce",
@@ -187,12 +130,6 @@
         "洁尔佩塔",
         "chr_0013_aglina"
       ],
-      "tile": [
-        616,
-        154,
-        154,
-        154
-      ],
       "asset_path": "Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_chr_0013_aglina.png",
       "source_png_sha256": "a5f2f7b0939f60e4c72c141f739f8d1a63569517f7d763c91f4c7a37c989b338",
       "source_bundle_sha256": "bfea0f527c56a30ce70d364714ca1cafc179487fe3e783b884eaa00d7fd90ca4",
@@ -205,12 +142,6 @@
         "snowshine",
         "昼雪",
         "chr_0014_aurora"
-      ],
-      "tile": [
-        0,
-        308,
-        154,
-        154
       ],
       "asset_path": "Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_chr_0014_aurora.png",
       "source_png_sha256": "1494b02dbfc00b37b1c62f77cc2efb90b90a4ba43811806f99433da8f95841e1",
@@ -225,12 +156,6 @@
         "黎风",
         "chr_0015_lifeng"
       ],
-      "tile": [
-        154,
-        308,
-        154,
-        154
-      ],
       "asset_path": "Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_chr_0015_lifeng.png",
       "source_png_sha256": "e8089299a72523c9c37b175f0053ee1b44ae7ba0fdf25ed0aba6c36cb732f74c",
       "source_bundle_sha256": "bfea0f527c56a30ce70d364714ca1cafc179487fe3e783b884eaa00d7fd90ca4",
@@ -243,12 +168,6 @@
         "laevatain",
         "莱万汀",
         "chr_0016_laevat"
-      ],
-      "tile": [
-        308,
-        308,
-        154,
-        154
       ],
       "asset_path": "Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_chr_0016_laevat.png",
       "source_png_sha256": "35e5df017d052ade730d424730908663b175b1103109704a7e989623b4b63201",
@@ -263,12 +182,6 @@
         "伊冯",
         "chr_0017_yvonne"
       ],
-      "tile": [
-        462,
-        308,
-        154,
-        154
-      ],
       "asset_path": "Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_chr_0017_yvonne.png",
       "source_png_sha256": "5db4c040920f29a5b879f0b114e96ae58ee513bcc2522d940daae6d798e5baee",
       "source_bundle_sha256": "bfea0f527c56a30ce70d364714ca1cafc179487fe3e783b884eaa00d7fd90ca4",
@@ -281,12 +194,6 @@
         "da_pan",
         "大潘",
         "chr_0018_dapan"
-      ],
-      "tile": [
-        616,
-        308,
-        154,
-        154
       ],
       "asset_path": "Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_chr_0018_dapan.png",
       "source_png_sha256": "da64e00ed12b1eef554860bf437dde330940608c9828d84995ecce2a1c2d8f20",
@@ -301,12 +208,6 @@
         "秋栗",
         "chr_0019_karin"
       ],
-      "tile": [
-        0,
-        462,
-        154,
-        154
-      ],
       "asset_path": "Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_chr_0019_karin.png",
       "source_png_sha256": "1f207f0f7b7556a87f87f81914fff823ef69eba6a2eaf09e7a23e054c2253d9d",
       "source_bundle_sha256": "bfea0f527c56a30ce70d364714ca1cafc179487fe3e783b884eaa00d7fd90ca4",
@@ -319,12 +220,6 @@
         "catcher",
         "卡契尔",
         "chr_0020_meurs"
-      ],
-      "tile": [
-        154,
-        462,
-        154,
-        154
       ],
       "asset_path": "Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_chr_0020_meurs.png",
       "source_png_sha256": "a697135c9249e3a601418498c96457b197e005fdfeff36ff7038ec551b6a62b5",
@@ -339,12 +234,6 @@
         "埃特拉",
         "chr_0021_whiten"
       ],
-      "tile": [
-        308,
-        462,
-        154,
-        154
-      ],
       "asset_path": "Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_chr_0021_whiten.png",
       "source_png_sha256": "f82c87c8e01deb019946c1c167b3e76090a5f179138d8dd27e67b5e317516d0e",
       "source_bundle_sha256": "bfea0f527c56a30ce70d364714ca1cafc179487fe3e783b884eaa00d7fd90ca4",
@@ -357,12 +246,6 @@
         "fluorite",
         "萤石",
         "chr_0022_bounda"
-      ],
-      "tile": [
-        462,
-        462,
-        154,
-        154
       ],
       "asset_path": "Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_chr_0022_bounda.png",
       "source_png_sha256": "2c28b66d86fe170bb695e45b709067f87df7f0aae8f3cb3582a2247dc6348855",
@@ -377,12 +260,6 @@
         "安塔尔",
         "chr_0023_antal"
       ],
-      "tile": [
-        616,
-        462,
-        154,
-        154
-      ],
       "asset_path": "Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_chr_0023_antal.png",
       "source_png_sha256": "220bd62cbecf2ef57911b369feb455401f87f30612fbab508fdf604e0356fda7",
       "source_bundle_sha256": "bfea0f527c56a30ce70d364714ca1cafc179487fe3e783b884eaa00d7fd90ca4",
@@ -395,12 +272,6 @@
         "alesh",
         "阿列什",
         "chr_0024_deepfin"
-      ],
-      "tile": [
-        0,
-        616,
-        154,
-        154
       ],
       "asset_path": "Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_chr_0024_deepfin.png",
       "source_png_sha256": "b4d985a6d5c830c8770ef57d34c347d79f543764e82e1766e580674b1f7e4514",
@@ -415,12 +286,6 @@
         "艾尔黛拉",
         "chr_0025_ardelia"
       ],
-      "tile": [
-        154,
-        616,
-        154,
-        154
-      ],
       "asset_path": "Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_chr_0025_ardelia.png",
       "source_png_sha256": "73ba206136bc63f09b8dc7288354ad7190f42965e2345c2f89aa93a3ed240330",
       "source_bundle_sha256": "bfea0f527c56a30ce70d364714ca1cafc179487fe3e783b884eaa00d7fd90ca4",
@@ -433,12 +298,6 @@
         "last_rite",
         "别礼",
         "chr_0026_lastrite"
-      ],
-      "tile": [
-        308,
-        616,
-        154,
-        154
       ],
       "asset_path": "Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_chr_0026_lastrite.png",
       "source_png_sha256": "6a17642ce6166de6ca5eb84e321e25466f73d8a887e61f1d0850bf274e1ddcd1",
@@ -453,12 +312,6 @@
         "汤汤",
         "chr_0027_tangtang"
       ],
-      "tile": [
-        462,
-        616,
-        154,
-        154
-      ],
       "asset_path": "Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_chr_0027_tangtang.png",
       "source_png_sha256": "c8dd3cb43811ae304facd6962ef2fa001534fd2f44f60987fabdad25bae054b2",
       "source_bundle_sha256": "bfea0f527c56a30ce70d364714ca1cafc179487fe3e783b884eaa00d7fd90ca4",
@@ -471,12 +324,6 @@
         "rossi",
         "洛茜",
         "chr_0028_wulfa"
-      ],
-      "tile": [
-        616,
-        616,
-        154,
-        154
       ],
       "asset_path": "Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_chr_0028_wulfa.png",
       "source_png_sha256": "1b40d408509c5fd72d7852993d83bb5d16123ed04bd3512608fe2b863bdf0e65",
@@ -491,12 +338,6 @@
         "骏卫",
         "chr_0029_pograni"
       ],
-      "tile": [
-        0,
-        770,
-        154,
-        154
-      ],
       "asset_path": "Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_chr_0029_pograni.png",
       "source_png_sha256": "041a743a53d88d4e80402bd338168a1ad333a986e1952086b0bdc68412c0fc60",
       "source_bundle_sha256": "bfea0f527c56a30ce70d364714ca1cafc179487fe3e783b884eaa00d7fd90ca4",
@@ -509,12 +350,6 @@
         "zhuang_fangyi",
         "庄方宜",
         "chr_0030_zhuangfy"
-      ],
-      "tile": [
-        154,
-        770,
-        154,
-        154
       ],
       "asset_path": "Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_chr_0030_zhuangfy.png",
       "source_png_sha256": "8bf51764757948b8bc44d9d69903f173e7ef90893c7932d7c93656d8153cd420",
@@ -529,12 +364,6 @@
         "弭弗",
         "chr_0031_mifu"
       ],
-      "tile": [
-        308,
-        770,
-        154,
-        154
-      ],
       "asset_path": "Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_chr_0031_mifu.png",
       "source_png_sha256": "3e30c582865b72b5c9a7f6fce5879222ea084f1915b142e7d1aedea11519b698",
       "source_bundle_sha256": "bfea0f527c56a30ce70d364714ca1cafc179487fe3e783b884eaa00d7fd90ca4",
@@ -547,12 +376,6 @@
         "arcane",
         "诀",
         "chr_0032_lizhiyan"
-      ],
-      "tile": [
-        462,
-        770,
-        154,
-        154
       ],
       "asset_path": "Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_chr_0032_lizhiyan.png",
       "source_png_sha256": "e9890a5a8ea1fc6e1f5440d5c4153db116f06a7368bf2f76968aadeae7a9a69a",
@@ -567,12 +390,6 @@
         "卡缪",
         "chr_0033_camille"
       ],
-      "tile": [
-        616,
-        770,
-        154,
-        154
-      ],
       "asset_path": "Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_chr_0033_camille.png",
       "source_png_sha256": "d29e16c162c2b4ecace8d1d785fde274759b8ed28e175b92c7f829a52bf7995d",
       "source_bundle_sha256": "bfea0f527c56a30ce70d364714ca1cafc179487fe3e783b884eaa00d7fd90ca4",
@@ -585,12 +402,6 @@
         "typhoeus",
         "提弗洛斯",
         "chr_0034_typhoea"
-      ],
-      "tile": [
-        0,
-        924,
-        154,
-        154
       ],
       "asset_path": "Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_chr_0034_typhoea.png",
       "source_png_sha256": "03105c497bd9b58ed34ebde10c81d25ba5ada1ad9b48e678a45ceb56a7aad16e",
@@ -605,12 +416,6 @@
         "梨诺",
         "chr_0035_liino"
       ],
-      "tile": [
-        154,
-        924,
-        154,
-        154
-      ],
       "asset_path": "Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_chr_0035_liino.png",
       "source_png_sha256": "06004493b59e9d1a2092825cac5d9dfb4b3c6feb78087766ad3f72d87a052de8",
       "source_bundle_sha256": "bfea0f527c56a30ce70d364714ca1cafc179487fe3e783b884eaa00d7fd90ca4",
@@ -623,12 +428,6 @@
         "si",
         "祀",
         "chr_0036_jsspsi"
-      ],
-      "tile": [
-        308,
-        924,
-        154,
-        154
       ],
       "asset_path": "Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_chr_0036_jsspsi.png",
       "source_png_sha256": "40bcb8e40f147e34a3727b3786f2c3ae2d008be7c7f9cede2eb4c7dd47171095",
@@ -644,12 +443,6 @@
         "夜明河",
         "chr_0037_minghe"
       ],
-      "tile": [
-        462,
-        924,
-        154,
-        154
-      ],
       "asset_path": "Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_chr_0037_minghe.png",
       "source_png_sha256": "d7169cb4bcc9a1d5624d73226344afe79d08a0d5508a0ee2318011900bf98c5a",
       "source_bundle_sha256": "bfea0f527c56a30ce70d364714ca1cafc179487fe3e783b884eaa00d7fd90ca4",
@@ -662,12 +455,6 @@
         "purrchena",
         "噗切娜",
         "chr_0038_purrche"
-      ],
-      "tile": [
-        616,
-        924,
-        154,
-        154
       ],
       "asset_path": "Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_chr_0038_purrche.png",
       "source_png_sha256": "ee783ea7fb55c7e1c92f2018f53bfe49d0a8cdabecff2b021352e66072d74edb",
@@ -682,12 +469,6 @@
         "米米诺",
         "chr_0039_mimino"
       ],
-      "tile": [
-        0,
-        1078,
-        154,
-        154
-      ],
       "asset_path": "Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_chr_0039_mimino.png",
       "source_png_sha256": "ddb66cc94bf77d305581d06bc2ff9bd1c1d0e8175dd73a0a3af95b3dd6dc0131",
       "source_bundle_sha256": "bfea0f527c56a30ce70d364714ca1cafc179487fe3e783b884eaa00d7fd90ca4",
@@ -700,12 +481,6 @@
         "kay",
         "小刻",
         "chr_0040_sweetpie"
-      ],
-      "tile": [
-        154,
-        1078,
-        154,
-        154
       ],
       "asset_path": "Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_chr_0040_sweetpie.png",
       "source_png_sha256": "1b80da1510fa04da6f75aa904ad3f8c509e4a8029c61f899abc80870eafa0a6a",
@@ -720,12 +495,6 @@
         "华法琳",
         "chr_0041_warfarin"
       ],
-      "tile": [
-        308,
-        1078,
-        154,
-        154
-      ],
       "asset_path": "Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_chr_0041_warfarin.png",
       "source_png_sha256": "c7ca0321fe79c2507468f85b7dedb7fdd1b664b61ca708170545b0a4c0981a6d",
       "source_bundle_sha256": "bfea0f527c56a30ce70d364714ca1cafc179487fe3e783b884eaa00d7fd90ca4",
@@ -738,12 +507,6 @@
         "namtch",
         "南契",
         "chr_0042_namtch"
-      ],
-      "tile": [
-        462,
-        1078,
-        154,
-        154
       ],
       "asset_path": "Assets/Beyond/DynamicAssets/Gameplay/UI/Sprites/CharRoundIcon/icon_round_chr_0042_namtch.png",
       "source_png_sha256": "5db5903eb52dd29c3c591eda1f5584b03cb48b1874c8565adf4899fafa710113",
